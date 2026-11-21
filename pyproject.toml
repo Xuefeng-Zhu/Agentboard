@@ -1,0 +1,27 @@
+[build-system]
+requires = []
+build-backend = "_build_backend"
+backend-path = ["."]
+
+[project]
+name = "agentboard"
+version = "0.1.0"
+description = "Shared coordination graph for parallel coding agents, powered by Relate (embedded Cypher DB) over MCP."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "relate-db>=1.2.0",
+    "mcp>=2.0.0",
+]
+
+[project.scripts]
+agentboard = "agentboard.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["agentboard*"]
+
+[tool.setuptools.package-data]
+agentboard = ["schema.cypher"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
