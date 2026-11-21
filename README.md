@@ -16,7 +16,7 @@ When multiple coding agents (Claude Code, Codex, Gemini CLI) work in parallel on
   - **Transactional constraints:** Every operation runs in a single explicit Cypher transaction (`autocommit = False`) with uniqueness constraints (`agentboard/schema.cypher`), including a unique constraint on `(:CLAIMS).file_path` so two agents can never hold overlapping claims on the same file.
   - **Native vector index + 1-hop Cypher expansion:** AgentBoard uses **Relate's native `VECTOR INDEX` (`decision_embedding_idx`, cosine similarity) and Cypher 25 `SEARCH` clause** over typed `VECTOR<FLOAT32>` embeddings stored on `Decision.embedding`. `recall_decisions(query, k=5)` runs vector similarity search and expands 1 hop in the **same Cypher statement** to return each decision's deciding agent, `ABOUT` files/tasks, supersession status (`superseded_by`), and commits touching those files. Existing decisions without embeddings are automatically backfilled on startup. (A Python cosine fallback is only used if querying a legacy read-only store without the vector index.)
 - **Graph model:**
-  - **Nodes:** `Agent{name}`, `Task{id, title, status, created_at}`, `File{path}`, `Decision{id, summary, rationale, created_at, embedding}`, `Commit{sha, message, created_at}`
+  - **Nodes:** `Agent{name}`, `Task{id, title, status, created_at}`, `File{path}`, `Decision{id, summary, rationale, created_at, embedding}`, `Commit{sha, message, created_at}`, `Event{id, seq, ts, kind, agent, summary, details_json}`
   - **Relationships:** `(Agent)-[:CLAIMS {file_path, since, expires_at, task_id}]->(File)`, `(Task)-[:ASSIGNED_TO]->(Agent)`, `(Task)-[:DEPENDS_ON]->(Task)`, `(Task)-[:TOUCHES]->(File)`, `(Agent)-[:DECIDED]->(Decision)-[:ABOUT]->(File|Task)`, `(Decision)-[:SUPERSEDES]->(Decision)`, `(Task)-[:PRODUCED]->(Commit)-[:TOUCHES]->(File)`, `(Agent)-[:HANDED_OFF {at, note}]->(Agent)`
 
 ## Setup and run
@@ -29,15 +29,47 @@ agentboard status
 agentboard serve
 ```
 
-By default `agentboard serve` listens on `http://127.0.0.1:8765/mcp` (MCP streamable HTTP).
+By default `agentboard serve` listens on `http://127.0.0.1:8765/`:
+- **Browser dashboard:** `http://127.0.0.1:8765/`
+- **MCP streamable HTTP:** `http://127.0.0.1:8765/mcp`
+
+## Browser dashboard
+
+AgentBoard ships with a zero-build, dark-theme live browser dashboard served directly from `agentboard serve` (and `agentboard dashboard`) alongside `/mcp`:
+
+```bash
+# Start the server + dashboard (or connect to an already running server)
+agentboard dashboard
+
+# Or run a read-only dashboard viewer on another port beside an active writer
+agentboard dashboard --port 8766 --read-only
+```
+
+Open `http://127.0.0.1:8765/` in your browser:
+- **Header:** displays the store mode (`Relate directory store: .agentboard/board`), live status indicator, and live entity counts.
+- **Left panel:** agent cards (color-coded per agent) showing current tasks, claimed files with TTLs (click any file to inspect `why()`), and unassigned backlog tasks.
+- **Center panel:** interactive HTML5 `<canvas>` force-directed coordination graph (`Agent`, `Task`, `File`, `Decision` nodes; `CLAIMS`, `ASSIGNED_TO`, `DEPENDS_ON`, `ABOUT`, `SUPERSEDES` edges). Claim conflicts flash red with a live banner; superseded decisions are greyed out with strikethrough and `SUPERSEDES` arrows.
+- **Right panel:** smart **"Why?" & Semantic Recall** search box (file path → `/api/why?path=`, free text → `/api/recall?q=` with cosine scores) above a **Live Activity Feed** polling `/api/events?since=` every 1 second.
+
+Read-only HTTP JSON endpoints (all serialized onto the single DB thread):
+- `GET /api/snapshot` — agents, tasks (deps/status/owner), active claims with expiry, decisions with supersession links, commits, handoffs, files, and store metadata.
+- `GET /api/why?path=<file>` — direct decisions, semantically related decisions, commits, active claim, and tasks for a file.
+- `GET /api/recall?q=<query>&k=5` — native Relate vector search + 1-hop graph expansion with similarity scores.
+- `GET /api/events?since=<seq|ts>` — persisted append-only `Event` feed (`claim`, `conflict`, `release`, `decision`, `handoff`, `commit`, `task`).
 
 ### End-to-end 3-agent demo
 
 Run the scripted end-to-end demo (`scripts/demo.py`), which boots `agentboard serve` in a subprocess against a temp copy of `.agentboard/board` and drives three live MCP HTTP clients (`claude`, `codex`, `gemini`) through claim conflict + alternatives, `whats_blocking_me`, `log_decision`, semantic `recall_decisions`, and agent crash `handoff`:
 
 ```bash
+# Fast terminal run
 python scripts/demo.py
+
+# Screen-recording mode (terminal + browser dashboard side by side)
+python scripts/demo.py --dashboard --slow
 ```
+
+`--slow` pauses ~2.5s between steps so each conflict flash, new decision node, and handoff transfer is clearly visible in the browser, and `--dashboard` prints the live dashboard URL and keeps the server alive at the end until Ctrl-C.
 
 ### CLI commands
 
@@ -46,7 +78,8 @@ python scripts/demo.py
 | `agentboard init [--db PATH]` | Initialize a Relate JSON directory store at `.agentboard/board`. |
 | `agentboard seed-demo [--reset] [--db PATH]` | Seed the 3-agent demo board (with 30-day claim TTLs so committed demo claims stay fresh). `--reset` wipes and recreates the store. |
 | `agentboard status [--json] [--db PATH]` | Read-only board summary (safe to run alongside `agentboard serve`). |
-| `agentboard serve [--host HOST] [--port PORT] [--path PATH] [--db PATH]` | Run the MCP streamable-HTTP server owning the single writer connection. |
+| `agentboard serve [--host HOST] [--port PORT] [--path PATH] [--db PATH]` | Run the MCP streamable-HTTP server and live browser dashboard owning the single writer connection. |
+| `agentboard dashboard [--host HOST] [--port PORT] [--db PATH] [--read-only] [--open]` | Serve the live browser dashboard at `http://127.0.0.1:8765/` alongside `/mcp` (or report if already running). |
 | `agentboard hook install [--repo PATH] [--db PATH]` | Idempotently install `.git/hooks/post-commit`, chaining any pre-existing hook (`post-commit.pre-agentboard`). |
 | `agentboard hook post-commit [--repo PATH] [--url URL] [--db PATH]` | Record `HEAD` commit sha, message, and `git diff-tree` files into AgentBoard. |
 
