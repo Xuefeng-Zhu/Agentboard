@@ -1,0 +1,323 @@
+"""Command-line interface for AgentBoard."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+from pathlib import Path
+from typing import Any
+
+from agentboard.server import DEFAULT_HOST, DEFAULT_MCP_PATH, DEFAULT_PORT, serve
+from agentboard.store import Board, DEFAULT_STORE_PATH
+
+
+def seed_demo_board(board: Board) -> dict[str, Any]:
+    """Populate a realistic multi-agent todo web app demo board."""
+    for agent in ("claude", "codex", "gemini"):
+        board.register_agent(agent)
+
+    board.plan_tasks(
+        [
+            {
+                "id": "T-1",
+                "title": "Scaffold FastAPI backend and project layout",
+                "status": "done",
+                "assigned_to": "claude",
+                "touches": ["backend/main.py", "backend/db.py"],
+            },
+            {
+                "id": "T-2",
+                "title": "Define Todo ORM model and Alembic migration",
+                "status": "done",
+                "assigned_to": "claude",
+                "depends_on": ["T-1"],
+                "touches": ["backend/models.py", "backend/db.py"],
+            },
+            {
+                "id": "T-3",
+                "title": "Implement CRUD /api/todos endpoints",
+                "status": "in_progress",
+                "assigned_to": "claude",
+                "depends_on": ["T-2"],
+                "touches": ["backend/api/todos.py", "backend/schemas.py"],
+            },
+            {
+                "id": "T-4",
+                "title": "Build React todo list and optimistic toggle UI",
+                "status": "in_progress",
+                "assigned_to": "codex",
+                "depends_on": ["T-3"],
+                "touches": ["frontend/src/App.tsx", "frontend/src/api.ts"],
+            },
+            {
+                "id": "T-5",
+                "title": "Add cookie-based JWT auth middleware",
+                "status": "todo",
+                "depends_on": ["T-1"],
+                "touches": ["backend/auth.py"],
+            },
+            {
+                "id": "T-6",
+                "title": "Protect todo routes with auth dependency",
+                "status": "blocked",
+                "assigned_to": "gemini",
+                "depends_on": ["T-3", "T-5"],
+                "touches": ["backend/api/todos.py", "backend/auth.py"],
+            },
+            {
+                "id": "T-7",
+                "title": "Write API integration tests for todo lifecycle",
+                "status": "in_progress",
+                "assigned_to": "gemini",
+                "depends_on": ["T-2"],
+                "touches": ["tests/test_todos_api.py"],
+            },
+            {
+                "id": "T-8",
+                "title": "Add keyboard shortcuts and filter bar to frontend",
+                "status": "todo",
+                "depends_on": ["T-1"],
+                "touches": ["frontend/src/Filters.tsx"],
+            },
+        ]
+    )
+
+    # Active claims for in-progress work
+    board.claim_files(
+        "claude",
+        ["backend/api/todos.py", "backend/schemas.py"],
+        task_id="T-3",
+        ttl_minutes=60,
+    )
+    board.claim_files(
+        "codex",
+        ["frontend/src/App.tsx", "frontend/src/api.ts"],
+        task_id="T-4",
+        ttl_minutes=60,
+    )
+    board.claim_files(
+        "gemini",
+        ["tests/test_todos_api.py"],
+        task_id="T-7",
+        ttl_minutes=60,
+    )
+
+    # 4 decisions, including one superseded decision (skip if already seeded)
+    existing_decisions = {d["id"] for d in board.board_snapshot()["decisions"]}
+    if "D-1" not in existing_decisions:
+        board.log_decision(
+            agent="claude",
+            summary="Use raw sqlite3 queries for todo persistence",
+            rationale="Fastest initial prototype with zero ORM overhead.",
+            about_paths=["backend/db.py", "backend/models.py"],
+            about_task="T-1",
+            decision_id="D-1",
+        )
+    if "D-2" not in existing_decisions:
+        board.log_decision(
+            agent="codex",
+            summary="Use optimistic UI updates for toggling todo completion",
+            rationale="Checkbox toggles feel instant and roll back cleanly on API error.",
+            about_paths=["frontend/src/App.tsx", "frontend/src/api.ts"],
+            about_task="T-4",
+            decision_id="D-2",
+        )
+    if "D-3" not in existing_decisions:
+        board.log_decision(
+            agent="claude",
+            summary="Switch persistence layer to SQLAlchemy 2.0 + Alembic migrations",
+            rationale="Schema changes for auth and due dates need repeatable migrations and typed models.",
+            about_paths=["backend/db.py", "backend/models.py"],
+            about_task="T-2",
+            supersedes="D-1",
+            decision_id="D-3",
+        )
+    if "D-4" not in existing_decisions:
+        board.log_decision(
+            agent="gemini",
+            summary="Store JWT access tokens in httpOnly SameSite=Lax cookies",
+            rationale="Avoids exposing tokens to XSS in localStorage while keeping SPA requests simple.",
+            about_paths=["backend/auth.py"],
+            about_task="T-5",
+            decision_id="D-4",
+        )
+
+    # 3 commits from completed and ongoing work
+    board.record_commit(
+        sha="a1b2c3d",
+        message="feat: scaffold FastAPI app and database config",
+        files=["backend/main.py", "backend/db.py"],
+        task_id="T-1",
+    )
+    board.record_commit(
+        sha="e4f5a6b",
+        message="feat: add SQLAlchemy Todo model and initial migration",
+        files=["backend/models.py", "backend/db.py"],
+        task_id="T-2",
+    )
+    board.record_commit(
+        sha="c7d8e9f",
+        message="wip: add GET/POST /api/todos endpoints and Pydantic schemas",
+        files=["backend/api/todos.py", "backend/schemas.py"],
+        task_id="T-3",
+    )
+
+    return board.board_snapshot()
+
+
+def format_status(snapshot: dict[str, Any]) -> str:
+    """Format a board snapshot into a readable terminal summary."""
+    lines: list[str] = []
+    lines.append(f"AgentBoard Status (as of {snapshot['generated_at']})")
+    lines.append("=" * 64)
+
+    agents = snapshot["agents"]
+    lines.append(f"\nAgents ({len(agents)}):")
+    if not agents:
+        lines.append("  (none)")
+    for a in agents:
+        tasks_str = ", ".join(a["open_tasks"]) if a["open_tasks"] else "none"
+        claims_str = ", ".join(a["active_claims"]) if a["active_claims"] else "none"
+        lines.append(f"  - {a['name']}: open_tasks=[{tasks_str}] claims=[{claims_str}]")
+
+    tasks = snapshot["tasks"]
+    lines.append(f"\nTasks ({len(tasks)}):")
+    if not tasks:
+        lines.append("  (none)")
+    for t in tasks:
+        owner = t["assigned_to"] or "unassigned"
+        deps = f" deps={t['depends_on']}" if t["depends_on"] else ""
+        lines.append(f"  - [{t['status']:<11}] {t['id']} ({owner}): {t['title']}{deps}")
+
+    claims = snapshot["claims"]
+    lines.append(f"\nActive Claims ({len(claims)}):")
+    if not claims:
+        lines.append("  (none)")
+    for c in claims:
+        task_ref = f" task={c['task_id']}" if c.get("task_id") else ""
+        lines.append(f"  - {c['path']} <- {c['agent']}{task_ref} (expires {c['expires_at']})")
+
+    decisions = snapshot["decisions"]
+    lines.append(f"\nDecisions ({len(decisions)}):")
+    if not decisions:
+        lines.append("  (none)")
+    for d in decisions:
+        state = "ACTIVE" if d["active"] else f"SUPERSEDED by {','.join(d['superseded_by'])}"
+        lines.append(f"  - {d['id']} [{state}] ({d['agent']}): {d['summary']}")
+
+    commits = snapshot["commits"]
+    lines.append(f"\nCommits ({len(commits)}):")
+    if not commits:
+        lines.append("  (none)")
+    for cm in commits:
+        task_ref = f" [{cm['task_id']}]" if cm.get("task_id") else ""
+        lines.append(f"  - {cm['sha']}{task_ref}: {cm['message']} ({', '.join(cm['files'])})")
+
+    handoffs = snapshot["handoffs"]
+    if handoffs:
+        lines.append(f"\nHandoffs ({len(handoffs)}):")
+        for h in handoffs:
+            lines.append(f"  - {h['from_agent']} -> {h['to_agent']} at {h['at']}: {h['note']}")
+
+    return "\n".join(lines)
+
+
+def _cmd_init(args: argparse.Namespace) -> int:
+    store_path = Path(args.db)
+    with Board.open(store_path) as board:
+        board.flush()
+    print(f"Initialized AgentBoard store at {store_path}")
+    return 0
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    store_path = Path(args.db)
+    print(
+        f"Starting AgentBoard MCP server on http://{args.host}:{args.port}{args.path} "
+        f"(store: {store_path})",
+        flush=True,
+    )
+    serve(store_path, host=args.host, port=args.port, path=args.path)
+    return 0
+
+
+def _cmd_status(args: argparse.Namespace) -> int:
+    store_path = Path(args.db)
+    if not store_path.exists():
+        print(
+            f"Error: AgentBoard store not found at {store_path}. Run `agentboard init` first.",
+            file=sys.stderr,
+        )
+        return 1
+    with Board.open(store_path, read_only=True) as board:
+        snapshot = board.board_snapshot()
+    if args.json:
+        print(json.dumps(snapshot, indent=2))
+    else:
+        print(format_status(snapshot))
+    return 0
+
+
+def _cmd_seed_demo(args: argparse.Namespace) -> int:
+    store_path = Path(args.db)
+    if args.reset and store_path.exists():
+        shutil.rmtree(store_path)
+    with Board.open(store_path) as board:
+        snapshot = seed_demo_board(board)
+        board.flush()
+    print(
+        f"Seeded demo AgentBoard at {store_path}: "
+        f"{len(snapshot['agents'])} agents, "
+        f"{len(snapshot['tasks'])} tasks, "
+        f"{len(snapshot['claims'])} claims, "
+        f"{len(snapshot['decisions'])} decisions, "
+        f"{len(snapshot['commits'])} commits."
+    )
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="agentboard",
+        description="AgentBoard: shared coordination graph for parallel coding agents.",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_init = sub.add_parser("init", help="Initialize the .agentboard/board directory store.")
+    p_init.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")
+    p_init.set_defaults(func=_cmd_init)
+
+    p_serve = sub.add_parser("serve", help="Run the MCP streamable HTTP server.")
+    p_serve.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")
+    p_serve.add_argument("--host", default=DEFAULT_HOST, help="Bind host (default 127.0.0.1).")
+    p_serve.add_argument("--port", type=int, default=DEFAULT_PORT, help="Bind port (default 8765).")
+    p_serve.add_argument("--path", default=DEFAULT_MCP_PATH, help="HTTP path (default /mcp).")
+    p_serve.set_defaults(func=_cmd_serve)
+
+    p_status = sub.add_parser("status", help="Print the current coordination board (read-only).")
+    p_status.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")
+    p_status.add_argument("--json", action="store_true", help="Output raw JSON snapshot.")
+    p_status.set_defaults(func=_cmd_status)
+
+    p_seed = sub.add_parser("seed-demo", help="Populate the board with a realistic 3-agent demo.")
+    p_seed.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")
+    p_seed.add_argument(
+        "--reset",
+        action="store_true",
+        help="Remove existing store directory before seeding.",
+    )
+    p_seed.set_defaults(func=_cmd_seed_demo)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
