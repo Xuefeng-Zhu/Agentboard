@@ -1,0 +1,361 @@
+"""Git post-commit hook integration for AgentBoard.
+
+Supports:
+- Installing an idempotent `.git/hooks/post-commit` hook that preserves any
+  existing hook by chaining it (`post-commit.pre-agentboard`).
+- Parsing `[T-<n>]` / `Task: T-<n>` tags from commit messages, or inferring the
+  single in-progress task whose agent holds active CLAIMS on changed files.
+- Recording commits via the running AgentBoard MCP HTTP server (using the `mcp`
+  client) so the hook never opens the Relate store for writing while the server
+  is running, falling back to direct store access only when the server is down.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import shlex
+import shutil
+import socket
+import stat
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit, urlunsplit
+
+from mcp.client.session import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+from agentboard.store import Board, DEFAULT_STORE_PATH
+
+DEFAULT_AGENTBOARD_URL = "http://127.0.0.1:8765"
+HOOK_START_MARKER = "# >>> agentboard post-commit hook >>>"
+HOOK_END_MARKER = "# <<< agentboard post-commit hook <<<"
+CHAINED_HOOK_NAME = "post-commit.pre-agentboard"
+
+_BRACKET_TASK_RE = re.compile(r"\[(?P<id>T-[A-Za-z0-9_-]+)\]", re.IGNORECASE)
+_TRAILER_TASK_RE = re.compile(r"\bTask:\s*(?P<id>T-[A-Za-z0-9_-]+)\b", re.IGNORECASE)
+
+
+def normalize_mcp_url(url: str) -> str:
+    """Normalize an AgentBoard server URL to its MCP endpoint (default `/mcp`)."""
+    raw = (url or DEFAULT_AGENTBOARD_URL).strip()
+    if "://" not in raw:
+        raw = f"http://{raw}"
+    parts = urlsplit(raw)
+    path = parts.path or ""
+    if path in ("", "/"):
+        path = "/mcp"
+    return urlunsplit((parts.scheme, parts.netloc, path, parts.query, parts.fragment))
+
+
+def parse_task_id_from_message(message: str) -> str | None:
+    """Extract a task ID from `[T-<n>]` or `Task: T-<n>` in a git commit message."""
+    if not message:
+        return None
+    for pattern in (_BRACKET_TASK_RE, _TRAILER_TASK_RE):
+        match = pattern.search(message)
+        if match:
+            tid = match.group("id")
+            if tid.lower().startswith("t-"):
+                tid = "T-" + tid[2:]
+            return tid
+    return None
+
+
+def infer_task_id_from_snapshot(
+    snapshot: dict[str, Any],
+    message: str,
+    files: list[str],
+) -> str | None:
+    """Resolve the task for a commit from message tags or active file claims.
+
+    Priority:
+    1. `[T-<n>]` / `Task: T-<n>` tag in commit message (must exist in board).
+    2. The single `in_progress` task whose agent holds active `CLAIMS` on any
+       of the changed files.
+    """
+    tasks = snapshot.get("tasks", [])
+    known_task_ids = {t["id"] for t in tasks if isinstance(t, dict) and t.get("id")}
+
+    tagged = parse_task_id_from_message(message)
+    if tagged is not None and tagged in known_task_ids:
+        return tagged
+
+    changed = set(files)
+    if not changed:
+        return None
+
+    claims = snapshot.get("claims", [])
+    matching_claims = [
+        c for c in claims if isinstance(c, dict) and c.get("path") in changed and c.get("agent")
+    ]
+    if not matching_claims:
+        return None
+
+    claiming_agents = {c["agent"] for c in matching_claims}
+    in_progress = [
+        t["id"]
+        for t in tasks
+        if isinstance(t, dict)
+        and t.get("status") == "in_progress"
+        and t.get("assigned_to") in claiming_agents
+    ]
+    if len(in_progress) == 1:
+        return in_progress[0]
+
+    if len(in_progress) > 1:
+        claim_task_ids = {c.get("task_id") for c in matching_claims if c.get("task_id")}
+        narrowed = [tid for tid in claim_task_ids if tid in in_progress]
+        if len(narrowed) == 1:
+            return narrowed[0]
+
+    return None
+
+
+def _run_git(args: list[str], repo_path: Path | None = None) -> str:
+    proc = subprocess.run(
+        ["git", *args],
+        cwd=str(repo_path) if repo_path is not None else None,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return proc.stdout
+
+
+def resolve_git_root(repo_path: Path | None = None) -> Path:
+    out = _run_git(["rev-parse", "--show-toplevel"], repo_path=repo_path).strip()
+    return Path(out).resolve()
+
+
+def resolve_git_hooks_dir(repo_path: Path | None = None) -> Path:
+    out = _run_git(["rev-parse", "--git-path", "hooks"], repo_path=repo_path).strip()
+    base = repo_path.resolve() if repo_path is not None else Path.cwd()
+    path = Path(out)
+    if not path.is_absolute():
+        path = (base / path).resolve()
+    return path
+
+
+def read_git_head_commit(repo_path: Path | None = None) -> tuple[str, str, list[str]]:
+    """Read HEAD commit sha, message, and changed file paths using git diff-tree."""
+    sha = _run_git(["rev-parse", "HEAD"], repo_path=repo_path).strip()
+    message = _run_git(["log", "-1", "--pretty=%B", "HEAD"], repo_path=repo_path).strip()
+    diff_out = _run_git(
+        ["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", "-m", "--first-parent", "HEAD"],
+        repo_path=repo_path,
+    )
+    seen: set[str] = set()
+    files: list[str] = []
+    for line in diff_out.splitlines():
+        path = line.strip()
+        if path and path not in seen:
+            seen.add(path)
+            files.append(path)
+    return sha, message, files
+
+
+def _build_hook_script(db_path: str | Path | None = None) -> str:
+    py_exe = shlex.quote(sys.executable)
+    extra_args = f" --db {shlex.quote(str(db_path))}" if db_path is not None else ""
+    return (
+        "#!/usr/bin/env sh\n"
+        f"{HOOK_START_MARKER}\n"
+        "_ab_prev_status=0\n"
+        f'_ab_chained="$(dirname "$0")/{CHAINED_HOOK_NAME}"\n'
+        'if [ -x "$_ab_chained" ]; then\n'
+        '  "$_ab_chained" "$@"\n'
+        "  _ab_prev_status=$?\n"
+        "fi\n"
+        "if command -v agentboard >/dev/null 2>&1; then\n"
+        f"  agentboard hook post-commit{extra_args} || true\n"
+        "else\n"
+        f"  {py_exe} -m agentboard.cli hook post-commit{extra_args} || true\n"
+        "fi\n"
+        "exit $_ab_prev_status\n"
+        f"{HOOK_END_MARKER}\n"
+    )
+
+
+def install_post_commit_hook(
+    repo_path: Path | None = None,
+    *,
+    db_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Install `.git/hooks/post-commit` idempotently, chaining any pre-existing hook."""
+    hooks_dir = resolve_git_hooks_dir(repo_path)
+    hooks_dir.mkdir(parents=True, exist_ok=True)
+    hook_path = hooks_dir / "post-commit"
+    chained_path = hooks_dir / CHAINED_HOOK_NAME
+
+    already_installed = False
+    chained = chained_path.exists()
+
+    if hook_path.exists():
+        existing_text = hook_path.read_text(encoding="utf-8", errors="replace")
+        if HOOK_START_MARKER in existing_text:
+            already_installed = True
+        else:
+            shutil.move(str(hook_path), str(chained_path))
+            # Ensure the chained original hook remains executable.
+            mode = chained_path.stat().st_mode
+            chained_path.chmod(mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            chained = True
+
+    script = _build_hook_script(db_path=db_path)
+    hook_path.write_text(script, encoding="utf-8")
+    hook_path.chmod(0o755)
+
+    return {
+        "hook_path": str(hook_path),
+        "chained": chained,
+        "chained_path": str(chained_path) if chained else None,
+        "already_installed": already_installed,
+    }
+
+
+def _extract_tool_json(result: Any) -> Any:
+    """Extract JSON dict/list from an MCP CallToolResult."""
+    structured = getattr(result, "structuredContent", None)
+    if structured is not None:
+        if isinstance(structured, dict) and "result" in structured and len(structured) == 1:
+            return structured["result"]
+        return structured
+    content = getattr(result, "content", None) or []
+    for item in content:
+        text = getattr(item, "text", None)
+        if text:
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError:
+                return text
+    return None
+
+
+def _is_tcp_reachable(mcp_url: str, timeout: float = 0.75) -> bool:
+    """Fast TCP probe to avoid waiting when the local AgentBoard server is not running."""
+    parts = urlsplit(mcp_url)
+    host = parts.hostname or "127.0.0.1"
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _build_mcp_http_client(mcp_url: str) -> Any:
+    """Build an httpx2 AsyncClient; disable env proxy for loopback URLs."""
+    parts = urlsplit(mcp_url)
+    is_loopback = parts.hostname in ("127.0.0.1", "localhost", "::1")
+    try:
+        import httpx2
+    except ImportError:  # pragma: no cover
+        return None
+    return httpx2.AsyncClient(
+        trust_env=not is_loopback,
+        timeout=httpx2.Timeout(connect=1.5, read=10.0, write=10.0, pool=10.0),
+    )
+
+
+async def _record_commit_via_mcp_async(
+    mcp_url: str,
+    sha: str,
+    message: str,
+    files: list[str],
+) -> dict[str, Any]:
+    http_client = _build_mcp_http_client(mcp_url)
+    if http_client is not None:
+        async with http_client:
+            return await _run_mcp_record_commit(mcp_url, http_client, sha, message, files)
+    return await _run_mcp_record_commit(mcp_url, None, sha, message, files)
+
+
+async def _run_mcp_record_commit(
+    mcp_url: str,
+    http_client: Any,
+    sha: str,
+    message: str,
+    files: list[str],
+) -> dict[str, Any]:
+    async with streamable_http_client(mcp_url, http_client=http_client) as streams:
+        read_stream, write_stream = streams[0], streams[1]
+        async with ClientSession(read_stream, write_stream) as session:
+            await session.initialize()
+            snap_res = await session.call_tool("board_snapshot", {})
+            if getattr(snap_res, "isError", False):
+                raise RuntimeError(f"MCP board_snapshot failed: {snap_res}")
+            snapshot = _extract_tool_json(snap_res) or {}
+            task_id = infer_task_id_from_snapshot(snapshot, message, files)
+            args: dict[str, Any] = {
+                "sha": sha,
+                "message": message,
+                "files": files,
+                "task_id": task_id,
+            }
+            rec_res = await session.call_tool("record_commit", args)
+            if getattr(rec_res, "isError", False):
+                raise RuntimeError(f"MCP record_commit failed: {rec_res}")
+            recorded = _extract_tool_json(rec_res)
+            if not isinstance(recorded, dict):
+                recorded = {
+                    "sha": sha,
+                    "message": message,
+                    "files": files,
+                    "task_id": task_id,
+                }
+            return {**recorded, "via": "mcp", "server_url": mcp_url}
+
+
+def _is_connection_error(exc: BaseException) -> bool:
+    if isinstance(exc, (OSError, TimeoutError, ConnectionError)):
+        return True
+    cls_name = type(exc).__name__.lower()
+    if any(tok in cls_name for tok in ("connect", "timeout", "http", "transport", "network")):
+        return True
+    if isinstance(exc, BaseExceptionGroup):
+        return all(_is_connection_error(sub) for sub in exc.exceptions)
+    cause = exc.__cause__ or exc.__context__
+    if cause is not None and cause is not exc:
+        return _is_connection_error(cause)
+    return False
+
+
+def run_post_commit(
+    repo_path: Path | None = None,
+    *,
+    store_path: str | Path | None = None,
+    server_url: str | None = None,
+) -> dict[str, Any]:
+    """Record HEAD commit via running MCP server if reachable, else directly in the store."""
+    sha, message, files = read_git_head_commit(repo_path=repo_path)
+    raw_url = server_url or os.environ.get("AGENTBOARD_URL") or DEFAULT_AGENTBOARD_URL
+    mcp_url = normalize_mcp_url(raw_url)
+
+    if _is_tcp_reachable(mcp_url):
+        try:
+            return asyncio.run(_record_commit_via_mcp_async(mcp_url, sha, message, files))
+        except BaseException as exc:
+            if not _is_connection_error(exc):
+                raise
+
+    # Server is unreachable: safe to open the store directly.
+    if store_path is not None:
+        db_path = Path(store_path)
+    elif os.environ.get("AGENTBOARD_DB"):
+        db_path = Path(os.environ["AGENTBOARD_DB"])
+    else:
+        root = resolve_git_root(repo_path=repo_path)
+        db_path = root / DEFAULT_STORE_PATH
+
+    with Board.open(db_path) as board:
+        snapshot = board.board_snapshot()
+        task_id = infer_task_id_from_snapshot(snapshot, message, files)
+        recorded = board.record_commit(sha=sha, message=message, files=files, task_id=task_id)
+        board.flush()
+
+    return {**recorded, "via": "direct", "store_path": str(db_path)}

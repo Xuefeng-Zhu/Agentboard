@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from agentboard.hooks import install_post_commit_hook, run_post_commit
 from agentboard.server import DEFAULT_HOST, DEFAULT_MCP_PATH, DEFAULT_PORT, serve
 from agentboard.store import Board, DEFAULT_STORE_PATH
 
@@ -280,6 +281,34 @@ def _cmd_seed_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_hook_install(args: argparse.Namespace) -> int:
+    repo = Path(args.repo) if args.repo else None
+    result = install_post_commit_hook(repo_path=repo, db_path=args.db)
+    status = "Updated" if result["already_installed"] else "Installed"
+    chain_note = (
+        f" (chained existing hook at {result['chained_path']})"
+        if result["chained"]
+        else ""
+    )
+    print(f"{status} AgentBoard post-commit hook at {result['hook_path']}{chain_note}")
+    return 0
+
+
+def _cmd_hook_post_commit(args: argparse.Namespace) -> int:
+    repo = Path(args.repo) if args.repo else None
+    result = run_post_commit(
+        repo_path=repo,
+        store_path=args.db,
+        server_url=args.url,
+    )
+    task_str = f" task={result['task_id']}" if result.get("task_id") else ""
+    print(
+        f"Recorded commit {result['sha'][:8]}{task_str} "
+        f"({len(result.get('files', []))} files) via {result['via']}"
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="agentboard",
@@ -311,6 +340,34 @@ def build_parser() -> argparse.ArgumentParser:
         help="Remove existing store directory before seeding.",
     )
     p_seed.set_defaults(func=_cmd_seed_demo)
+
+    p_hook = sub.add_parser("hook", help="Manage and run git hooks for AgentBoard.")
+    hook_sub = p_hook.add_subparsers(dest="hook_command", required=True)
+
+    p_hook_install = hook_sub.add_parser(
+        "install",
+        help="Install idempotent .git/hooks/post-commit (chaining any existing hook).",
+    )
+    p_hook_install.add_argument("--repo", default=None, help="Path inside git repo (default cwd).")
+    p_hook_install.add_argument(
+        "--db",
+        default=None,
+        help="Optional explicit store path to bake into the hook.",
+    )
+    p_hook_install.set_defaults(func=_cmd_hook_install)
+
+    p_hook_pc = hook_sub.add_parser(
+        "post-commit",
+        help="Record HEAD commit to AgentBoard (via MCP server if reachable, else direct).",
+    )
+    p_hook_pc.add_argument("--repo", default=None, help="Path inside git repo (default cwd).")
+    p_hook_pc.add_argument("--db", default=None, help="Path to directory store for direct fallback.")
+    p_hook_pc.add_argument(
+        "--url",
+        default=None,
+        help="AgentBoard MCP server URL (default $AGENTBOARD_URL or http://127.0.0.1:8765).",
+    )
+    p_hook_pc.set_defaults(func=_cmd_hook_post_commit)
 
     return parser
 
