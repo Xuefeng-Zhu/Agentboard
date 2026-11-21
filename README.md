@@ -4,7 +4,7 @@
 
 ## Use case
 
-When multiple coding agents (Claude Code, Codex, Gemini CLI) work in parallel on the same repository, they share no working state—leading to overlapping file edits, duplicate work, invisible blockers, and lost architectural rationale. AgentBoard exposes a shared coordination graph over MCP so agents can claim files atomically, pick tasks, log and supersede decisions, ask `why(path)` before refactoring, trace `whats_blocking_me(agent)`, and hand off open work cleanly.
+When multiple coding agents (Claude Code, Codex, Gemini CLI) work in parallel on the same repository, they share no working state—leading to overlapping file edits, duplicate work, invisible blockers, and lost architectural rationale. AgentBoard exposes a shared coordination graph over MCP so agents can claim files atomically, pick tasks, log and supersede decisions, recall prior rationale semantically with `recall_decisions(query)`, ask `why(path)` before refactoring, trace `whats_blocking_me(agent)`, automatically record git commits via a post-commit hook, and hand off open work cleanly.
 
 ## How it uses Relate
 
@@ -14,8 +14,9 @@ When multiple coding agents (Claude Code, Codex, Gemini CLI) work in parallel on
   - **Single writer server:** Relate allows one writer process per store, and connections are thread-affine. `agentboard serve` runs one MCP streamable-HTTP server backed by a dedicated DB worker thread (`agentboard/db_thread.py`) that owns the single Relate connection.
   - **Read-only dashboard beside the writer:** Because a Relate directory store supports concurrent read-only opens beside its writer, `agentboard status` (or any dashboard) can inspect `.agentboard/board` with `read_only=True` while `agentboard serve` is actively serving agents.
   - **Transactional constraints:** Every operation runs in a single explicit Cypher transaction (`autocommit = False`) with uniqueness constraints (`agentboard/schema.cypher`), including a unique constraint on `(:CLAIMS).file_path` so two agents can never hold overlapping claims on the same file.
+  - **Native vector index + 1-hop Cypher expansion:** AgentBoard uses **Relate's native `VECTOR INDEX` (`decision_embedding_idx`, cosine similarity) and Cypher 25 `SEARCH` clause** over typed `VECTOR<FLOAT32>` embeddings stored on `Decision.embedding`. `recall_decisions(query, k=5)` runs vector similarity search and expands 1 hop in the **same Cypher statement** to return each decision's deciding agent, `ABOUT` files/tasks, supersession status (`superseded_by`), and commits touching those files. Existing decisions without embeddings are automatically backfilled on startup. (A Python cosine fallback is only used if querying a legacy read-only store without the vector index.)
 - **Graph model:**
-  - **Nodes:** `Agent{name}`, `Task{id, title, status, created_at}`, `File{path}`, `Decision{id, summary, rationale, created_at}`, `Commit{sha, message, created_at}`
+  - **Nodes:** `Agent{name}`, `Task{id, title, status, created_at}`, `File{path}`, `Decision{id, summary, rationale, created_at, embedding}`, `Commit{sha, message, created_at}`
   - **Relationships:** `(Agent)-[:CLAIMS {file_path, since, expires_at, task_id}]->(File)`, `(Task)-[:ASSIGNED_TO]->(Agent)`, `(Task)-[:DEPENDS_ON]->(Task)`, `(Task)-[:TOUCHES]->(File)`, `(Agent)-[:DECIDED]->(Decision)-[:ABOUT]->(File|Task)`, `(Decision)-[:SUPERSEDES]->(Decision)`, `(Task)-[:PRODUCED]->(Commit)-[:TOUCHES]->(File)`, `(Agent)-[:HANDED_OFF {at, note}]->(Agent)`
 
 ## Setup and run
@@ -23,12 +24,51 @@ When multiple coding agents (Claude Code, Codex, Gemini CLI) work in parallel on
 ```bash
 pip install -e .
 agentboard init
-agentboard seed-demo
+agentboard seed-demo --reset
 agentboard status
 agentboard serve
 ```
 
 By default `agentboard serve` listens on `http://127.0.0.1:8765/mcp` (MCP streamable HTTP).
+
+### End-to-end 3-agent demo
+
+Run the scripted end-to-end demo (`scripts/demo.py`), which boots `agentboard serve` in a subprocess against a temp copy of `.agentboard/board` and drives three live MCP HTTP clients (`claude`, `codex`, `gemini`) through claim conflict + alternatives, `whats_blocking_me`, `log_decision`, semantic `recall_decisions`, and agent crash `handoff`:
+
+```bash
+python scripts/demo.py
+```
+
+### CLI commands
+
+| Command | Description |
+| --- | --- |
+| `agentboard init [--db PATH]` | Initialize a Relate JSON directory store at `.agentboard/board`. |
+| `agentboard seed-demo [--reset] [--db PATH]` | Seed the 3-agent demo board (with 30-day claim TTLs so committed demo claims stay fresh). `--reset` wipes and recreates the store. |
+| `agentboard status [--json] [--db PATH]` | Read-only board summary (safe to run alongside `agentboard serve`). |
+| `agentboard serve [--host HOST] [--port PORT] [--path PATH] [--db PATH]` | Run the MCP streamable-HTTP server owning the single writer connection. |
+| `agentboard hook install [--repo PATH] [--db PATH]` | Idempotently install `.git/hooks/post-commit`, chaining any pre-existing hook (`post-commit.pre-agentboard`). |
+| `agentboard hook post-commit [--repo PATH] [--url URL] [--db PATH]` | Record `HEAD` commit sha, message, and `git diff-tree` files into AgentBoard. |
+
+### Git post-commit hook
+
+```bash
+agentboard hook install
+```
+
+On each `git commit`, the hook invokes `agentboard hook post-commit`:
+
+1. Reads `HEAD` sha, commit message, and changed files (`git diff-tree`).
+2. Resolves the producing task: first from `[T-<n>]` or `Task: T-<n>` in the commit message, otherwise the single `in_progress` task whose agent holds active `CLAIMS` on any changed file.
+3. Never opens the Relate store for writing while the server runs: if `AGENTBOARD_URL` (default `http://127.0.0.1:8765`) is reachable, it calls `record_commit` over MCP streamable HTTP using the `mcp` client; otherwise it falls back to opening `.agentboard/board` directly.
+
+### Semantic decision recall & `why(path)`
+
+- **`recall_decisions(query, k=5)`** (Board method + MCP tool): embeds `query`, runs Relate's native `SEARCH d IN (VECTOR INDEX decision_embedding_idx FOR $vec LIMIT $k) SCORE AS score`, and expands 1 hop in the same Cypher statement to return the deciding `agent`, `about_paths`, `about_tasks`, `superseded` / `superseded_by`, and `commits` on those files.
+- **`why(path)`**: returns direct decisions, commits, active claim, and tasks for `path`, plus up to 3 semantically related decisions about **other** files under `related` (each labelled `"label": "related"`).
+- **Pluggable embedders (`agentboard/embeddings.py`)**:
+  - Default: deterministic offline `HashEmbedder` (256-dim L2-normalized hashed word + char n-grams) — works out of the box with no API key.
+  - Optional: `OpenAICompatEmbedder` activates automatically when `AGENTBOARD_EMBED_URL`, `AGENTBOARD_EMBED_MODEL`, and `AGENTBOARD_EMBED_KEY` (and optionally `AGENTBOARD_EMBED_DIM`) are set in the environment. If the embedder dimensionality changes, AgentBoard recreates the vector index and re-embeds existing decisions automatically on startup.
 
 ### MCP client configuration
 

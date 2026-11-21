@@ -1,3 +1,4 @@
+CREATE VECTOR INDEX `decision_embedding_idx` FOR (n:`Decision`) ON (n.`embedding`) OPTIONS {indexConfig: {`vector.default_search_expansion_factor`: 3.0,`vector.dimensions`: 256,`vector.hnsw.ef_construction`: 100,`vector.hnsw.m`: 16,`vector.quantization.type`: 'BINARY',`vector.similarity_function`: 'COSINE'}};
 CREATE RANGE INDEX `task_status_idx` FOR (n:`Task`) ON (n.`status`);
 CREATE CONSTRAINT `agent_name_unique` FOR (n:`Agent`) REQUIRE (n.`name`) IS UNIQUE;
 CREATE CONSTRAINT `claim_file_unique` FOR ()-[r:`CLAIMS`]-() REQUIRE (r.`file_path`) IS UNIQUE;
