@@ -1,0 +1,1289 @@
+"""Relate-backed coordination graph store for AgentBoard."""
+
+from __future__ import annotations
+
+import os
+import re
+import uuid
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Iterator
+
+import relate
+
+DEFAULT_STORE_PATH = Path(".agentboard") / "board"
+SCHEMA_PATH = Path(__file__).with_name("schema.cypher")
+VALID_TASK_STATUSES = frozenset({"todo", "in_progress", "blocked", "done"})
+MAX_QUERY_LIMIT = 200
+
+_WRITE_KEYWORD_RE = re.compile(
+    r"\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|ALTER|LOAD\s+CSV|FOREACH)\b",
+    re.IGNORECASE,
+)
+_STRING_OR_COMMENT_RE = re.compile(
+    r"//[^\n]*|/\*.*?\*/|'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|`(?:``|[^`])*`",
+    re.DOTALL,
+)
+
+
+def utc_now() -> datetime:
+    """Return current UTC datetime."""
+    return datetime.now(timezone.utc)
+
+
+def fmt_ts(dt: datetime) -> str:
+    """Format a datetime as fixed-width UTC ISO-8601 for exact string ordering."""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt = dt.astimezone(timezone.utc)
+    return dt.strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _clean_list(values: list[Any] | None) -> list[Any]:
+    return [v for v in (values or []) if v is not None]
+
+
+def _dedupe_preserve_order(items: list[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        if item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+def _strip_cypher_literals(cypher: str) -> str:
+    return _STRING_OR_COMMENT_RE.sub(" ", cypher)
+
+
+def _to_jsonable(value: Any) -> Any:
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, dict):
+        return {str(k): _to_jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_to_jsonable(v) for v in value]
+    if hasattr(value, "to_dict") and callable(value.to_dict):
+        return _to_jsonable(value.to_dict())
+    if hasattr(value, "isoformat") and callable(value.isoformat):
+        return value.isoformat()
+    if hasattr(value, "text"):
+        return str(value.text)
+    return str(value)
+
+
+class Board:
+    """Typed wrapper over a Relate connection representing the shared AgentBoard."""
+
+    def __init__(self, conn: relate.Connection, *, read_only: bool = False) -> None:
+        self._conn = conn
+        self._read_only = read_only
+        if not read_only:
+            self.apply_schema()
+            self._conn.autocommit = False
+
+    @classmethod
+    def open(
+        cls,
+        path: str | Path = DEFAULT_STORE_PATH,
+        *,
+        read_only: bool = False,
+    ) -> "Board":
+        """Open (or create with JSON snapshot codec) a directory store."""
+        store_path = str(path)
+        if store_path != ":memory:" and not store_path.endswith(".rl") and not read_only:
+            parent = Path(store_path).parent
+            if str(parent) not in ("", "."):
+                parent.mkdir(parents=True, exist_ok=True)
+            os.environ["RELATE_SNAPSHOT_FORMAT"] = "json"
+        conn = relate.connect(store_path, read_only=read_only)
+        return cls(conn, read_only=read_only)
+
+    @property
+    def read_only(self) -> bool:
+        return self._read_only
+
+    @property
+    def closed(self) -> bool:
+        return self._conn.closed
+
+    def flush(self) -> None:
+        """Checkpoint the store to disk (no-op for :memory: or read-only)."""
+        self._conn.flush()
+
+    def close(self) -> None:
+        """Checkpoint and close the underlying Relate connection."""
+        self._conn.close()
+
+    def __enter__(self) -> "Board":
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self.close()
+
+    def apply_schema(self) -> None:
+        """Idempotently apply schema constraints and indexes from schema.cypher."""
+        if self._read_only:
+            return
+        raw = SCHEMA_PATH.read_text(encoding="utf-8")
+        statements = [
+            stmt.strip()
+            for stmt in raw.split(";")
+            if stmt.strip() and not all(
+                line.strip().startswith("//") or not line.strip()
+                for line in stmt.strip().splitlines()
+            )
+        ]
+        prev_autocommit = self._conn.autocommit
+        self._conn.autocommit = True
+        try:
+            for stmt in statements:
+                self._conn.execute(stmt)
+        finally:
+            self._conn.autocommit = prev_autocommit
+
+    @contextmanager
+    def _tx(self, *, write: bool = True) -> Iterator[None]:
+        if self._read_only:
+            if write:
+                raise RuntimeError("Cannot perform write operation on a read-only board")
+            yield
+            return
+        self._conn.autocommit = False
+        try:
+            yield
+            if write:
+                self._conn.commit()
+            else:
+                self._conn.rollback()
+        except BaseException:
+            self._conn.rollback()
+            raise
+
+    def register_agent(self, name: str) -> dict[str, Any]:
+        """Register an agent idempotently."""
+        if not name or not name.strip():
+            raise ValueError("Agent name must be non-empty")
+        with self._tx(write=True):
+            row = self._conn.execute(
+                "MERGE (a:Agent {name: $name}) RETURN a.name AS name",
+                {"name": name},
+            ).single()
+            return {"name": row["name"]}
+
+    def plan_tasks(self, tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Create or update a batch of tasks with optional depends_on and touches."""
+        prepared: list[dict[str, Any]] = []
+        now_iso = fmt_ts(utc_now())
+        for spec in tasks:
+            title = spec.get("title")
+            if not title or not str(title).strip():
+                raise ValueError("Each task requires a non-empty 'title'")
+            status = spec.get("status", "todo")
+            if status not in VALID_TASK_STATUSES:
+                raise ValueError(
+                    f"Invalid task status {status!r}; expected one of {sorted(VALID_TASK_STATUSES)}"
+                )
+            task_id = spec.get("id") or f"T-{uuid.uuid4().hex[:8]}"
+            depends_on = _dedupe_preserve_order(list(spec.get("depends_on") or []))
+            touches = _dedupe_preserve_order(
+                list(spec.get("touches") or spec.get("files") or [])
+            )
+            assigned_to = spec.get("assigned_to")
+            prepared.append(
+                {
+                    "id": str(task_id),
+                    "title": str(title),
+                    "status": str(status),
+                    "created_at": str(spec.get("created_at") or now_iso),
+                    "depends_on": depends_on,
+                    "touches": touches,
+                    "assigned_to": str(assigned_to) if assigned_to else None,
+                }
+            )
+
+        results: list[dict[str, Any]] = []
+        with self._tx(write=True):
+            for item in prepared:
+                row = self._conn.execute(
+                    """
+                    MERGE (t:Task {id: $id})
+                    ON CREATE SET t.title = $title,
+                                  t.status = $status,
+                                  t.created_at = $created_at
+                    ON MATCH SET t.title = $title,
+                                 t.status = $status
+                    RETURN t.id AS id, t.title AS title,
+                           t.status AS status, t.created_at AS created_at
+                    """,
+                    {
+                        "id": item["id"],
+                        "title": item["title"],
+                        "status": item["status"],
+                        "created_at": item["created_at"],
+                    },
+                ).single()
+
+                if item["touches"]:
+                    self._conn.execute(
+                        """
+                        MATCH (t:Task {id: $id})
+                        UNWIND $paths AS path
+                        MERGE (f:File {path: path})
+                        MERGE (t)-[:TOUCHES]->(f)
+                        """,
+                        {"id": item["id"], "paths": item["touches"]},
+                    )
+
+                if item["assigned_to"]:
+                    self._conn.execute(
+                        """
+                        MATCH (t:Task {id: $id})
+                        OPTIONAL MATCH (t)-[old:ASSIGNED_TO]->(:Agent)
+                        DELETE old
+                        WITH t
+                        MERGE (a:Agent {name: $agent})
+                        CREATE (t)-[:ASSIGNED_TO]->(a)
+                        """,
+                        {"id": item["id"], "agent": item["assigned_to"]},
+                    )
+
+                results.append(
+                    {
+                        "id": row["id"],
+                        "title": row["title"],
+                        "status": row["status"],
+                        "created_at": row["created_at"],
+                        "depends_on": item["depends_on"],
+                        "touches": item["touches"],
+                        "assigned_to": item["assigned_to"],
+                    }
+                )
+
+            for item in prepared:
+                for dep_id in item["depends_on"]:
+                    if dep_id == item["id"]:
+                        raise ValueError(f"Task {item['id']} cannot depend on itself")
+                    dep_rows = self._conn.execute(
+                        """
+                        MATCH (t:Task {id: $id}), (dep:Task {id: $dep_id})
+                        MERGE (t)-[:DEPENDS_ON]->(dep)
+                        RETURN dep.id AS dep_id
+                        """,
+                        {"id": item["id"], "dep_id": dep_id},
+                    ).fetchall()
+                    if not dep_rows:
+                        raise ValueError(f"Dependency task not found: {dep_id}")
+
+        return results
+
+    def take_task(self, agent: str, task_id: str) -> dict[str, Any]:
+        """Assign a task to an agent and mark it in_progress."""
+        with self._tx(write=True):
+            rows = self._conn.execute(
+                """
+                MATCH (t:Task {id: $task_id})
+                OPTIONAL MATCH (t)-[:ASSIGNED_TO]->(holder:Agent)
+                RETURN t.id AS id, t.title AS title, t.status AS status,
+                       t.created_at AS created_at, holder.name AS holder
+                """,
+                {"task_id": task_id},
+            ).fetchall()
+            if not rows:
+                raise ValueError(f"Task not found: {task_id}")
+            task_row = rows[0]
+            holder = task_row["holder"]
+            if holder is not None and holder != agent and task_row["status"] != "done":
+                return {
+                    "ok": False,
+                    "reason": "already_assigned",
+                    "holder": holder,
+                    "task_id": task_row["id"],
+                    "title": task_row["title"],
+                    "status": task_row["status"],
+                }
+
+            self._conn.execute(
+                """
+                MATCH (t:Task {id: $task_id})
+                OPTIONAL MATCH (t)-[old:ASSIGNED_TO]->(:Agent)
+                DELETE old
+                WITH t
+                MERGE (a:Agent {name: $agent})
+                CREATE (t)-[:ASSIGNED_TO]->(a)
+                SET t.status = 'in_progress'
+                """,
+                {"task_id": task_id, "agent": agent},
+            )
+
+            blockers = [
+                {
+                    "id": r["id"],
+                    "title": r["title"],
+                    "status": r["status"],
+                }
+                for r in self._conn.execute(
+                    """
+                    MATCH (t:Task {id: $task_id})-[:DEPENDS_ON]->(dep:Task)
+                    WHERE dep.status <> 'done'
+                    RETURN dep.id AS id, dep.title AS title, dep.status AS status
+                    ORDER BY dep.id ASC
+                    """,
+                    {"task_id": task_id},
+                ).fetchall()
+            ]
+
+            return {
+                "ok": True,
+                "agent": agent,
+                "task": {
+                    "id": task_row["id"],
+                    "title": task_row["title"],
+                    "status": "in_progress",
+                    "created_at": task_row["created_at"],
+                },
+                "blockers": blockers,
+            }
+
+    def claim_files(
+        self,
+        agent: str,
+        paths: list[str],
+        task_id: str | None = None,
+        ttl_minutes: float = 30.0,
+    ) -> dict[str, Any]:
+        """Atomically claim files for an agent, or return a conflict with alternatives."""
+        unique_paths = _dedupe_preserve_order([p for p in paths if p])
+        now_dt = utc_now()
+        now_iso = fmt_ts(now_dt)
+        expires_iso = fmt_ts(now_dt + timedelta(minutes=ttl_minutes))
+
+        if not unique_paths:
+            return {
+                "granted": True,
+                "conflict": False,
+                "agent": agent,
+                "paths": [],
+                "task_id": task_id,
+                "since": now_iso,
+                "expires_at": expires_iso,
+            }
+
+        with self._tx(write=True):
+            self._conn.execute(
+                "MERGE (a:Agent {name: $agent})",
+                {"agent": agent},
+            )
+
+            # Treat expired claims as free by purging them before conflict check / creation.
+            self._conn.execute(
+                """
+                MATCH ()-[r:CLAIMS]->(:File)
+                WHERE r.expires_at <= $now
+                DELETE r
+                """,
+                {"now": now_iso},
+            )
+
+            conflict_rows = self._conn.execute(
+                """
+                MATCH (holder:Agent)-[r:CLAIMS]->(f:File)
+                WHERE f.path IN $paths AND holder.name <> $agent AND r.expires_at > $now
+                OPTIONAL MATCH (t:Task {id: r.task_id})
+                RETURN f.path AS path, holder.name AS holder, r.task_id AS task_id,
+                       t.title AS task_title, r.since AS since, r.expires_at AS expires_at
+                ORDER BY f.path ASC
+                """,
+                {"paths": unique_paths, "agent": agent, "now": now_iso},
+            ).fetchall()
+
+            if conflict_rows:
+                conflicts = [
+                    {
+                        "path": r["path"],
+                        "holder": r["holder"],
+                        "task_id": r["task_id"],
+                        "task_title": r["task_title"],
+                        "since": r["since"],
+                        "expires_at": r["expires_at"],
+                    }
+                    for r in conflict_rows
+                ]
+                alt_rows = self._conn.execute(
+                    """
+                    MATCH (t:Task)
+                    WHERE t.status <> 'done'
+                      AND NOT EXISTS { MATCH (t)-[:ASSIGNED_TO]->(:Agent) }
+                      AND NOT EXISTS {
+                          MATCH (t)-[:DEPENDS_ON]->(dep:Task)
+                          WHERE dep.status <> 'done'
+                      }
+                      AND NOT EXISTS {
+                          MATCH (t)-[:TOUCHES]->(cf:File)<-[cr:CLAIMS]-(other:Agent)
+                          WHERE other.name <> $agent AND cr.expires_at > $now
+                      }
+                    OPTIONAL MATCH (t)-[:TOUCHES]->(f:File)
+                    WITH t, collect(DISTINCT f.path) AS files
+                    RETURN t.id AS id, t.title AS title, t.status AS status, files
+                    ORDER BY t.created_at ASC, t.id ASC
+                    LIMIT 3
+                    """,
+                    {"agent": agent, "now": now_iso},
+                ).fetchall()
+                alternatives = [
+                    {
+                        "id": r["id"],
+                        "title": r["title"],
+                        "status": r["status"],
+                        "touches": _clean_list(r["files"]),
+                    }
+                    for r in alt_rows
+                ]
+                return {
+                    "granted": False,
+                    "conflict": True,
+                    "agent": agent,
+                    "holder": conflicts[0]["holder"],
+                    "task_id": conflicts[0]["task_id"],
+                    "task_title": conflicts[0]["task_title"],
+                    "conflicts": conflicts,
+                    "alternatives": alternatives,
+                }
+
+            for path in unique_paths:
+                existing = self._conn.execute(
+                    """
+                    MATCH (a:Agent {name: $agent})
+                    MERGE (f:File {path: $path})
+                    WITH a, f
+                    OPTIONAL MATCH (a)-[r:CLAIMS]->(f)
+                    RETURN r IS NOT NULL AS has_existing
+                    """,
+                    {"agent": agent, "path": path},
+                ).single()["has_existing"]
+
+                if existing:
+                    self._conn.execute(
+                        """
+                        MATCH (a:Agent {name: $agent})-[r:CLAIMS]->(f:File {path: $path})
+                        SET r.since = $since,
+                            r.expires_at = $expires_at,
+                            r.task_id = $task_id,
+                            r.file_path = $path
+                        """,
+                        {
+                            "agent": agent,
+                            "path": path,
+                            "since": now_iso,
+                            "expires_at": expires_iso,
+                            "task_id": task_id,
+                        },
+                    )
+                else:
+                    self._conn.execute(
+                        """
+                        MATCH (a:Agent {name: $agent}), (f:File {path: $path})
+                        CREATE (a)-[:CLAIMS {
+                            file_path: $path,
+                            since: $since,
+                            expires_at: $expires_at,
+                            task_id: $task_id
+                        }]->(f)
+                        """,
+                        {
+                            "agent": agent,
+                            "path": path,
+                            "since": now_iso,
+                            "expires_at": expires_iso,
+                            "task_id": task_id,
+                        },
+                    )
+
+            if task_id is not None:
+                self._conn.execute(
+                    """
+                    MATCH (t:Task {id: $task_id})
+                    UNWIND $paths AS path
+                    MATCH (f:File {path: path})
+                    MERGE (t)-[:TOUCHES]->(f)
+                    """,
+                    {"task_id": task_id, "paths": unique_paths},
+                )
+
+            return {
+                "granted": True,
+                "conflict": False,
+                "agent": agent,
+                "paths": unique_paths,
+                "task_id": task_id,
+                "since": now_iso,
+                "expires_at": expires_iso,
+            }
+
+    def release(
+        self,
+        agent: str,
+        paths: list[str] | str | None = "all",
+    ) -> dict[str, Any]:
+        """Release specific claimed file paths or all claims held by an agent."""
+        with self._tx(write=True):
+            if paths is None or paths == "all":
+                rows = self._conn.execute(
+                    """
+                    MATCH (a:Agent {name: $agent})-[r:CLAIMS]->(f:File)
+                    WITH r, f.path AS path
+                    DELETE r
+                    RETURN path
+                    ORDER BY path ASC
+                    """,
+                    {"agent": agent},
+                ).fetchall()
+            else:
+                path_list = [paths] if isinstance(paths, str) else list(paths)
+                rows = self._conn.execute(
+                    """
+                    MATCH (a:Agent {name: $agent})-[r:CLAIMS]->(f:File)
+                    WHERE f.path IN $paths
+                    WITH r, f.path AS path
+                    DELETE r
+                    RETURN path
+                    ORDER BY path ASC
+                    """,
+                    {"agent": agent, "paths": path_list},
+                ).fetchall()
+
+            return {
+                "agent": agent,
+                "released": [r["path"] for r in rows],
+            }
+
+    def log_decision(
+        self,
+        agent: str,
+        summary: str,
+        rationale: str,
+        about_paths: list[str] | None = None,
+        about_task: str | None = None,
+        supersedes: str | None = None,
+        decision_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Record a design/implementation decision linked to files, tasks, and prior decisions."""
+        if not summary or not summary.strip():
+            raise ValueError("Decision summary must be non-empty")
+        dec_id = decision_id or f"D-{uuid.uuid4().hex[:8]}"
+        now_iso = fmt_ts(utc_now())
+        paths = _dedupe_preserve_order(list(about_paths or []))
+
+        with self._tx(write=True):
+            self._conn.execute(
+                """
+                MERGE (a:Agent {name: $agent})
+                CREATE (d:Decision {
+                    id: $id,
+                    summary: $summary,
+                    rationale: $rationale,
+                    created_at: $created_at
+                })
+                CREATE (a)-[:DECIDED]->(d)
+                """,
+                {
+                    "agent": agent,
+                    "id": dec_id,
+                    "summary": summary,
+                    "rationale": rationale,
+                    "created_at": now_iso,
+                },
+            )
+
+            if paths:
+                self._conn.execute(
+                    """
+                    MATCH (d:Decision {id: $id})
+                    UNWIND $paths AS path
+                    MERGE (f:File {path: path})
+                    MERGE (d)-[:ABOUT]->(f)
+                    """,
+                    {"id": dec_id, "paths": paths},
+                )
+
+            if about_task is not None:
+                task_rows = self._conn.execute(
+                    """
+                    MATCH (d:Decision {id: $id}), (t:Task {id: $task_id})
+                    MERGE (d)-[:ABOUT]->(t)
+                    RETURN t.id AS task_id
+                    """,
+                    {"id": dec_id, "task_id": about_task},
+                ).fetchall()
+                if not task_rows:
+                    raise ValueError(f"Task not found: {about_task}")
+
+            if supersedes is not None:
+                sup_rows = self._conn.execute(
+                    """
+                    MATCH (d:Decision {id: $id}), (old:Decision {id: $old_id})
+                    MERGE (d)-[:SUPERSEDES]->(old)
+                    RETURN old.id AS old_id
+                    """,
+                    {"id": dec_id, "old_id": supersedes},
+                ).fetchall()
+                if not sup_rows:
+                    raise ValueError(f"Superseded decision not found: {supersedes}")
+
+        return {
+            "id": dec_id,
+            "agent": agent,
+            "summary": summary,
+            "rationale": rationale,
+            "created_at": now_iso,
+            "about_paths": paths,
+            "about_task": about_task,
+            "supersedes": supersedes,
+        }
+
+    def why(self, path: str) -> dict[str, Any]:
+        """Explain why a file is the way it is: decisions (with agents), commits, claim, and tasks."""
+        now_iso = fmt_ts(utc_now())
+        with self._tx(write=False):
+            dec_rows = self._conn.execute(
+                """
+                MATCH (a:Agent)-[:DECIDED]->(d:Decision)-[:ABOUT]->(f:File {path: $path})
+                OPTIONAL MATCH (d)-[:SUPERSEDES]->(older:Decision)
+                OPTIONAL MATCH (newer:Decision)-[:SUPERSEDES]->(d)
+                RETURN d.id AS id, d.summary AS summary, d.rationale AS rationale,
+                       d.created_at AS created_at, a.name AS agent,
+                       collect(DISTINCT older.id) AS supersedes,
+                       collect(DISTINCT newer.id) AS superseded_by
+                ORDER BY d.created_at ASC, d.id ASC
+                """,
+                {"path": path},
+            ).fetchall()
+
+            decisions = []
+            for r in dec_rows:
+                superseded_by = sorted(_clean_list(r["superseded_by"]))
+                decisions.append(
+                    {
+                        "id": r["id"],
+                        "summary": r["summary"],
+                        "rationale": r["rationale"],
+                        "created_at": r["created_at"],
+                        "agent": r["agent"],
+                        "supersedes": sorted(_clean_list(r["supersedes"])),
+                        "superseded_by": superseded_by,
+                        "active": len(superseded_by) == 0,
+                    }
+                )
+
+            commit_rows = self._conn.execute(
+                """
+                MATCH (c:Commit)-[:TOUCHES]->(f:File {path: $path})
+                OPTIONAL MATCH (t:Task)-[:PRODUCED]->(c)
+                OPTIONAL MATCH (t)-[:ASSIGNED_TO]->(a:Agent)
+                RETURN c.sha AS sha, c.message AS message, c.created_at AS created_at,
+                       t.id AS task_id, t.title AS task_title, a.name AS agent
+                ORDER BY c.created_at ASC, c.sha ASC
+                """,
+                {"path": path},
+            ).fetchall()
+
+            commits = [
+                {
+                    "sha": r["sha"],
+                    "message": r["message"],
+                    "created_at": r["created_at"],
+                    "task_id": r["task_id"],
+                    "task_title": r["task_title"],
+                    "agent": r["agent"],
+                }
+                for r in commit_rows
+            ]
+
+            claim_rows = self._conn.execute(
+                """
+                MATCH (a:Agent)-[r:CLAIMS]->(f:File {path: $path})
+                WHERE r.expires_at > $now
+                OPTIONAL MATCH (t:Task {id: r.task_id})
+                RETURN a.name AS holder, r.task_id AS task_id, t.title AS task_title,
+                       r.since AS since, r.expires_at AS expires_at
+                """,
+                {"path": path, "now": now_iso},
+            ).fetchall()
+
+            current_claim = (
+                {
+                    "holder": claim_rows[0]["holder"],
+                    "task_id": claim_rows[0]["task_id"],
+                    "task_title": claim_rows[0]["task_title"],
+                    "since": claim_rows[0]["since"],
+                    "expires_at": claim_rows[0]["expires_at"],
+                }
+                if claim_rows
+                else None
+            )
+
+            task_rows = self._conn.execute(
+                """
+                MATCH (t:Task)-[:TOUCHES]->(f:File {path: $path})
+                OPTIONAL MATCH (t)-[:ASSIGNED_TO]->(a:Agent)
+                RETURN t.id AS id, t.title AS title, t.status AS status, a.name AS assigned_to
+                ORDER BY t.created_at ASC, t.id ASC
+                """,
+                {"path": path},
+            ).fetchall()
+
+            tasks = [
+                {
+                    "id": r["id"],
+                    "title": r["title"],
+                    "status": r["status"],
+                    "assigned_to": r["assigned_to"],
+                }
+                for r in task_rows
+            ]
+
+            return {
+                "path": path,
+                "decisions": decisions,
+                "commits": commits,
+                "current_claim": current_claim,
+                "tasks": tasks,
+            }
+
+    def whats_blocking_me(self, agent: str) -> dict[str, Any]:
+        """Traverse DEPENDS_ON*1..5 from an agent's open tasks to find deepest blockers."""
+        with self._tx(write=False):
+            rows = self._conn.execute(
+                """
+                MATCH (t:Task)-[:ASSIGNED_TO]->(:Agent {name: $agent})
+                WHERE t.status <> 'done'
+                MATCH p = (t)-[:DEPENDS_ON*1..5]->(b:Task)
+                WHERE b.status <> 'done'
+                OPTIONAL MATCH (b)-[:ASSIGNED_TO]->(owner:Agent)
+                WITH t, b, owner, max(length(p)) AS depth,
+                     NOT EXISTS {
+                         MATCH (b)-[:DEPENDS_ON]->(deeper:Task)
+                         WHERE deeper.status <> 'done'
+                     } AS is_leaf
+                RETURN t.id AS blocked_task_id, t.title AS blocked_task_title,
+                       b.id AS blocker_id, b.title AS blocker_title,
+                       b.status AS blocker_status, owner.name AS assigned_to,
+                       depth, is_leaf
+                ORDER BY depth DESC, blocker_id ASC
+                """,
+                {"agent": agent},
+            ).fetchall()
+
+        by_blocker: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            bid = r["blocker_id"]
+            if bid not in by_blocker:
+                by_blocker[bid] = {
+                    "id": bid,
+                    "title": r["blocker_title"],
+                    "status": r["blocker_status"],
+                    "assigned_to": r["assigned_to"],
+                    "unassigned": r["assigned_to"] is None,
+                    "depth": int(r["depth"]),
+                    "is_leaf": bool(r["is_leaf"]),
+                    "blocks": [],
+                }
+            else:
+                by_blocker[bid]["depth"] = max(by_blocker[bid]["depth"], int(r["depth"]))
+                by_blocker[bid]["is_leaf"] = by_blocker[bid]["is_leaf"] and bool(r["is_leaf"])
+            if r["blocked_task_id"] not in by_blocker[bid]["blocks"]:
+                by_blocker[bid]["blocks"].append(r["blocked_task_id"])
+
+        all_blockers = sorted(
+            by_blocker.values(),
+            key=lambda b: (-b["depth"], not b["unassigned"], b["id"]),
+        )
+        for b in all_blockers:
+            b["blocks"].sort()
+
+        deepest = [b for b in all_blockers if b["is_leaf"] or b["depth"] == 5]
+        if not deepest and all_blockers:
+            max_depth = max(b["depth"] for b in all_blockers)
+            deepest = [b for b in all_blockers if b["depth"] == max_depth]
+
+        unassigned_blockers = [b for b in all_blockers if b["unassigned"]]
+
+        return {
+            "agent": agent,
+            "deepest_blockers": deepest,
+            "unassigned_blockers": unassigned_blockers,
+            "all_blockers": all_blockers,
+        }
+
+    def handoff(
+        self,
+        from_agent: str,
+        to_agent: str,
+        note: str = "",
+    ) -> dict[str, Any]:
+        """Transfer open tasks and active claims to another agent and return a context bundle."""
+        now_iso = fmt_ts(utc_now())
+        with self._tx(write=True):
+            self._conn.execute(
+                """
+                MERGE (src:Agent {name: $from_agent})
+                MERGE (dst:Agent {name: $to_agent})
+                CREATE (src)-[:HANDED_OFF {at: $now, note: $note}]->(dst)
+                """,
+                {
+                    "from_agent": from_agent,
+                    "to_agent": to_agent,
+                    "now": now_iso,
+                    "note": note,
+                },
+            )
+
+            # Remove expired claims before transferring active ones.
+            self._conn.execute(
+                """
+                MATCH ()-[r:CLAIMS]->(:File)
+                WHERE r.expires_at <= $now
+                DELETE r
+                """,
+                {"now": now_iso},
+            )
+
+            task_rows = self._conn.execute(
+                """
+                MATCH (t:Task)-[rel:ASSIGNED_TO]->(src:Agent {name: $from_agent})
+                WHERE t.status <> 'done'
+                MATCH (dst:Agent {name: $to_agent})
+                DELETE rel
+                CREATE (t)-[:ASSIGNED_TO]->(dst)
+                RETURN t.id AS id, t.title AS title, t.status AS status, t.created_at AS created_at
+                ORDER BY t.created_at ASC, t.id ASC
+                """,
+                {"from_agent": from_agent, "to_agent": to_agent},
+            ).fetchall()
+
+            task_ids = [r["id"] for r in task_rows]
+            open_tasks: list[dict[str, Any]] = []
+            if task_ids:
+                enriched = self._conn.execute(
+                    """
+                    MATCH (t:Task)
+                    WHERE t.id IN $task_ids
+                    OPTIONAL MATCH (t)-[:TOUCHES]->(f:File)
+                    OPTIONAL MATCH (t)-[:DEPENDS_ON]->(dep:Task)
+                    RETURN t.id AS id, t.title AS title, t.status AS status,
+                           t.created_at AS created_at,
+                           collect(DISTINCT f.path) AS touches,
+                           collect(DISTINCT dep.id) AS depends_on
+                    ORDER BY t.created_at ASC, t.id ASC
+                    """,
+                    {"task_ids": task_ids},
+                ).fetchall()
+                open_tasks = [
+                    {
+                        "id": r["id"],
+                        "title": r["title"],
+                        "status": r["status"],
+                        "created_at": r["created_at"],
+                        "touches": sorted(_clean_list(r["touches"])),
+                        "depends_on": sorted(_clean_list(r["depends_on"])),
+                    }
+                    for r in enriched
+                ]
+
+            claim_rows = self._conn.execute(
+                """
+                MATCH (src:Agent {name: $from_agent})-[r:CLAIMS]->(f:File)
+                WHERE r.expires_at > $now
+                MATCH (dst:Agent {name: $to_agent})
+                WITH r, f, dst,
+                     r.since AS since,
+                     r.expires_at AS expires_at,
+                     r.task_id AS task_id
+                DELETE r
+                CREATE (dst)-[:CLAIMS {
+                    file_path: f.path,
+                    since: since,
+                    expires_at: expires_at,
+                    task_id: task_id
+                }]->(f)
+                RETURN f.path AS path, task_id, since, expires_at
+                ORDER BY f.path ASC
+                """,
+                {"from_agent": from_agent, "to_agent": to_agent, "now": now_iso},
+            ).fetchall()
+
+            claimed_files = [
+                {
+                    "path": r["path"],
+                    "task_id": r["task_id"],
+                    "since": r["since"],
+                    "expires_at": r["expires_at"],
+                }
+                for r in claim_rows
+            ]
+            claimed_paths = [c["path"] for c in claimed_files]
+
+            dec_rows = self._conn.execute(
+                """
+                MATCH (decider:Agent)-[:DECIDED]->(d:Decision)
+                OPTIONAL MATCH (d)-[:ABOUT]->(f:File)
+                OPTIONAL MATCH (d)-[:ABOUT]->(t:Task)
+                OPTIONAL MATCH (newer:Decision)-[:SUPERSEDES]->(d)
+                OPTIONAL MATCH (d)-[:SUPERSEDES]->(older:Decision)
+                WITH decider, d,
+                     collect(DISTINCT f.path) AS about_paths,
+                     collect(DISTINCT t.id) AS about_tasks,
+                     collect(DISTINCT newer.id) AS superseded_by,
+                     collect(DISTINCT older.id) AS supersedes
+                WHERE decider.name = $from_agent
+                   OR any(p IN about_paths WHERE p IN $claimed_paths)
+                   OR any(tid IN about_tasks WHERE tid IN $task_ids)
+                RETURN d.id AS id, d.summary AS summary, d.rationale AS rationale,
+                       d.created_at AS created_at, decider.name AS agent,
+                       about_paths, about_tasks, supersedes, superseded_by
+                ORDER BY d.created_at DESC, d.id ASC
+                """,
+                {
+                    "from_agent": from_agent,
+                    "claimed_paths": claimed_paths,
+                    "task_ids": task_ids,
+                },
+            ).fetchall()
+
+            recent_decisions: list[dict[str, Any]] = []
+            rejected_decisions: list[dict[str, Any]] = []
+            for r in dec_rows:
+                superseded_by = sorted(_clean_list(r["superseded_by"]))
+                entry = {
+                    "id": r["id"],
+                    "summary": r["summary"],
+                    "rationale": r["rationale"],
+                    "created_at": r["created_at"],
+                    "agent": r["agent"],
+                    "about_paths": sorted(_clean_list(r["about_paths"])),
+                    "about_tasks": sorted(_clean_list(r["about_tasks"])),
+                    "supersedes": sorted(_clean_list(r["supersedes"])),
+                    "superseded_by": superseded_by,
+                }
+                if superseded_by:
+                    rejected_decisions.append(entry)
+                else:
+                    recent_decisions.append(entry)
+
+            return {
+                "from_agent": from_agent,
+                "to_agent": to_agent,
+                "at": now_iso,
+                "note": note,
+                "open_tasks": open_tasks,
+                "claimed_files": claimed_files,
+                "recent_decisions": recent_decisions,
+                "rejected_decisions": rejected_decisions,
+            }
+
+    def complete_task(
+        self,
+        task_id: str,
+        agent: str | None = None,
+        release_claims: bool = True,
+    ) -> dict[str, Any]:
+        """Mark a task as done and optionally release claims associated with it."""
+        with self._tx(write=True):
+            rows = self._conn.execute(
+                """
+                MATCH (t:Task {id: $task_id})
+                SET t.status = 'done'
+                RETURN t.id AS id, t.title AS title, t.status AS status
+                """,
+                {"task_id": task_id},
+            ).fetchall()
+            if not rows:
+                raise ValueError(f"Task not found: {task_id}")
+
+            released: list[str] = []
+            if release_claims:
+                if agent is not None:
+                    rel_rows = self._conn.execute(
+                        """
+                        MATCH (a:Agent {name: $agent})-[r:CLAIMS]->(f:File)
+                        WHERE r.task_id = $task_id
+                        WITH r, f.path AS path
+                        DELETE r
+                        RETURN path
+                        ORDER BY path ASC
+                        """,
+                        {"agent": agent, "task_id": task_id},
+                    ).fetchall()
+                else:
+                    rel_rows = self._conn.execute(
+                        """
+                        MATCH ()-[r:CLAIMS]->(f:File)
+                        WHERE r.task_id = $task_id
+                        WITH r, f.path AS path
+                        DELETE r
+                        RETURN path
+                        ORDER BY path ASC
+                        """,
+                        {"task_id": task_id},
+                    ).fetchall()
+                released = [r["path"] for r in rel_rows]
+
+            return {
+                "id": rows[0]["id"],
+                "title": rows[0]["title"],
+                "status": rows[0]["status"],
+                "released_claims": released,
+            }
+
+    def record_commit(
+        self,
+        sha: str,
+        message: str,
+        files: list[str],
+        task_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Record a git commit, the files it touched, and optionally the task that produced it."""
+        if not sha or not sha.strip():
+            raise ValueError("Commit sha must be non-empty")
+        now_iso = fmt_ts(utc_now())
+        unique_files = _dedupe_preserve_order([f for f in files if f])
+
+        with self._tx(write=True):
+            row = self._conn.execute(
+                """
+                MERGE (c:Commit {sha: $sha})
+                ON CREATE SET c.message = $message, c.created_at = $created_at
+                ON MATCH SET c.message = $message
+                RETURN c.sha AS sha, c.message AS message, c.created_at AS created_at
+                """,
+                {"sha": sha, "message": message, "created_at": now_iso},
+            ).single()
+
+            if unique_files:
+                self._conn.execute(
+                    """
+                    MATCH (c:Commit {sha: $sha})
+                    UNWIND $files AS path
+                    MERGE (f:File {path: path})
+                    MERGE (c)-[:TOUCHES]->(f)
+                    """,
+                    {"sha": sha, "files": unique_files},
+                )
+
+            if task_id is not None:
+                t_rows = self._conn.execute(
+                    """
+                    MATCH (t:Task {id: $task_id}), (c:Commit {sha: $sha})
+                    MERGE (t)-[:PRODUCED]->(c)
+                    RETURN t.id AS task_id
+                    """,
+                    {"task_id": task_id, "sha": sha},
+                ).fetchall()
+                if not t_rows:
+                    raise ValueError(f"Task not found: {task_id}")
+
+        return {
+            "sha": row["sha"],
+            "message": row["message"],
+            "created_at": row["created_at"],
+            "files": unique_files,
+            "task_id": task_id,
+        }
+
+    def board_snapshot(self) -> dict[str, Any]:
+        """Return a complete snapshot of the board for dashboards and status views."""
+        now_iso = fmt_ts(utc_now())
+        with self._tx(write=False):
+            agent_rows = self._conn.execute(
+                """
+                MATCH (a:Agent)
+                OPTIONAL MATCH (t:Task)-[:ASSIGNED_TO]->(a)
+                OPTIONAL MATCH (a)-[c:CLAIMS]->(f:File)
+                WITH a,
+                     collect(DISTINCT CASE WHEN t IS NOT NULL AND t.status <> 'done' THEN t.id ELSE NULL END) AS open_tasks,
+                     collect(DISTINCT CASE WHEN c IS NOT NULL AND c.expires_at > $now THEN f.path ELSE NULL END) AS active_claims
+                RETURN a.name AS name, open_tasks, active_claims
+                ORDER BY a.name ASC
+                """,
+                {"now": now_iso},
+            ).fetchall()
+
+            agents = [
+                {
+                    "name": r["name"],
+                    "open_tasks": sorted(_clean_list(r["open_tasks"])),
+                    "active_claims": sorted(_clean_list(r["active_claims"])),
+                }
+                for r in agent_rows
+            ]
+
+            task_rows = self._conn.execute(
+                """
+                MATCH (t:Task)
+                OPTIONAL MATCH (t)-[:ASSIGNED_TO]->(a:Agent)
+                OPTIONAL MATCH (t)-[:DEPENDS_ON]->(dep:Task)
+                OPTIONAL MATCH (t)-[:TOUCHES]->(f:File)
+                RETURN t.id AS id, t.title AS title, t.status AS status,
+                       t.created_at AS created_at, a.name AS assigned_to,
+                       collect(DISTINCT dep.id) AS depends_on,
+                       collect(DISTINCT f.path) AS touches
+                ORDER BY t.created_at ASC, t.id ASC
+                """
+            ).fetchall()
+
+            tasks = [
+                {
+                    "id": r["id"],
+                    "title": r["title"],
+                    "status": r["status"],
+                    "created_at": r["created_at"],
+                    "assigned_to": r["assigned_to"],
+                    "depends_on": sorted(_clean_list(r["depends_on"])),
+                    "touches": sorted(_clean_list(r["touches"])),
+                }
+                for r in task_rows
+            ]
+
+            claim_rows = self._conn.execute(
+                """
+                MATCH (a:Agent)-[r:CLAIMS]->(f:File)
+                WHERE r.expires_at > $now
+                RETURN a.name AS agent, f.path AS path, r.task_id AS task_id,
+                       r.since AS since, r.expires_at AS expires_at
+                ORDER BY f.path ASC
+                """,
+                {"now": now_iso},
+            ).fetchall()
+
+            claims = [
+                {
+                    "agent": r["agent"],
+                    "path": r["path"],
+                    "task_id": r["task_id"],
+                    "since": r["since"],
+                    "expires_at": r["expires_at"],
+                }
+                for r in claim_rows
+            ]
+
+            dec_rows = self._conn.execute(
+                """
+                MATCH (a:Agent)-[:DECIDED]->(d:Decision)
+                OPTIONAL MATCH (d)-[:ABOUT]->(f:File)
+                OPTIONAL MATCH (d)-[:ABOUT]->(t:Task)
+                OPTIONAL MATCH (d)-[:SUPERSEDES]->(older:Decision)
+                OPTIONAL MATCH (newer:Decision)-[:SUPERSEDES]->(d)
+                RETURN d.id AS id, d.summary AS summary, d.rationale AS rationale,
+                       d.created_at AS created_at, a.name AS agent,
+                       collect(DISTINCT f.path) AS about_paths,
+                       collect(DISTINCT t.id) AS about_tasks,
+                       collect(DISTINCT older.id) AS supersedes,
+                       collect(DISTINCT newer.id) AS superseded_by
+                ORDER BY d.created_at ASC, d.id ASC
+                """
+            ).fetchall()
+
+            decisions = []
+            for r in dec_rows:
+                superseded_by = sorted(_clean_list(r["superseded_by"]))
+                decisions.append(
+                    {
+                        "id": r["id"],
+                        "summary": r["summary"],
+                        "rationale": r["rationale"],
+                        "created_at": r["created_at"],
+                        "agent": r["agent"],
+                        "about_paths": sorted(_clean_list(r["about_paths"])),
+                        "about_tasks": sorted(_clean_list(r["about_tasks"])),
+                        "supersedes": sorted(_clean_list(r["supersedes"])),
+                        "superseded_by": superseded_by,
+                        "active": len(superseded_by) == 0,
+                    }
+                )
+
+            commit_rows = self._conn.execute(
+                """
+                MATCH (c:Commit)
+                OPTIONAL MATCH (t:Task)-[:PRODUCED]->(c)
+                OPTIONAL MATCH (c)-[:TOUCHES]->(f:File)
+                RETURN c.sha AS sha, c.message AS message, c.created_at AS created_at,
+                       t.id AS task_id, collect(DISTINCT f.path) AS files
+                ORDER BY c.created_at ASC, c.sha ASC
+                """
+            ).fetchall()
+
+            commits = [
+                {
+                    "sha": r["sha"],
+                    "message": r["message"],
+                    "created_at": r["created_at"],
+                    "task_id": r["task_id"],
+                    "files": sorted(_clean_list(r["files"])),
+                }
+                for r in commit_rows
+            ]
+
+            handoff_rows = self._conn.execute(
+                """
+                MATCH (src:Agent)-[h:HANDED_OFF]->(dst:Agent)
+                RETURN src.name AS from_agent, dst.name AS to_agent,
+                       h.at AS at, h.note AS note
+                ORDER BY h.at ASC
+                """
+            ).fetchall()
+
+            handoffs = [
+                {
+                    "from_agent": r["from_agent"],
+                    "to_agent": r["to_agent"],
+                    "at": r["at"],
+                    "note": r["note"],
+                }
+                for r in handoff_rows
+            ]
+
+            return {
+                "generated_at": now_iso,
+                "agents": agents,
+                "tasks": tasks,
+                "claims": claims,
+                "decisions": decisions,
+                "commits": commits,
+                "handoffs": handoffs,
+            }
+
+    def read_query(
+        self,
+        cypher: str,
+        params: dict[str, Any] | None = None,
+        limit: int = 100,
+    ) -> dict[str, Any]:
+        """Run a read-only Cypher query with a hard LIMIT cap."""
+        if not cypher or not cypher.strip():
+            raise ValueError("Cypher query must be non-empty")
+        stripped = _strip_cypher_literals(cypher)
+        if _WRITE_KEYWORD_RE.search(stripped):
+            raise ValueError("Only read-only Cypher queries are allowed")
+
+        capped_limit = max(1, min(int(limit), MAX_QUERY_LIMIT))
+        with self._tx(write=False):
+            cur = self._conn.execute(cypher, params or {})
+            columns = list(cur.columns)
+            fetched = cur.fetchmany(capped_limit + 1)
+            summary = cur.consume()
+            if summary.query_type != "r":
+                raise ValueError(
+                    f"Only read-only Cypher queries are allowed (got query_type={summary.query_type!r})"
+                )
+            truncated = len(fetched) > capped_limit
+            rows = [_to_jsonable(r.to_dict()) for r in fetched[:capped_limit]]
+            return {
+                "columns": columns,
+                "rows": rows,
+                "row_count": len(rows),
+                "limit": capped_limit,
+                "truncated": truncated,
+            }
