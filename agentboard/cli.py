@@ -6,6 +6,11 @@ import argparse
 import json
 import shutil
 import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+import webbrowser
 from pathlib import Path
 from typing import Any
 
@@ -238,11 +243,65 @@ def _cmd_init(args: argparse.Namespace) -> int:
 def _cmd_serve(args: argparse.Namespace) -> int:
     store_path = Path(args.db)
     print(
-        f"Starting AgentBoard MCP server on http://{args.host}:{args.port}{args.path} "
-        f"(store: {store_path})",
+        f"AgentBoard server listening on:\n"
+        f"  Dashboard: http://{args.host}:{args.port}/\n"
+        f"  MCP HTTP:  http://{args.host}:{args.port}{args.path}\n"
+        f"  Store:     Relate directory store: {store_path}",
         flush=True,
     )
     serve(store_path, host=args.host, port=args.port, path=args.path)
+    return 0
+
+
+def _server_is_reachable(host: str, port: int, timeout: float = 0.5) -> bool:
+    url = f"http://{host}:{port}/api/snapshot"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            return int(getattr(resp, "status", 0)) == 200
+    except (urllib.error.URLError, OSError, ValueError):
+        return False
+
+
+def _cmd_dashboard(args: argparse.Namespace) -> int:
+    store_path = Path(args.db)
+    url = f"http://{args.host}:{args.port}/"
+
+    if not args.read_only and _server_is_reachable(args.host, args.port):
+        print(f"AgentBoard dashboard is already live at {url}", flush=True)
+        if args.open:
+            webbrowser.open(url)
+        return 0
+
+    if args.read_only and not store_path.exists():
+        print(
+            f"Error: AgentBoard store not found at {store_path}. Run `agentboard init` first.",
+            file=sys.stderr,
+        )
+        return 1
+
+    mode_note = " (read-only)" if args.read_only else f" (MCP: http://{args.host}:{args.port}{args.path})"
+    print(
+        f"Starting AgentBoard dashboard at {url}{mode_note}\n"
+        f"  Store: Relate directory store: {store_path}",
+        flush=True,
+    )
+    if args.open:
+        def _open_when_ready() -> None:
+            for _ in range(40):
+                if _server_is_reachable(args.host, args.port, timeout=0.25):
+                    webbrowser.open(url)
+                    return
+                time.sleep(0.1)
+
+        threading.Thread(target=_open_when_ready, daemon=True).start()
+
+    serve(
+        store_path,
+        host=args.host,
+        port=args.port,
+        path=args.path,
+        read_only=bool(args.read_only),
+    )
     return 0
 
 
@@ -320,12 +379,32 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")
     p_init.set_defaults(func=_cmd_init)
 
-    p_serve = sub.add_parser("serve", help="Run the MCP streamable HTTP server.")
+    p_serve = sub.add_parser("serve", help="Run the MCP streamable HTTP + dashboard server.")
     p_serve.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")
     p_serve.add_argument("--host", default=DEFAULT_HOST, help="Bind host (default 127.0.0.1).")
     p_serve.add_argument("--port", type=int, default=DEFAULT_PORT, help="Bind port (default 8765).")
     p_serve.add_argument("--path", default=DEFAULT_MCP_PATH, help="HTTP path (default /mcp).")
     p_serve.set_defaults(func=_cmd_serve)
+
+    p_dash = sub.add_parser(
+        "dashboard",
+        help="Serve the live browser dashboard at http://127.0.0.1:8765/ alongside /mcp.",
+    )
+    p_dash.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")
+    p_dash.add_argument("--host", default=DEFAULT_HOST, help="Bind host (default 127.0.0.1).")
+    p_dash.add_argument("--port", type=int, default=DEFAULT_PORT, help="Bind port (default 8765).")
+    p_dash.add_argument("--path", default=DEFAULT_MCP_PATH, help="MCP HTTP path (default /mcp).")
+    p_dash.add_argument(
+        "--read-only",
+        action="store_true",
+        help="Open store read-only (safe to run on another port beside an active writer).",
+    )
+    p_dash.add_argument(
+        "--open",
+        action="store_true",
+        help="Open the dashboard URL in the default web browser.",
+    )
+    p_dash.set_defaults(func=_cmd_dashboard)
 
     p_status = sub.add_parser("status", help="Print the current coordination board (read-only).")
     p_status.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")

@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AgentBoard — Live Coordination Graph</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <circle cx="6" cy="7" r="3" fill="#c084fc" />
+                <circle cx="18" cy="7" r="3" fill="#38bdf8" />
+                <circle cx="12" cy="18" r="3" fill="#fbbf24" />
+                <path d="M8.5 8.5L15.5 8.5M7.5 9.6L10.8 15.4M16.5 9.6L13.2 15.4" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+            </span>
+            <span class="brand-title">AgentBoard</span>
+          </div>
+          <span class="live-pill" id="live-status" title="Polling /api/events every 1s">
+            <span class="live-dot"></span>
+            <span class="live-text">LIVE</span>
+          </span>
+          <span class="store-pill" id="store-label">Relate directory store: .agentboard/board</span>
+        </div>
+
+        <div class="topbar-stats" id="header-stats">
+          <div class="stat-chip"><span class="stat-val" id="stat-agents">0</span><span class="stat-key">agents</span></div>
+          <div class="stat-chip"><span class="stat-val" id="stat-tasks">0</span><span class="stat-key">tasks</span></div>
+          <div class="stat-chip"><span class="stat-val" id="stat-claims">0</span><span class="stat-key">claims</span></div>
+          <div class="stat-chip"><span class="stat-val" id="stat-decisions">0</span><span class="stat-key">decisions</span></div>
+          <div class="stat-chip"><span class="stat-val" id="stat-commits">0</span><span class="stat-key">commits</span></div>
+          <div class="stat-chip"><span class="stat-val" id="stat-events">0</span><span class="stat-key">events</span></div>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- Left column: Agents & Backlog -->
+        <aside class="panel panel-left">
+          <div class="panel-header">
+            <h2>Agents</h2>
+            <span class="panel-meta" id="agents-meta">0 active</span>
+          </div>
+          <div class="panel-scroll" id="agents-container">
+            <div class="empty-state">Loading agents...</div>
+          </div>
+        </aside>
+
+        <!-- Center column: Coordination Graph -->
+        <section class="panel panel-center">
+          <div class="graph-toolbar">
+            <div class="legend-group">
+              <span class="legend-item"><i class="shape shape-agent"></i>Agent</span>
+              <span class="legend-item"><i class="shape shape-task"></i>Task</span>
+              <span class="legend-item"><i class="shape shape-file"></i>File</span>
+              <span class="legend-item"><i class="shape shape-decision"></i>Decision</span>
+              <span class="legend-item"><i class="shape shape-superseded"></i>Superseded</span>
+            </div>
+            <div class="legend-edges">
+              <span class="edge-chip edge-claims">CLAIMS</span>
+              <span class="edge-chip edge-assigned">ASSIGNED_TO</span>
+              <span class="edge-chip edge-depends">DEPENDS_ON</span>
+              <span class="edge-chip edge-about">ABOUT</span>
+              <span class="edge-chip edge-supersedes">SUPERSEDES</span>
+            </div>
+            <div class="graph-controls">
+              <button type="button" class="btn-ghost" id="btn-labels" title="Toggle edge labels">Labels: On</button>
+              <button type="button" class="btn-ghost" id="btn-fit" title="Fit graph to view">Fit</button>
+              <button type="button" class="btn-ghost" id="btn-reset" title="Re-run force layout">Reset</button>
+            </div>
+          </div>
+
+          <div class="graph-stage" id="graph-stage">
+            <canvas id="graph-canvas"></canvas>
+            <div class="graph-banner hidden" id="graph-banner"></div>
+            <div class="graph-tooltip hidden" id="graph-tooltip"></div>
+            <div class="node-inspector hidden" id="node-inspector"></div>
+          </div>
+        </section>
+
+        <!-- Right column: Why/Recall Search + Live Activity Feed -->
+        <aside class="panel panel-right">
+          <section class="search-section">
+            <div class="panel-header">
+              <h2>Why? &amp; Semantic Recall</h2>
+              <div class="mode-toggle" id="search-mode-toggle" role="group" aria-label="Search mode">
+                <button type="button" class="mode-btn active" data-mode="auto">Auto</button>
+                <button type="button" class="mode-btn" data-mode="why">Why</button>
+                <button type="button" class="mode-btn" data-mode="recall">Recall</button>
+              </div>
+            </div>
+
+            <form class="search-form" id="search-form">
+              <input
+                type="text"
+                id="search-input"
+                class="search-input"
+                placeholder="File path (backend/api/todos.py) or question (cache in memory?)"
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <button type="submit" class="btn-primary">Ask</button>
+            </form>
+
+            <div class="quick-chips" id="quick-chips">
+              <button type="button" class="chip" data-query="backend/api/todos.py">backend/api/todos.py</button>
+              <button type="button" class="chip" data-query="backend/db.py">backend/db.py</button>
+              <button type="button" class="chip" data-query="should we cache in memory?">cache in memory?</button>
+              <button type="button" class="chip" data-query="JWT cookie auth">JWT cookie auth</button>
+            </div>
+
+            <div class="search-results" id="search-results">
+              <div class="empty-state small">
+                Enter a file path for <code>why(path)</code> or a free-text question for vector <code>recall_decisions(q)</code>. Click any file node or chip to inspect.
+              </div>
+            </div>
+          </section>
+
+          <section class="feed-section">
+            <div class="panel-header">
+              <h2>Live Activity Feed</h2>
+              <span class="panel-meta" id="feed-meta">polling 1s</span>
+            </div>
+            <div class="feed-list" id="feed-list">
+              <div class="empty-state small">Waiting for events...</div>
+            </div>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

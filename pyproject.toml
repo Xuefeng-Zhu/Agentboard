@@ -21,7 +21,7 @@ agentboard = "agentboard.cli:main"
 include = ["agentboard*"]
 
 [tool.setuptools.package-data]
-agentboard = ["schema.cypher"]
+agentboard = ["schema.cypher", "web/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

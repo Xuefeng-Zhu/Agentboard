@@ -1,4 +1,4 @@
-"""MCP streamable-HTTP server for AgentBoard."""
+"""MCP streamable-HTTP server and live browser dashboard for AgentBoard."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse, Response
 
 from agentboard.db_thread import DBWorker
 from agentboard.store import DEFAULT_STORE_PATH
@@ -15,16 +17,44 @@ from agentboard.store import DEFAULT_STORE_PATH
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 DEFAULT_MCP_PATH = "/mcp"
+WEB_DIR = Path(__file__).with_name("web")
+
+
+def _describe_store(store_path: str | Path, *, read_only: bool) -> dict[str, Any]:
+    raw = str(store_path)
+    if raw == ":memory:":
+        mode = "Relate in-memory store"
+        display = ":memory:"
+    elif raw.endswith(".rl"):
+        mode = "Relate single-file store"
+        display = raw
+    else:
+        mode = "Relate directory store"
+        p = Path(store_path)
+        try:
+            rel = p.resolve().relative_to(Path.cwd().resolve())
+            display = rel.as_posix()
+        except ValueError:
+            display = p.as_posix()
+    return {
+        "mode": mode,
+        "path": display,
+        "read_only": read_only,
+        "label": f"{mode}: {display}",
+    }
 
 
 def create_server(
     store_path: str | Path = DEFAULT_STORE_PATH,
     *,
     worker: DBWorker | None = None,
+    read_only: bool = False,
 ) -> tuple[MCPServer, DBWorker]:
-    """Build the AgentBoard MCPServer and its backing single-thread DBWorker."""
+    """Build the AgentBoard MCPServer + dashboard HTTP routes and its single-thread DBWorker."""
     owns_worker = worker is None
-    db_worker = worker if worker is not None else DBWorker(store_path)
+    db_worker = worker if worker is not None else DBWorker(store_path, read_only=read_only)
+    effective_store_path = db_worker.store_path
+    effective_read_only = db_worker.read_only
 
     @asynccontextmanager
     async def lifespan(_server: MCPServer) -> AsyncIterator[None]:
@@ -174,6 +204,88 @@ def create_server(
         """Execute a read-only Cypher query against the coordination graph (capped at 200 rows)."""
         return await db_worker.acall("read_query", cypher, params=params, limit=limit)
 
+    # ---- Static browser dashboard assets ----
+
+    @mcp.custom_route("/", methods=["GET"])
+    async def dashboard_index(_request: Request) -> Response:
+        return FileResponse(
+            WEB_DIR / "index.html",
+            media_type="text/html; charset=utf-8",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @mcp.custom_route("/static/app.js", methods=["GET"])
+    async def dashboard_js(_request: Request) -> Response:
+        return FileResponse(
+            WEB_DIR / "app.js",
+            media_type="application/javascript; charset=utf-8",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @mcp.custom_route("/static/style.css", methods=["GET"])
+    async def dashboard_css(_request: Request) -> Response:
+        return FileResponse(
+            WEB_DIR / "style.css",
+            media_type="text/css; charset=utf-8",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    # ---- Read-only JSON API endpoints (all serialized onto db_worker) ----
+
+    @mcp.custom_route("/api/snapshot", methods=["GET"])
+    async def api_snapshot(_request: Request) -> Response:
+        snapshot = await db_worker.acall("board_snapshot")
+        payload = dict(snapshot)
+        payload["store"] = _describe_store(
+            effective_store_path,
+            read_only=effective_read_only,
+        )
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+
+    @mcp.custom_route("/api/why", methods=["GET"])
+    async def api_why(request: Request) -> Response:
+        path = request.query_params.get("path", "").strip()
+        if not path:
+            return JSONResponse(
+                {"error": "Missing required query parameter 'path'"},
+                status_code=400,
+            )
+        result = await db_worker.acall("why", path)
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+    @mcp.custom_route("/api/recall", methods=["GET"])
+    async def api_recall(request: Request) -> Response:
+        q = request.query_params.get("q", "").strip()
+        if not q:
+            return JSONResponse(
+                {"error": "Missing required query parameter 'q'"},
+                status_code=400,
+            )
+        raw_k = request.query_params.get("k", "5").strip()
+        try:
+            k = max(1, min(int(raw_k), 50))
+        except ValueError:
+            return JSONResponse(
+                {"error": f"Invalid integer parameter 'k': {raw_k!r}"},
+                status_code=400,
+            )
+        result = await db_worker.acall("recall_decisions", q, k=k)
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+    @mcp.custom_route("/api/events", methods=["GET"])
+    async def api_events(request: Request) -> Response:
+        since = request.query_params.get("since")
+        raw_limit = request.query_params.get("limit", "100").strip()
+        try:
+            limit = max(1, min(int(raw_limit), 500))
+        except ValueError:
+            return JSONResponse(
+                {"error": f"Invalid integer parameter 'limit': {raw_limit!r}"},
+                status_code=400,
+            )
+        result = await db_worker.acall("list_events", since=since, limit=limit)
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
     return mcp, db_worker
 
 
@@ -183,9 +295,10 @@ def serve(
     host: str = DEFAULT_HOST,
     port: int = DEFAULT_PORT,
     path: str = DEFAULT_MCP_PATH,
+    read_only: bool = False,
 ) -> None:
-    """Start the AgentBoard MCP server over streamable HTTP."""
-    mcp, _worker = create_server(store_path)
+    """Start the AgentBoard MCP + Dashboard server over streamable HTTP."""
+    mcp, _worker = create_server(store_path, read_only=read_only)
     mcp.run(
         transport="streamable-http",
         host=host,
