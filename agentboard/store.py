@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import uuid
@@ -96,11 +97,13 @@ class Board:
         self._conn = conn
         self._read_only = read_only
         self._embedder = embedder if embedder is not None else get_default_embedder()
+        self._event_seq = 0
         if not read_only:
             self.apply_schema()
             self._ensure_vector_index()
             self._conn.autocommit = False
             self.backfill_embeddings()
+            self._event_seq = self._load_max_event_seq()
 
     @classmethod
     def open(
@@ -265,6 +268,152 @@ class Board:
         except BaseException:
             self._conn.rollback()
             raise
+
+    def _load_max_event_seq(self) -> int:
+        with self._tx(write=False):
+            row = self._conn.execute(
+                "MATCH (e:Event) RETURN coalesce(max(e.seq), 0) AS max_seq"
+            ).single()
+            return int(row["max_seq"] or 0)
+
+    def _record_event(
+        self,
+        kind: str,
+        *,
+        agent: str | None = None,
+        summary: str = "",
+        details: dict[str, Any] | None = None,
+        ts: str | None = None,
+    ) -> dict[str, Any]:
+        """Persist an append-only Event node inside the current write transaction."""
+        self._event_seq += 1
+        seq = self._event_seq
+        event_id = f"E-{seq:06d}-{uuid.uuid4().hex[:6]}"
+        event_ts = ts or fmt_ts(utc_now())
+        payload = details or {}
+        details_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        self._conn.execute(
+            """
+            CREATE (e:Event {
+                id: $id,
+                seq: $seq,
+                ts: $ts,
+                kind: $kind,
+                agent: $agent,
+                summary: $summary,
+                details_json: $details_json
+            })
+            """,
+            {
+                "id": event_id,
+                "seq": seq,
+                "ts": event_ts,
+                "kind": kind,
+                "agent": agent or "",
+                "summary": summary,
+                "details_json": details_json,
+            },
+        )
+        return {
+            "id": event_id,
+            "seq": seq,
+            "ts": event_ts,
+            "kind": kind,
+            "agent": agent,
+            "summary": summary,
+            "details": payload,
+        }
+
+    def list_events(
+        self,
+        since: str | int | None = None,
+        limit: int = 100,
+    ) -> dict[str, Any]:
+        """Return persisted activity feed events after an optional seq or ISO timestamp cursor."""
+        capped = max(1, min(int(limit), 500))
+        since_seq: int | None = None
+        since_ts: str | None = None
+        if since is not None and str(since).strip() != "":
+            raw_since = str(since).strip()
+            if isinstance(since, int) or raw_since.isdigit():
+                since_seq = int(raw_since)
+            else:
+                since_ts = raw_since
+
+        with self._tx(write=False):
+            if since_seq is not None:
+                rows = self._conn.execute(
+                    """
+                    MATCH (e:Event)
+                    WHERE e.seq > $since_seq
+                    RETURN e.id AS id, e.seq AS seq, e.ts AS ts, e.kind AS kind,
+                           e.agent AS agent, e.summary AS summary,
+                           e.details_json AS details_json
+                    ORDER BY e.seq ASC, e.ts ASC, e.id ASC
+                    LIMIT $limit
+                    """,
+                    {"since_seq": since_seq, "limit": capped},
+                ).fetchall()
+            elif since_ts is not None:
+                rows = self._conn.execute(
+                    """
+                    MATCH (e:Event)
+                    WHERE e.ts > $since_ts
+                    RETURN e.id AS id, e.seq AS seq, e.ts AS ts, e.kind AS kind,
+                           e.agent AS agent, e.summary AS summary,
+                           e.details_json AS details_json
+                    ORDER BY e.seq ASC, e.ts ASC, e.id ASC
+                    LIMIT $limit
+                    """,
+                    {"since_ts": since_ts, "limit": capped},
+                ).fetchall()
+            else:
+                rows = self._conn.execute(
+                    """
+                    MATCH (e:Event)
+                    RETURN e.id AS id, e.seq AS seq, e.ts AS ts, e.kind AS kind,
+                           e.agent AS agent, e.summary AS summary,
+                           e.details_json AS details_json
+                    ORDER BY e.seq DESC, e.ts DESC, e.id DESC
+                    LIMIT $limit
+                    """,
+                    {"limit": capped},
+                ).fetchall()
+                rows = list(reversed(rows))
+
+            max_row = self._conn.execute(
+                """
+                MATCH (e:Event)
+                RETURN coalesce(max(e.seq), 0) AS latest_seq,
+                       max(e.ts) AS latest_ts
+                """
+            ).single()
+
+        events: list[dict[str, Any]] = []
+        for r in rows:
+            raw_details = r["details_json"]
+            try:
+                details = json.loads(raw_details) if raw_details else {}
+            except (TypeError, ValueError):
+                details = {}
+            events.append(
+                {
+                    "id": r["id"],
+                    "seq": int(r["seq"] or 0),
+                    "ts": r["ts"],
+                    "kind": r["kind"],
+                    "agent": r["agent"] or None,
+                    "summary": r["summary"] or "",
+                    "details": details,
+                }
+            )
+
+        return {
+            "events": events,
+            "count": len(events),
+            "latest_seq": int(max_row["latest_seq"] or 0),
+            "latest_ts": max_row["latest_ts"],
+        }
 
     def register_agent(self, name: str) -> dict[str, Any]:
         """Register an agent idempotently."""
@@ -439,6 +588,18 @@ class Board:
                 ).fetchall()
             ]
 
+            self._record_event(
+                "task",
+                agent=agent,
+                summary=f"{agent} took {task_row['id']}: {task_row['title']}",
+                details={
+                    "action": "take",
+                    "task_id": task_row["id"],
+                    "title": task_row["title"],
+                    "blockers": [b["id"] for b in blockers],
+                },
+            )
+
             return {
                 "ok": True,
                 "agent": agent,
@@ -545,6 +706,28 @@ class Board:
                     }
                     for r in alt_rows
                 ]
+                conflict_paths = [c["path"] for c in conflicts]
+                self._record_event(
+                    "conflict",
+                    agent=agent,
+                    summary=(
+                        f"{agent} claim conflict on {', '.join(conflict_paths)} "
+                        f"(held by {conflicts[0]['holder']}"
+                        + (f" on {conflicts[0]['task_id']}" if conflicts[0].get("task_id") else "")
+                        + ")"
+                    ),
+                    details={
+                        "paths": conflict_paths,
+                        "holder": conflicts[0]["holder"],
+                        "task_id": conflicts[0]["task_id"],
+                        "task_title": conflicts[0]["task_title"],
+                        "conflicts": conflicts,
+                        "alternatives": [
+                            {"id": a["id"], "title": a["title"]} for a in alternatives
+                        ],
+                    },
+                    ts=now_iso,
+                )
                 return {
                     "granted": False,
                     "conflict": True,
@@ -616,6 +799,21 @@ class Board:
                     {"task_id": task_id, "paths": unique_paths},
                 )
 
+            self._record_event(
+                "claim",
+                agent=agent,
+                summary=(
+                    f"{agent} claimed {', '.join(unique_paths)}"
+                    + (f" for {task_id}" if task_id else "")
+                ),
+                details={
+                    "paths": unique_paths,
+                    "task_id": task_id,
+                    "expires_at": expires_iso,
+                },
+                ts=now_iso,
+            )
+
             return {
                 "granted": True,
                 "conflict": False,
@@ -658,9 +856,18 @@ class Board:
                     {"agent": agent, "paths": path_list},
                 ).fetchall()
 
+            released_paths = [r["path"] for r in rows]
+            if released_paths:
+                self._record_event(
+                    "release",
+                    agent=agent,
+                    summary=f"{agent} released {', '.join(released_paths)}",
+                    details={"paths": released_paths},
+                )
+
             return {
                 "agent": agent,
-                "released": [r["path"] for r in rows],
+                "released": released_paths,
             }
 
     def log_decision(
@@ -739,6 +946,21 @@ class Board:
                 ).fetchall()
                 if not sup_rows:
                     raise ValueError(f"Superseded decision not found: {supersedes}")
+
+            sup_note = f" (supersedes {supersedes})" if supersedes else ""
+            self._record_event(
+                "decision",
+                agent=agent,
+                summary=f"{agent} logged {dec_id}{sup_note}: {summary}",
+                details={
+                    "decision_id": dec_id,
+                    "summary": summary,
+                    "about_paths": paths,
+                    "about_task": about_task,
+                    "supersedes": supersedes,
+                },
+                ts=now_iso,
+            )
 
         return {
             "id": dec_id,
@@ -1250,6 +1472,24 @@ class Board:
                 else:
                     recent_decisions.append(entry)
 
+            self._record_event(
+                "handoff",
+                agent=from_agent,
+                summary=(
+                    f"{from_agent} → {to_agent} handoff "
+                    f"({len(open_tasks)} tasks, {len(claimed_files)} claims)"
+                    + (f": {note}" if note else "")
+                ),
+                details={
+                    "from_agent": from_agent,
+                    "to_agent": to_agent,
+                    "note": note,
+                    "tasks": [t["id"] for t in open_tasks],
+                    "paths": claimed_paths,
+                },
+                ts=now_iso,
+            )
+
             return {
                 "from_agent": from_agent,
                 "to_agent": to_agent,
@@ -1308,6 +1548,14 @@ class Board:
                     ).fetchall()
                 released = [r["path"] for r in rel_rows]
 
+            if released:
+                self._record_event(
+                    "release",
+                    agent=agent,
+                    summary=f"Released {', '.join(released)} on completing {task_id}",
+                    details={"paths": released, "task_id": task_id},
+                )
+
             return {
                 "id": rows[0]["id"],
                 "title": rows[0]["title"],
@@ -1350,17 +1598,35 @@ class Board:
                     {"sha": sha, "files": unique_files},
                 )
 
+            commit_agent: str | None = None
             if task_id is not None:
                 t_rows = self._conn.execute(
                     """
                     MATCH (t:Task {id: $task_id}), (c:Commit {sha: $sha})
                     MERGE (t)-[:PRODUCED]->(c)
-                    RETURN t.id AS task_id
+                    WITH t
+                    OPTIONAL MATCH (t)-[:ASSIGNED_TO]->(a:Agent)
+                    RETURN t.id AS task_id, a.name AS agent
                     """,
                     {"task_id": task_id, "sha": sha},
                 ).fetchall()
                 if not t_rows:
                     raise ValueError(f"Task not found: {task_id}")
+                commit_agent = t_rows[0]["agent"]
+
+            task_tag = f" [{task_id}]" if task_id else ""
+            self._record_event(
+                "commit",
+                agent=commit_agent,
+                summary=f"commit {sha[:7]}{task_tag}: {message}",
+                details={
+                    "sha": sha,
+                    "message": message,
+                    "files": unique_files,
+                    "task_id": task_id,
+                },
+                ts=now_iso,
+            )
 
         return {
             "sha": row["sha"],
@@ -1522,6 +1788,19 @@ class Board:
                 for r in handoff_rows
             ]
 
+            file_rows = self._conn.execute(
+                """
+                MATCH (f:File)
+                RETURN f.path AS path
+                ORDER BY f.path ASC
+                """
+            ).fetchall()
+            files = [r["path"] for r in file_rows]
+
+            event_count_row = self._conn.execute(
+                "MATCH (e:Event) RETURN count(e) AS n, coalesce(max(e.seq), 0) AS latest_seq"
+            ).single()
+
             return {
                 "generated_at": now_iso,
                 "agents": agents,
@@ -1530,6 +1809,9 @@ class Board:
                 "decisions": decisions,
                 "commits": commits,
                 "handoffs": handoffs,
+                "files": files,
+                "event_count": int(event_count_row["n"] or 0),
+                "latest_event_seq": int(event_count_row["latest_seq"] or 0),
             }
 
     def read_query(

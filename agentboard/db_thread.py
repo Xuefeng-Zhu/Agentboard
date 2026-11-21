@@ -52,6 +52,10 @@ class DBWorker:
         return self._store_path
 
     @property
+    def read_only(self) -> bool:
+        return self._read_only
+
+    @property
     def thread_id(self) -> int | None:
         return self._thread_id
 
