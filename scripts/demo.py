@@ -8,9 +8,11 @@ and walks through 5 real coordination scenarios with compact, colored output.
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -59,7 +61,14 @@ def _req(agent: str, tool: str, args: dict[str, Any]) -> None:
     print(f"  {_badge(agent)} {DIM}MCP →{RESET} {BOLD}{tool}{RESET}({compact})")
 
 
-def _free_port() -> int:
+def _free_port(preferred: int | None = None) -> int:
+    if preferred is not None:
+        with socket.socket() as sock:
+            try:
+                sock.bind(("127.0.0.1", preferred))
+                return preferred
+            except OSError:
+                pass
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return int(sock.getsockname()[1])
@@ -117,7 +126,12 @@ async def _call(session: ClientSession, tool: str, args: dict[str, Any]) -> Any:
     return _extract_json(res)
 
 
-async def run_demo_scenario(mcp_url: str) -> None:
+async def _pause(seconds: float) -> None:
+    if seconds > 0:
+        await asyncio.sleep(seconds)
+
+
+async def run_demo_scenario(mcp_url: str, *, step_delay: float = 0.0) -> None:
     async with AsyncExitStack() as shared_stack:
         codex = await _connect_agent(shared_stack, mcp_url)
         gemini = await _connect_agent(shared_stack, mcp_url)
@@ -127,8 +141,10 @@ async def run_demo_scenario(mcp_url: str) -> None:
 
             print(
                 f"  {GREEN}✓{RESET} Connected 3 MCP HTTP clients: "
-                f"{_badge('claude')}, {_badge('codex')}, {_badge('gemini')} → {DIM}{mcp_url}{RESET}"
+                f"{_badge('claude')}, {_badge('codex')}, {_badge('gemini')} → {DIM}{mcp_url}{RESET}",
+                flush=True,
             )
+            await _pause(step_delay)
 
             # Step 1: Codex tries to claim a file Claude holds -> conflict + alternatives
             _header(1, "File claim conflict + alternative task suggestions")
@@ -143,11 +159,13 @@ async def run_demo_scenario(mcp_url: str) -> None:
             print(
                 f"  {RED}{BOLD}✗ CONFLICT:{RESET} {BOLD}backend/api/todos.py{RESET} "
                 f"is held by {_badge(claim_res['holder'])} on {BOLD}{claim_res['task_id']}{RESET} "
-                f"({claim_res['task_title']})"
+                f"({claim_res['task_title']})",
+                flush=True,
             )
             alts = claim_res.get("alternatives", [])
             alt_summary = ", ".join(f"{a['id']} ({a['title']})" for a in alts)
-            print(f"  {GREEN}↳ Unblocked alternatives:{RESET} {alt_summary}")
+            print(f"  {GREEN}↳ Unblocked alternatives:{RESET} {alt_summary}", flush=True)
+            await _pause(step_delay)
 
             # Step 2: Gemini asks whats_blocking_me
             _header(2, "Dependency traversal: whats_blocking_me")
@@ -159,8 +177,10 @@ async def run_demo_scenario(mcp_url: str) -> None:
                 owner = b["assigned_to"] or f"{YELLOW}unassigned{RESET}"
                 print(
                     f"  {YELLOW}⛔ Blocker {BOLD}{b['id']}{RESET}: {b['title']} "
-                    f"{DIM}[status={b['status']}, owner={owner}, depth={b['depth']}, blocks={b['blocks']}]{RESET}"
+                    f"{DIM}[status={b['status']}, owner={owner}, depth={b['depth']}, blocks={b['blocks']}]{RESET}",
+                    flush=True,
                 )
+            await _pause(step_delay)
 
             # Step 3: Claude logs an architectural decision (embedded in Relate vector index)
             _header(3, "Log architectural decision (auto-embedded in Relate vector index)")
@@ -183,8 +203,10 @@ async def run_demo_scenario(mcp_url: str) -> None:
             dec_res = await _call(claude, "log_decision", dec_args)
             print(
                 f"  {GREEN}✓ Recorded {BOLD}{dec_res['id']}{RESET} by {_badge('claude')} "
-                f"{DIM}about={dec_res['about_paths']} task={dec_res['about_task']}{RESET}"
+                f"{DIM}about={dec_res['about_paths']} task={dec_res['about_task']}{RESET}",
+                flush=True,
             )
+            await _pause(step_delay)
 
             # Step 4: Codex calls recall_decisions("should we cache in memory?")
             _header(4, "Semantic recall + 1-hop graph expansion (native Relate SEARCH)")
@@ -192,7 +214,8 @@ async def run_demo_scenario(mcp_url: str) -> None:
             _req("codex", "recall_decisions", recall_args)
             recall_res = await _call(codex, "recall_decisions", recall_args)
             print(
-                f"  {DIM}backend={recall_res['backend']} embedder={recall_res['embedder']}{RESET}"
+                f"  {DIM}backend={recall_res['backend']} embedder={recall_res['embedder']}{RESET}",
+                flush=True,
             )
             for rank, item in enumerate(recall_res.get("results", []), start=1):
                 status_tag = (
@@ -203,15 +226,21 @@ async def run_demo_scenario(mcp_url: str) -> None:
                 shas = [c["sha"][:7] for c in item.get("commits", [])]
                 print(
                     f"  {BOLD}#{rank}{RESET} {CYAN}score={item['score']:.4f}{RESET} "
-                    f"{BOLD}{item['id']}{RESET} [{status_tag}] ({item['agent']}): {item['summary']}"
+                    f"{BOLD}{item['id']}{RESET} [{status_tag}] ({item['agent']}): {item['summary']}",
+                    flush=True,
                 )
                 print(
-                    f"      {DIM}files={item['about_paths']} tasks={item['about_tasks']} commits={shas}{RESET}"
+                    f"      {DIM}files={item['about_paths']} tasks={item['about_tasks']} commits={shas}{RESET}",
+                    flush=True,
                 )
+            await _pause(step_delay)
 
         # Step 5: Claude dies (inner stack exited) -> Codex calls handoff to take over
         _header(5, "Agent failure & handoff context transfer")
-        print(f"  {RED}✖ {_badge('claude')} {RED}session disconnected (context limit / crash){RESET}")
+        print(
+            f"  {RED}✖ {_badge('claude')} {RED}session disconnected (context limit / crash){RESET}",
+            flush=True,
+        )
         handoff_args = {
             "from_agent": "claude",
             "to_agent": "codex",
@@ -226,13 +255,38 @@ async def run_demo_scenario(mcp_url: str) -> None:
             f"{d['id']} (superseded by {','.join(d['superseded_by'])})"
             for d in handoff_res["rejected_decisions"]
         ]
-        print(f"  {GREEN}✓ Transferred tasks:{RESET}  {tasks_str}")
-        print(f"  {GREEN}✓ Transferred claims:{RESET} {claims_str}")
-        print(f"  {GREEN}✓ Active decisions:{RESET}   {active_decs}")
-        print(f"  {YELLOW}↳ Rejected history:{RESET}  {rejected_decs}")
+        print(f"  {GREEN}✓ Transferred tasks:{RESET}  {tasks_str}", flush=True)
+        print(f"  {GREEN}✓ Transferred claims:{RESET} {claims_str}", flush=True)
+        print(f"  {GREEN}✓ Active decisions:{RESET}   {active_decs}", flush=True)
+        print(f"  {YELLOW}↳ Rejected history:{RESET}  {rejected_decs}", flush=True)
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Run the 3-agent AgentBoard live MCP demo.",
+    )
+    parser.add_argument(
+        "--slow",
+        action="store_true",
+        help="Pause ~2.5s between steps for screen recordings.",
+    )
+    parser.add_argument(
+        "--dashboard",
+        action="store_true",
+        help="Print the live browser dashboard URL and keep the server running at the end until Ctrl-C.",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help="Optional port to bind (defaults to 8765 with --dashboard if free, else ephemeral).",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    step_delay = 2.5 if args.slow else 0.0
     started = time.monotonic()
     repo_root = Path(__file__).resolve().parent.parent
     source_board = repo_root / ".agentboard" / "board"
@@ -255,8 +309,11 @@ def main() -> int:
                 seed_demo_board(board)
                 board.flush()
 
-        port = _free_port()
+        preferred_port = args.port if args.port is not None else (8765 if args.dashboard else None)
+        port = _free_port(preferred=preferred_port)
+        dashboard_url = f"http://127.0.0.1:{port}/"
         mcp_url = f"http://127.0.0.1:{port}/mcp"
+
         proc = subprocess.Popen(
             [
                 sys.executable,
@@ -276,7 +333,36 @@ def main() -> int:
         )
         try:
             _wait_for_port("127.0.0.1", port, timeout=10.0)
-            asyncio.run(run_demo_scenario(mcp_url))
+            if args.dashboard:
+                print(
+                    f"\n  {BOLD}{CYAN}Dashboard URL:{RESET} {BOLD}{dashboard_url}{RESET}"
+                    f"  {DIM}(MCP: {mcp_url}){RESET}\n",
+                    flush=True,
+                )
+            asyncio.run(run_demo_scenario(mcp_url, step_delay=step_delay))
+            elapsed = time.monotonic() - started
+            print(f"\n{GREEN}{BOLD}✓ Demo completed cleanly in {elapsed:.2f}s{RESET}", flush=True)
+
+            if args.dashboard:
+                print(
+                    f"\n{CYAN}{BOLD}Dashboard is live at {dashboard_url}{RESET} "
+                    f"{DIM}— press Ctrl-C to stop the server.{RESET}\n",
+                    flush=True,
+                )
+                stop_requested = False
+
+                def _handle_term(_signum: int, _frame: Any) -> None:
+                    nonlocal stop_requested
+                    stop_requested = True
+
+                prev_sigterm = signal.signal(signal.SIGTERM, _handle_term)
+                try:
+                    while not stop_requested and proc.poll() is None:
+                        time.sleep(0.25)
+                except KeyboardInterrupt:
+                    print(f"\n{DIM}Shutting down AgentBoard demo server...{RESET}", flush=True)
+                finally:
+                    signal.signal(signal.SIGTERM, prev_sigterm)
         finally:
             proc.terminate()
             try:
@@ -285,8 +371,7 @@ def main() -> int:
                 proc.kill()
                 proc.wait(timeout=2.0)
 
-    elapsed = time.monotonic() - started
-    print(f"\n{GREEN}{BOLD}✓ Demo completed cleanly in {elapsed:.2f}s{RESET}\n")
+    print()
     return 0
 
 
