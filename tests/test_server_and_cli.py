@@ -54,6 +54,7 @@ def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
                 "release",
                 "log_decision",
                 "why",
+                "recall_decisions",
                 "whats_blocking_me",
                 "handoff",
                 "complete_task",

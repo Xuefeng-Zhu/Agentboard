@@ -108,8 +108,13 @@ def create_server(
 
     @mcp.tool()
     async def why(path: str) -> dict[str, Any]:
-        """Ask why a file is the way it is: returns decisions (with agent & active/superseded status), commits, active claim, and tasks."""
+        """Ask why a file is the way it is: returns decisions (with agent & active/superseded status), up to 3 semantically related decisions on other files, commits, active claim, and tasks."""
         return await db_worker.acall("why", path)
+
+    @mcp.tool()
+    async def recall_decisions(query: str, k: int = 5) -> dict[str, Any]:
+        """Semantically search decisions by vector similarity and expand 1 hop in Cypher to include agent, files/tasks, supersession status, and commits on those files."""
+        return await db_worker.acall("recall_decisions", query, k=k)
 
     @mcp.tool()
     async def whats_blocking_me(agent: str) -> dict[str, Any]:

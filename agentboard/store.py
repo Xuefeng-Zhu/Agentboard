@@ -12,8 +12,16 @@ from typing import Any, Iterator
 
 import relate
 
+from agentboard.embeddings import (
+    Embedder,
+    cosine_similarity_01,
+    decision_embedding_text,
+    get_default_embedder,
+)
+
 DEFAULT_STORE_PATH = Path(".agentboard") / "board"
 SCHEMA_PATH = Path(__file__).with_name("schema.cypher")
+DECISION_VECTOR_INDEX = "decision_embedding_idx"
 VALID_TASK_STATUSES = frozenset({"todo", "in_progress", "blocked", "done"})
 MAX_QUERY_LIMIT = 200
 
@@ -78,12 +86,21 @@ def _to_jsonable(value: Any) -> Any:
 class Board:
     """Typed wrapper over a Relate connection representing the shared AgentBoard."""
 
-    def __init__(self, conn: relate.Connection, *, read_only: bool = False) -> None:
+    def __init__(
+        self,
+        conn: relate.Connection,
+        *,
+        read_only: bool = False,
+        embedder: Embedder | None = None,
+    ) -> None:
         self._conn = conn
         self._read_only = read_only
+        self._embedder = embedder if embedder is not None else get_default_embedder()
         if not read_only:
             self.apply_schema()
+            self._ensure_vector_index()
             self._conn.autocommit = False
+            self.backfill_embeddings()
 
     @classmethod
     def open(
@@ -91,6 +108,7 @@ class Board:
         path: str | Path = DEFAULT_STORE_PATH,
         *,
         read_only: bool = False,
+        embedder: Embedder | None = None,
     ) -> "Board":
         """Open (or create with JSON snapshot codec) a directory store."""
         store_path = str(path)
@@ -100,7 +118,11 @@ class Board:
                 parent.mkdir(parents=True, exist_ok=True)
             os.environ["RELATE_SNAPSHOT_FORMAT"] = "json"
         conn = relate.connect(store_path, read_only=read_only)
-        return cls(conn, read_only=read_only)
+        return cls(conn, read_only=read_only, embedder=embedder)
+
+    @property
+    def embedder(self) -> Embedder:
+        return self._embedder
 
     @property
     def read_only(self) -> bool:
@@ -144,6 +166,87 @@ class Board:
                 self._conn.execute(stmt)
         finally:
             self._conn.autocommit = prev_autocommit
+
+    def _ensure_vector_index(self) -> None:
+        """Ensure the Relate vector index on Decision.embedding matches embedder dimensions."""
+        if self._read_only:
+            return
+        dim = int(self._embedder.dimensions)
+        prev_autocommit = self._conn.autocommit
+        self._conn.autocommit = True
+        try:
+            rows = self._conn.execute(
+                """
+                SHOW INDEXES YIELD name, type, options
+                WHERE name = $name
+                RETURN name, type, options
+                """,
+                {"name": DECISION_VECTOR_INDEX},
+            ).fetchall()
+            needs_create = not rows
+            if rows:
+                options = rows[0]["options"] or {}
+                cfg = options.get("indexConfig", {}) if isinstance(options, dict) else {}
+                existing_dim = cfg.get("vector.dimensions")
+                if existing_dim is None or int(existing_dim) != dim:
+                    self._conn.execute(f"DROP INDEX {DECISION_VECTOR_INDEX} IF EXISTS")
+                    needs_create = True
+            if needs_create:
+                self._conn.execute(
+                    f"CREATE VECTOR INDEX {DECISION_VECTOR_INDEX} IF NOT EXISTS "
+                    f"FOR (d:Decision) ON (d.embedding) "
+                    f"OPTIONS {{indexConfig: {{`vector.dimensions`: {dim}, "
+                    f"`vector.similarity_function`: 'cosine'}}}}"
+                )
+        finally:
+            self._conn.autocommit = prev_autocommit
+
+    def backfill_embeddings(self) -> int:
+        """Populate or refresh Decision.embedding for existing decisions missing valid vectors."""
+        if self._read_only:
+            return 0
+        dim = int(self._embedder.dimensions)
+        with self._tx(write=False):
+            rows = self._conn.execute(
+                """
+                MATCH (d:Decision)
+                RETURN d.id AS id,
+                       d.summary AS summary,
+                       d.rationale AS rationale,
+                       d.embedding IS NOT NULL AS has_embedding,
+                       CASE WHEN d.embedding IS NOT NULL
+                            THEN vector_dimension_count(d.embedding)
+                            ELSE 0
+                       END AS emb_dim
+                """
+            ).fetchall()
+
+        missing = [
+            {
+                "id": r["id"],
+                "text": decision_embedding_text(r["summary"] or "", r["rationale"] or ""),
+            }
+            for r in rows
+            if not r["has_embedding"] or int(r["emb_dim"]) != dim
+        ]
+        if not missing:
+            return 0
+
+        vectors = self._embedder.embed_many([item["text"] for item in missing])
+        payload = [
+            {"id": item["id"], "embedding": vec}
+            for item, vec in zip(missing, vectors)
+        ]
+        with self._tx(write=True):
+            self._conn.execute(
+                f"""
+                UNWIND $items AS item
+                MATCH (d:Decision {{id: item.id}})
+                SET d.embedding = vector(item.embedding, {dim}, FLOAT32)
+                """,
+                {"items": payload},
+            )
+        return len(payload)
 
     @contextmanager
     def _tx(self, *, write: bool = True) -> Iterator[None]:
@@ -576,17 +679,20 @@ class Board:
         dec_id = decision_id or f"D-{uuid.uuid4().hex[:8]}"
         now_iso = fmt_ts(utc_now())
         paths = _dedupe_preserve_order(list(about_paths or []))
+        dim = int(self._embedder.dimensions)
+        embedding = self._embedder.embed(decision_embedding_text(summary, rationale))
 
         with self._tx(write=True):
             self._conn.execute(
-                """
-                MERGE (a:Agent {name: $agent})
-                CREATE (d:Decision {
+                f"""
+                MERGE (a:Agent {{name: $agent}})
+                CREATE (d:Decision {{
                     id: $id,
                     summary: $summary,
                     rationale: $rationale,
-                    created_at: $created_at
-                })
+                    created_at: $created_at,
+                    embedding: vector($embedding, {dim}, FLOAT32)
+                }})
                 CREATE (a)-[:DECIDED]->(d)
                 """,
                 {
@@ -595,6 +701,7 @@ class Board:
                     "summary": summary,
                     "rationale": rationale,
                     "created_at": now_iso,
+                    "embedding": embedding,
                 },
             )
 
@@ -745,13 +852,183 @@ class Board:
                 for r in task_rows
             ]
 
+            direct_ids = {d["id"] for d in decisions}
+            query_parts = [path.replace("/", " ").replace("_", " ").replace(".", " ")]
+            for d in decisions:
+                query_parts.append(decision_embedding_text(d["summary"], d["rationale"]))
+            for t in tasks:
+                query_parts.append(t["title"])
+            for cm in commits:
+                query_parts.append(cm["message"])
+            query_vec = self._embedder.embed("\n".join(p for p in query_parts if p))
+
+            _, candidates = self._vector_recall_in_tx(
+                query_vec,
+                limit=max(10, len(direct_ids) + 6),
+            )
+            related: list[dict[str, Any]] = []
+            for item in candidates:
+                if item["id"] in direct_ids:
+                    continue
+                if not item["about_paths"] or path in item["about_paths"]:
+                    continue
+                rel_entry = dict(item)
+                rel_entry["label"] = "related"
+                related.append(rel_entry)
+                if len(related) >= 3:
+                    break
+
             return {
                 "path": path,
                 "decisions": decisions,
+                "related": related,
                 "commits": commits,
                 "current_claim": current_claim,
                 "tasks": tasks,
             }
+
+    @staticmethod
+    def _format_recall_row(row: Any, *, score: float | None = None) -> dict[str, Any]:
+        superseded_by = sorted(_clean_list(row["superseded_by"]))
+        raw_commits = [
+            {
+                "sha": cm["sha"],
+                "message": cm["message"],
+                "created_at": cm["created_at"],
+            }
+            for cm in _clean_list(row["raw_commits"])
+            if isinstance(cm, dict) and cm.get("sha") is not None
+        ]
+        raw_commits.sort(key=lambda c: (c.get("created_at") or "", c["sha"]))
+        sc = float(row["score"]) if score is None else float(score)
+        return {
+            "id": row["id"],
+            "summary": row["summary"],
+            "rationale": row["rationale"],
+            "created_at": row["created_at"],
+            "score": round(sc, 4),
+            "agent": row["agent"],
+            "about_paths": sorted(_clean_list(row["about_paths"])),
+            "about_tasks": sorted(_clean_list(row["about_tasks"])),
+            "supersedes": sorted(_clean_list(row["supersedes"])),
+            "superseded_by": superseded_by,
+            "superseded": len(superseded_by) > 0,
+            "active": len(superseded_by) == 0,
+            "commits": raw_commits,
+        }
+
+    def _vector_recall_in_tx(
+        self,
+        query_vec: list[float],
+        limit: int,
+    ) -> tuple[str, list[dict[str, Any]]]:
+        """Run native Relate vector SEARCH + 1-hop expansion, with Python cosine fallback."""
+        if limit <= 0:
+            return "relate_vector_index", []
+        try:
+            rows = self._conn.execute(
+                f"""
+                MATCH (d:Decision)
+                SEARCH d IN (VECTOR INDEX {DECISION_VECTOR_INDEX} FOR $vec LIMIT $k) SCORE AS score
+                OPTIONAL MATCH (a:Agent)-[:DECIDED]->(d)
+                OPTIONAL MATCH (d)-[:ABOUT]->(f:File)
+                OPTIONAL MATCH (d)-[:ABOUT]->(t:Task)
+                OPTIONAL MATCH (d)-[:SUPERSEDES]->(older:Decision)
+                OPTIONAL MATCH (newer:Decision)-[:SUPERSEDES]->(d)
+                OPTIONAL MATCH (c:Commit)-[:TOUCHES]->(f)
+                WITH d, score, a,
+                     collect(DISTINCT f.path) AS about_paths,
+                     collect(DISTINCT t.id) AS about_tasks,
+                     collect(DISTINCT older.id) AS supersedes,
+                     collect(DISTINCT newer.id) AS superseded_by,
+                     collect(DISTINCT CASE WHEN c IS NOT NULL
+                         THEN {{sha: c.sha, message: c.message, created_at: c.created_at}}
+                         ELSE NULL END) AS raw_commits
+                RETURN d.id AS id,
+                       d.summary AS summary,
+                       d.rationale AS rationale,
+                       d.created_at AS created_at,
+                       score,
+                       a.name AS agent,
+                       about_paths,
+                       about_tasks,
+                       supersedes,
+                       superseded_by,
+                       raw_commits
+                ORDER BY score DESC, d.created_at DESC, d.id ASC
+                """,
+                {"vec": query_vec, "k": int(limit)},
+            ).fetchall()
+            return "relate_vector_index", [self._format_recall_row(r) for r in rows]
+        except relate.Error:
+            # Fallback for legacy read-only stores created without the vector index.
+            rows = self._conn.execute(
+                """
+                MATCH (d:Decision)
+                OPTIONAL MATCH (a:Agent)-[:DECIDED]->(d)
+                OPTIONAL MATCH (d)-[:ABOUT]->(f:File)
+                OPTIONAL MATCH (d)-[:ABOUT]->(t:Task)
+                OPTIONAL MATCH (d)-[:SUPERSEDES]->(older:Decision)
+                OPTIONAL MATCH (newer:Decision)-[:SUPERSEDES]->(d)
+                OPTIONAL MATCH (c:Commit)-[:TOUCHES]->(f)
+                WITH d, a,
+                     collect(DISTINCT f.path) AS about_paths,
+                     collect(DISTINCT t.id) AS about_tasks,
+                     collect(DISTINCT older.id) AS supersedes,
+                     collect(DISTINCT newer.id) AS superseded_by,
+                     collect(DISTINCT CASE WHEN c IS NOT NULL
+                         THEN {sha: c.sha, message: c.message, created_at: c.created_at}
+                         ELSE NULL END) AS raw_commits
+                RETURN d.id AS id,
+                       d.summary AS summary,
+                       d.rationale AS rationale,
+                       d.created_at AS created_at,
+                       d.embedding AS embedding,
+                       a.name AS agent,
+                       about_paths,
+                       about_tasks,
+                       supersedes,
+                       superseded_by,
+                       raw_commits
+                """
+            ).fetchall()
+            scored: list[tuple[float, dict[str, Any]]] = []
+            for r in rows:
+                raw_emb = r["embedding"]
+                if raw_emb is not None and len(raw_emb) == len(query_vec):
+                    emb_list = [float(x) for x in raw_emb]
+                else:
+                    emb_list = self._embedder.embed(
+                        decision_embedding_text(r["summary"] or "", r["rationale"] or "")
+                    )
+                sc = cosine_similarity_01(query_vec, emb_list)
+                scored.append((sc, self._format_recall_row(r, score=sc)))
+            scored.sort(key=lambda pair: (-pair[0], pair[1]["created_at"] or "", pair[1]["id"]))
+            return "python_cosine_fallback", [item for _, item in scored[:limit]]
+
+    def recall_decisions(self, query: str, k: int = 5) -> dict[str, Any]:
+        """Semantic search over decisions using Relate's vector index + 1-hop graph expansion."""
+        if not query or not query.strip():
+            raise ValueError("Query must be non-empty")
+        limit = max(0, min(int(k), MAX_QUERY_LIMIT))
+        if limit == 0:
+            return {
+                "query": query,
+                "k": 0,
+                "backend": "relate_vector_index",
+                "embedder": self._embedder.name,
+                "results": [],
+            }
+        query_vec = self._embedder.embed(query)
+        with self._tx(write=False):
+            backend, results = self._vector_recall_in_tx(query_vec, limit)
+        return {
+            "query": query,
+            "k": limit,
+            "backend": backend,
+            "embedder": self._embedder.name,
+            "results": results,
+        }
 
     def whats_blocking_me(self, agent: str) -> dict[str, Any]:
         """Traverse DEPENDS_ON*1..5 from an agent's open tasks to find deepest blockers."""

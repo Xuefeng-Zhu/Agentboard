@@ -14,6 +14,7 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
+from agentboard.embeddings import Embedder
 from agentboard.store import Board, DEFAULT_STORE_PATH
 
 _WorkItem = tuple[
@@ -33,9 +34,11 @@ class DBWorker:
         store_path: str | Path = DEFAULT_STORE_PATH,
         *,
         read_only: bool = False,
+        embedder: Embedder | None = None,
     ) -> None:
         self._store_path = Path(store_path) if str(store_path) != ":memory:" else ":memory:"
         self._read_only = read_only
+        self._embedder = embedder
         self._queue: queue.Queue[_WorkItem | None] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._thread_id: int | None = None
@@ -83,7 +86,11 @@ class DBWorker:
         self._thread_id = threading.get_ident()
         board: Board | None = None
         try:
-            board = Board.open(self._store_path, read_only=self._read_only)
+            board = Board.open(
+                self._store_path,
+                read_only=self._read_only,
+                embedder=self._embedder,
+            )
         except BaseException as exc:  # pragma: no cover - surfaced to start()
             self._start_error = exc
             self._ready.set()

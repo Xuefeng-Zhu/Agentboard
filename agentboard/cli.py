@@ -12,6 +12,8 @@ from typing import Any
 from agentboard.server import DEFAULT_HOST, DEFAULT_MCP_PATH, DEFAULT_PORT, serve
 from agentboard.store import Board, DEFAULT_STORE_PATH
 
+DEMO_CLAIM_TTL_MINUTES = 30 * 24 * 60  # 30 days so committed demo claims stay fresh
+
 
 def seed_demo_board(board: Board) -> dict[str, Any]:
     """Populate a realistic multi-agent todo web app demo board."""
@@ -84,24 +86,24 @@ def seed_demo_board(board: Board) -> dict[str, Any]:
         ]
     )
 
-    # Active claims for in-progress work
+    # Active claims for in-progress work (long TTL so committed demo never looks expired)
     board.claim_files(
         "claude",
         ["backend/api/todos.py", "backend/schemas.py"],
         task_id="T-3",
-        ttl_minutes=60,
+        ttl_minutes=DEMO_CLAIM_TTL_MINUTES,
     )
     board.claim_files(
         "codex",
         ["frontend/src/App.tsx", "frontend/src/api.ts"],
         task_id="T-4",
-        ttl_minutes=60,
+        ttl_minutes=DEMO_CLAIM_TTL_MINUTES,
     )
     board.claim_files(
         "gemini",
         ["tests/test_todos_api.py"],
         task_id="T-7",
-        ttl_minutes=60,
+        ttl_minutes=DEMO_CLAIM_TTL_MINUTES,
     )
 
     # 4 decisions, including one superseded decision (skip if already seeded)
