@@ -26,6 +26,7 @@ DEFAULT_STORE_PATH = Path(".agentboard") / "board"
 SCHEMA_PATH = Path(__file__).with_name("schema.cypher")
 DECISION_VECTOR_INDEX = "decision_embedding_idx"
 VALID_TASK_STATUSES = frozenset({"todo", "in_progress", "blocked", "done"})
+DEFAULT_CLAIM_MINUTES = 30.0
 MAX_QUERY_LIMIT = 200
 
 _WRITE_KEYWORD_RE = re.compile(
@@ -80,6 +81,19 @@ def _file_path(path: str) -> str:
 
 def _file_paths(paths: list[str]) -> list[str]:
     return _dedupe_preserve_order([_file_path(path) for path in paths if path])
+
+
+def _downstream(task_id: str, dependents: dict[str, list[str]]) -> list[str]:
+    # A task may be reachable by multiple dependency chains or be part of a cycle.
+    seen = {task_id}
+    pending = [task_id]
+    while pending:
+        for child in dependents.get(pending.pop(), ()):
+            if child not in seen:
+                seen.add(child)
+                pending.append(child)
+    seen.remove(task_id)
+    return sorted(seen)
 
 
 def _strip_cypher_literals(cypher: str) -> str:
@@ -566,6 +580,20 @@ class Board:
 
         return results
 
+    def _assign_task(self, agent: str, task_id: str) -> None:
+        self._conn.execute(
+            """
+            MATCH (t:Task {id: $task_id})
+            OPTIONAL MATCH (t)-[old:ASSIGNED_TO]->(:Agent)
+            DELETE old
+            WITH t
+            MERGE (a:Agent {name: $agent})
+            CREATE (t)-[:ASSIGNED_TO]->(a)
+            SET t.status = 'in_progress'
+            """,
+            {"task_id": task_id, "agent": agent},
+        )
+
     def take_task(self, agent: str, task_id: str) -> dict[str, Any]:
         """Assign a task to an agent and mark it in_progress."""
         with self._tx(write=True):
@@ -593,18 +621,7 @@ class Board:
                     "status": task_row["status"],
                 }
 
-            self._conn.execute(
-                """
-                MATCH (t:Task {id: $task_id})
-                OPTIONAL MATCH (t)-[old:ASSIGNED_TO]->(:Agent)
-                DELETE old
-                WITH t
-                MERGE (a:Agent {name: $agent})
-                CREATE (t)-[:ASSIGNED_TO]->(a)
-                SET t.status = 'in_progress'
-                """,
-                {"task_id": task_id, "agent": agent},
-            )
+            self._assign_task(agent, task_id)
 
             blockers = [
                 {
@@ -647,12 +664,194 @@ class Board:
                 "blockers": blockers,
             }
 
+    def _next_candidate(
+        self, agent: str, hints: list[str], lost: set[str], now: str,
+    ) -> dict[str, Any]:
+        tasks = self._conn.execute(
+            """
+            MATCH (t:Task {status: 'todo'})
+            OPTIONAL MATCH (t)-[:ASSIGNED_TO]->(owner:Agent)
+            WITH t, owner WHERE owner IS NULL OR owner.name = $agent
+            OPTIONAL MATCH (t)-[:TOUCHES]->(f:File)
+            RETURN t.id AS id, t.title AS title, t.created_at AS created_at,
+                   collect(DISTINCT f.path) AS files
+            ORDER BY id
+            """,
+            {"agent": agent},
+        ).fetchall()
+        dependencies: dict[str, dict[str, str]] = defaultdict(dict)
+        dependents: dict[str, list[str]] = defaultdict(list)
+        for edge in self._conn.execute(
+            """
+            MATCH (t:Task)-[:DEPENDS_ON]->(p:Task)
+            RETURN t.id AS task, p.id AS prereq, p.status AS status
+            """
+        ).fetchall():
+            dependencies[edge["task"]][edge["prereq"]] = edge["status"]
+            dependents[edge["prereq"]].append(edge["task"])
+
+        held = {
+            row["path"]: row["holder"]
+            for row in self._conn.execute(
+                """
+                MATCH (a:Agent)-[r:CLAIMS]->(f:File)
+                WHERE r.expires_at > $now AND a.name <> $agent
+                RETURN f.path AS path, a.name AS holder
+                """,
+                {"agent": agent, "now": now},
+            ).fetchall()
+        }
+        skipped = []
+        best = None
+        best_paths: list[str] = []
+        best_downstream: list[str] = []
+        for row in tasks:
+            task_id = row["id"]
+            deps = dependencies[task_id]
+            waiting = sorted(dep for dep, status in deps.items() if status != "done")
+            if waiting:
+                skipped.append({"id": task_id, "why": f"waiting on {', '.join(waiting)}"})
+                continue
+
+            try:
+                paths = sorted(_file_paths(_clean_list(row["files"]) + hints))
+            except ValueError as exc:  # A legacy task can declare an out-of-repo path.
+                skipped.append({"id": task_id, "why": str(exc)})
+                continue
+            conflicts = [
+                f"files claimed by {held[path]}: {_file_path(path)}"
+                for path in self._stored_paths(paths) if path in held
+            ]
+            if conflicts or task_id in lost:
+                skipped.append({"id": task_id, "why": "; ".join(conflicts) or "concurrent update"})
+                continue
+
+            unblocks = _downstream(task_id, dependents)
+            # Rows are in id order, so an equally ranked task keeps its place.
+            if best is None or len(unblocks) > len(best_downstream):
+                best, best_paths, best_downstream = row, paths, unblocks
+
+        if best is None:
+            return {"task": None, "reason": f"No ready task is available for {agent}.", "skipped": skipped}
+
+        task_id = best["id"]
+        deps = dependencies[task_id]
+        prerequisites = f" ({', '.join(sorted(deps))} done)" if deps else ""
+        impact = f" and unblocks {', '.join(best_downstream)}" if best_downstream else ""
+        availability = "all required files are available" if best_paths else "no files are required"
+        return {
+            "task": {
+                "id": task_id,
+                "title": best["title"],
+                "status": "in_progress",
+                "created_at": best["created_at"],
+                "assigned_to": agent,
+            },
+            "claimed_files": best_paths,
+            "unblocks": best_downstream,
+            "reason": f"{task_id} is ready{prerequisites}{impact} ({availability}).",
+            "skipped": skipped,
+        }
+
+    def take_next(
+        self, agent: str, *, files_hint: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Take the ready task with the most downstream dependents and claim its files.
+
+        files_hint supplies additional files the agent needs along with the task's declarations.
+        """
+        if not agent or not agent.strip():
+            raise ValueError("Agent name must be non-empty")
+        hints = _file_paths(files_hint or [])
+        lost: set[str] = set()
+        while True:
+            task_id = None
+            try:
+                with self._tx(write=True):
+                    now = utc_now()
+                    since = fmt_ts(now)
+                    result = self._next_candidate(agent, hints, lost, since)
+                    if result["task"] is not None:
+                        task_id = result["task"]["id"]
+                        self._assign_task(agent, task_id)
+                        if paths := result["claimed_files"]:
+                            expires = fmt_ts(now + timedelta(minutes=DEFAULT_CLAIM_MINUTES))
+                            self._write_claims(agent, task_id, paths, since, expires)
+                    self._record_event(
+                        "take_next", agent=agent, summary=result["reason"],
+                        details={"task_id": task_id, "paths": result.get("claimed_files", [])},
+                        ts=since,
+                    )
+                    return result
+            except relate.Error as exc:
+                # A failed statement or commit requires a rollback and a fresh snapshot.
+                claim_race = isinstance(exc, relate.IntegrityError) and "claim_file_unique" in str(exc)
+                write_race = exc.neo4j_code == "Neo.TransientError.Transaction.Outdated"
+                if task_id is None or not (claim_race or write_race):
+                    raise
+                lost.add(task_id)
+
+    def _write_claims(
+        self,
+        agent: str,
+        task_id: str | None,
+        unique_paths: list[str],
+        now_iso: str,
+        expires_iso: str,
+    ) -> None:
+        """Create or renew the checked paths within the caller's transaction."""
+        # Treat expired claims as free by purging them before claim creation.
+        self._conn.execute(
+            """
+            MATCH ()-[r:CLAIMS]->(:File)
+            WHERE r.expires_at <= $now
+            DELETE r
+            """,
+            {"now": now_iso},
+        )
+
+        aliases = [alias for path in unique_paths for alias in self._path_aliases.get(path, ())]
+        if aliases:
+            self._conn.execute(
+                "MATCH (:Agent {name: $agent})-[c:CLAIMS]->(f:File) "
+                "WHERE f.path IN $aliases DELETE c",
+                {"agent": agent, "aliases": aliases},
+            )
+
+        self._conn.execute(
+            """
+            MATCH (a:Agent {name: $agent})
+            UNWIND $paths AS path
+            MERGE (f:File {path: path})
+            MERGE (a)-[r:CLAIMS]->(f)
+            SET r.since = $since, r.expires_at = $expires_at,
+                r.task_id = $task_id, r.file_path = path
+            """,
+            {
+                "agent": agent,
+                "paths": unique_paths,
+                "since": now_iso,
+                "expires_at": expires_iso,
+                "task_id": task_id,
+            },
+        )
+        if task_id is not None:
+            self._conn.execute(
+                """
+                MATCH (t:Task {id: $task_id})
+                UNWIND $paths AS path
+                MATCH (f:File {path: path})
+                MERGE (t)-[:TOUCHES]->(f)
+                """,
+                {"task_id": task_id, "paths": unique_paths},
+            )
+
     def claim_files(
         self,
         agent: str,
         paths: list[str],
         task_id: str | None = None,
-        ttl_minutes: float = 30.0,
+        ttl_minutes: float = DEFAULT_CLAIM_MINUTES,
     ) -> dict[str, Any]:
         """Atomically claim files for an agent, or return a conflict with alternatives."""
         unique_paths = _file_paths(paths)
@@ -686,21 +885,7 @@ class Board:
                     "expires_at": expires_iso,
                 }
 
-            self._conn.execute(
-                "MERGE (a:Agent {name: $agent})",
-                {"agent": agent},
-            )
-
-            # Treat expired claims as free by purging them before conflict check / creation.
-            self._conn.execute(
-                """
-                MATCH ()-[r:CLAIMS]->(:File)
-                WHERE r.expires_at <= $now
-                DELETE r
-                """,
-                {"now": now_iso},
-            )
-
+            self._conn.execute("MERGE (:Agent {name: $agent})", {"agent": agent})
             conflict_rows = self._conn.execute(
                 """
                 MATCH (holder:Agent)-[r:CLAIMS]->(f:File)
@@ -788,73 +973,7 @@ class Board:
                     "alternatives": alternatives,
                 }
 
-            aliases = [alias for path in unique_paths for alias in self._path_aliases.get(path, ())]
-            if aliases:
-                self._conn.execute(
-                    "MATCH (:Agent {name: $agent})-[c:CLAIMS]->(f:File) "
-                    "WHERE f.path IN $aliases DELETE c",
-                    {"agent": agent, "aliases": aliases},
-                )
-
-            for path in unique_paths:
-                existing = self._conn.execute(
-                    """
-                    MATCH (a:Agent {name: $agent})
-                    MERGE (f:File {path: $path})
-                    WITH a, f
-                    OPTIONAL MATCH (a)-[r:CLAIMS]->(f)
-                    RETURN r IS NOT NULL AS has_existing
-                    """,
-                    {"agent": agent, "path": path},
-                ).single()["has_existing"]
-
-                if existing:
-                    self._conn.execute(
-                        """
-                        MATCH (a:Agent {name: $agent})-[r:CLAIMS]->(f:File {path: $path})
-                        SET r.since = $since,
-                            r.expires_at = $expires_at,
-                            r.task_id = $task_id,
-                            r.file_path = $path
-                        """,
-                        {
-                            "agent": agent,
-                            "path": path,
-                            "since": now_iso,
-                            "expires_at": expires_iso,
-                            "task_id": task_id,
-                        },
-                    )
-                else:
-                    self._conn.execute(
-                        """
-                        MATCH (a:Agent {name: $agent}), (f:File {path: $path})
-                        CREATE (a)-[:CLAIMS {
-                            file_path: $path,
-                            since: $since,
-                            expires_at: $expires_at,
-                            task_id: $task_id
-                        }]->(f)
-                        """,
-                        {
-                            "agent": agent,
-                            "path": path,
-                            "since": now_iso,
-                            "expires_at": expires_iso,
-                            "task_id": task_id,
-                        },
-                    )
-
-            if task_id is not None:
-                self._conn.execute(
-                    """
-                    MATCH (t:Task {id: $task_id})
-                    UNWIND $paths AS path
-                    MATCH (f:File {path: path})
-                    MERGE (t)-[:TOUCHES]->(f)
-                    """,
-                    {"task_id": task_id, "paths": unique_paths},
-                )
+            self._write_claims(agent, task_id, unique_paths, now_iso, expires_iso)
 
             self._record_event(
                 "claim",
