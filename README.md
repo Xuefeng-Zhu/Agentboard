@@ -16,8 +16,8 @@ When multiple coding agents (Claude Code, Codex, Gemini CLI) work in parallel on
   - **Transactional constraints:** Every operation runs in a single explicit Cypher transaction (`autocommit = False`) with uniqueness constraints (`agentboard/schema.cypher`), including a unique constraint on `(:CLAIMS).file_path` so two agents can never hold overlapping claims on the same file.
   - **Native vector index + 1-hop Cypher expansion:** AgentBoard uses **Relate's native `VECTOR INDEX` (`decision_embedding_idx`, cosine similarity) and Cypher 25 `SEARCH` clause** over typed `VECTOR<FLOAT32>` embeddings stored on `Decision.embedding`. `recall_decisions(query, k=5)` runs vector similarity search and expands 1 hop in the **same Cypher statement** to return each decision's deciding agent, `ABOUT` files/tasks, supersession status (`superseded_by`), and commits touching those files. Existing decisions without embeddings are automatically backfilled on startup. (A Python cosine fallback is only used if querying a legacy read-only store without the vector index.)
 - **Graph model:**
-  - **Nodes:** `Agent{name}`, `Task{id, title, status, created_at}`, `File{path}`, `Decision{id, summary, rationale, created_at, embedding}`, `Commit{sha, message, created_at}`, `Event{id, seq, ts, kind, agent, summary, details_json}`
-  - **Relationships:** `(Agent)-[:CLAIMS {file_path, since, expires_at, task_id}]->(File)`, `(Task)-[:ASSIGNED_TO]->(Agent)`, `(Task)-[:DEPENDS_ON]->(Task)`, `(Task)-[:TOUCHES]->(File)`, `(Agent)-[:DECIDED]->(Decision)-[:ABOUT]->(File|Task)`, `(Decision)-[:SUPERSEDES]->(Decision)`, `(Task)-[:PRODUCED]->(Commit)-[:TOUCHES]->(File)`, `(Agent)-[:HANDED_OFF {at, note}]->(Agent)`
+  - **Nodes:** `Interface{name}`, `Agent{name}`, `Task{id, title, status, created_at}`, `File{path}`, `Decision{id, summary, rationale, created_at, embedding}`, `Commit{sha, message, created_at}`, `Event{id, seq, ts, kind, agent, summary, details_json}`
+  - **Relationships:** `(Task)-[:PROVIDES|REQUIRES {fields, agent, at}]->(Interface)`, `(Agent)-[:CLAIMS {file_path, since, expires_at, task_id}]->(File)`, `(Task)-[:ASSIGNED_TO]->(Agent)`, `(Task)-[:DEPENDS_ON]->(Task)`, `(Task)-[:TOUCHES]->(File)`, `(Agent)-[:DECIDED]->(Decision)-[:ABOUT]->(File|Task)`, `(Decision)-[:SUPERSEDES]->(Decision)`, `(Task)-[:PRODUCED]->(Commit)-[:TOUCHES]->(File)`, `(Agent)-[:HANDED_OFF {at, note}]->(Agent)`
 
 ## Setup and run
 
@@ -48,18 +48,18 @@ agentboard dashboard --port 8766 --read-only
 Open `http://127.0.0.1:8765/` in your browser:
 - **Header:** displays the store mode (`Relate directory store: .agentboard/board`), live status indicator, and live entity counts.
 - **Left panel:** agent cards (color-coded per agent) showing current tasks, claimed files with TTLs (click any file to inspect `why()`), and unassigned backlog tasks.
-- **Center panel:** interactive HTML5 `<canvas>` force-directed coordination graph (`Agent`, `Task`, `File`, `Decision` nodes; `CLAIMS`, `ASSIGNED_TO`, `DEPENDS_ON`, `ABOUT`, `SUPERSEDES` edges). Claim conflicts flash red with a live banner; superseded decisions are greyed out with strikethrough and `SUPERSEDES` arrows.
+- **Center panel:** interactive HTML5 `<canvas>` force-directed coordination graph (`Agent`, `Task`, `File`, `Interface`, `Decision` nodes; `CLAIMS`, `ASSIGNED_TO`, `DEPENDS_ON`, `ABOUT`, `SUPERSEDES`, `PROVIDES`, `REQUIRES` edges). Claim conflicts flash red with a live banner; superseded decisions are greyed out with strikethrough and `SUPERSEDES` arrows.
 - **Right panel:** smart **"Why?" & Semantic Recall** search box (file path → `/api/why?path=`, free text → `/api/recall?q=` with cosine scores) above a **Live Activity Feed** polling `/api/events?since=` every 1 second.
 
 Read-only HTTP JSON endpoints (all serialized onto the single DB thread):
-- `GET /api/snapshot` — agents, tasks (deps/status/owner), active claims with expiry, decisions with supersession links, commits, handoffs, files, and store metadata.
+- `GET /api/snapshot` — agents, tasks (deps/status/owner), active claims with expiry, decisions with supersession links, commits, handoffs, files, interface declarations, contract conflicts, and store metadata.
 - `GET /api/why?path=<file>` — direct decisions, semantically related decisions, commits, active claim, and tasks for a file.
 - `GET /api/recall?q=<query>&k=5` — native Relate vector search + 1-hop graph expansion with similarity scores.
-- `GET /api/events?since=<seq|ts>` — persisted append-only `Event` feed (`claim`, `conflict`, `release`, `decision`, `handoff`, `commit`, `task`, `take_next`).
+- `GET /api/events?since=<seq|ts>` — persisted append-only `Event` feed (`claim`, `conflict`, `contract`, `release`, `decision`, `handoff`, `commit`, `task`, `take_next`).
 
 ### End-to-end 3-agent demo
 
-Run the scripted end-to-end demo (`scripts/demo.py`), which boots `agentboard serve` in a subprocess against a temp copy of `.agentboard/board` and drives three live MCP HTTP clients (`claude`, `codex`, `gemini`) through claim conflict + alternatives, `whats_blocking_me`, `log_decision`, semantic `recall_decisions`, and agent crash `handoff`:
+Run the scripted end-to-end demo (`scripts/demo.py`), which boots `agentboard serve` in a subprocess against a temp copy of `.agentboard/board` and drives three live MCP HTTP clients (`claude`, `codex`, `gemini`) through claim conflict + alternatives, `whats_blocking_me`, `log_decision`, semantic `recall_decisions`, a scripted contract mismatch and fix, and agent crash `handoff`:
 
 ```bash
 # Fast terminal run
@@ -96,7 +96,37 @@ On each `git commit`, the hook invokes `agentboard hook post-commit`:
 2. Resolves the producing task: first from `[T-<n>]` or `Task: T-<n>` in the commit message, otherwise the single `in_progress` task whose agent holds active `CLAIMS` on any changed file.
 3. Never opens the Relate store for writing while the server runs: if `AGENTBOARD_URL` (default `http://127.0.0.1:8765`) is reachable, it calls `record_commit` over MCP streamable HTTP using the `mcp` client; otherwise it falls back to opening `.agentboard/board` directly.
 
+### MCP tools
+
+| Purpose | Tools |
+| --- | --- |
+| Coordinate work | `register_agent`, `plan_tasks`, `take_task`, `take_next`, `complete_task`, `handoff` |
+| Claim files | `claim_files`, `release` |
+| Check shared interfaces | `declare_interface`, `contract_conflicts` |
+| Record and recall context | `log_decision`, `recall_decisions`, `record_commit`, `why` |
+| Inspect the graph | `whats_blocking_me`, `board_snapshot`, `query` |
+
+### Contract conflicts
+
+Even with separate file claims, a UI can expect `items[]` while its API returns `bookmarks[]`. Both tasks call `declare_interface(agent, task_id, interface, provides=None, requires=None)` with the same interface name. Each supplied list replaces that task's fields for that role. Field names match exactly, including dots and brackets.
+
+For example, the backend declares `provides=["bookmarks[]", "count"]` and the frontend declares `requires=["items[]", "count"]`. The declaration returns open issues in `conflicts` and cleared issues in `resolved_conflicts`. Calling `contract_conflicts(interface="GET /api/bookmarks")` returns the current issues. Omit the interface to check the whole board.
+
+```json
+[{
+  "interface": "GET /api/bookmarks",
+  "status": "mismatch",
+  "consumer_task": "UI", "consumer_agent": "frontend",
+  "provider_tasks": ["API"], "provider_agents": ["backend"],
+  "missing": ["items[]"], "path": ["UI", "GET /api/bookmarks", "API"]
+}]
+```
+
+Fields from all providers count. Provider tasks and agents are paired by position, and `path` traces the consumer through the interface to the first provider. With no provider, the status is `no_provider`, both provider lists are empty, and the path ends at the interface. Click the dashed red requirement in the dashboard to inspect it. Coordinate a decision or blocker before integrating, then redeclare the agreed fields to clear the conflict.
+
 ### Task scheduling over MCP
+
+- `plan_tasks(tasks)` rejects a batch that would close a dependency cycle. The error gives the full cycle path and the transaction rolls back the batch.
 
 - `take_next(agent)` takes the ready task with the most transitive dependents, breaking ties by task ID, and claims its declared files in the same transaction. The result explains which tasks are waiting on prerequisites or file claims.
 

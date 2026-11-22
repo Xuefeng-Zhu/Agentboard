@@ -53,6 +53,8 @@ def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
                 "take_task",
                 "take_next",
                 "claim_files",
+                "declare_interface",
+                "contract_conflicts",
                 "release",
                 "log_decision",
                 "why",
@@ -74,6 +76,12 @@ def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
             result = await mcp.call_tool("take_next", {"agent": "claude"})
             assert "claimed_files" in str(result)
             assert "app.py" in str(result)
+            declaration = await mcp.call_tool("declare_interface", {
+                "agent": "claude", "task_id": "T-1", "interface": "load()", "requires": ["items[]"],
+            })
+            assert "no_provider" in str(declaration)
+            conflicts = await mcp.call_tool("contract_conflicts", {"interface": "load()"})
+            assert "items[]" in str(conflicts)
             await mcp.call_tool("take_task", {"agent": "claude", "task_id": "T-1"})
             await mcp.call_tool(
                 "claim_files",

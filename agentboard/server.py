@@ -98,6 +98,7 @@ def create_server(
         instructions=(
             "Shared coordination graph for parallel coding agents. "
             "Register yourself, use take_next() to take ready work and claim its files, "
+            "declare shared interfaces with declare_interface(), "
             "log architectural decisions, check why() before refactoring, "
             "find blockers with whats_blocking_me(), and hand off work cleanly."
         ),
@@ -142,6 +143,25 @@ def create_server(
         )
 
     @mcp.tool()
+    async def declare_interface(
+        agent: str, task_id: str, interface: str,
+        provides: list[str] | None = None, requires: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Declare the fields your task produces or consumes for a shared API, function, or data shape.
+        Each supplied list replaces that role's fields. Check conflicts and resolved_conflicts,
+        and coordinate with the other agents by logging a decision or blocker before integrating."""
+        return await db_worker.acall(
+            "declare_interface", agent, task_id, interface, provides=provides, requires=requires,
+        )
+
+    @mcp.tool()
+    async def contract_conflicts(interface: str | None = None) -> list[dict[str, Any]]:
+        """Check declared APIs, functions, and data shapes for missing providers or fields.
+        Declare shared shapes with declare_interface and coordinate with the listed agents
+        on a decision or blocker before integrating."""
+        return await db_worker.acall("contract_conflicts", interface)
+
+    @mcp.tool()
     async def release(
         agent: str,
         paths: list[str] | str = "all",
@@ -181,7 +201,7 @@ def create_server(
 
     @mcp.tool()
     async def whats_blocking_me(agent: str) -> dict[str, Any]:
-        """Traverse DEPENDS_ON*1..5 from an agent's open tasks to find the deepest unassigned/not-done blockers."""
+        """Find dependency blockers up to five hops away and contract conflicts involving this agent."""
         return await db_worker.acall("whats_blocking_me", agent)
 
     @mcp.tool()
