@@ -1012,6 +1012,89 @@ class Board:
                 "expires_at": expires_iso,
             }
 
+    def declare_interface(
+        self, agent: str, task_id: str, interface: str,
+        provides: list[str] | None = None, requires: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Replace each supplied role's fields and report current and resolved conflicts."""
+        if not agent.strip() or not interface.strip():
+            raise ValueError("Agent and interface names must be non-empty")
+        if provides is None and requires is None:
+            raise ValueError("Supply provides or requires for the task")
+        declarations = {}
+        for role, fields in (("PROVIDES", provides), ("REQUIRES", requires)):
+            if fields is not None:
+                if not isinstance(fields, list) or not all(isinstance(f, str) and f.strip() for f in fields):
+                    raise ValueError(f"{role} fields must be a list of non-empty strings")
+                declarations[role] = _dedupe_preserve_order(fields)
+
+        with self._tx(write=True):
+            task = self._conn.execute(
+                "MATCH (t:Task {id: $id}) RETURN t.id", {"id": task_id},
+            ).fetchone()
+            if not task:
+                return {"ok": False, "reason": "task_not_found", "task_id": task_id}
+            before = self._contract_conflicts_in_tx(interface)
+            at = fmt_ts(utc_now())
+            for role, fields in declarations.items():
+                self._conn.execute(
+                    f"""
+                    MATCH (t:Task {{id: $task_id}})
+                    MERGE (i:Interface {{name: $interface}})
+                    MERGE (t)-[r:{role}]->(i)
+                    SET r.fields = $fields, r.agent = $agent, r.at = $at
+                    """,
+                    {"task_id": task_id, "interface": interface, "fields": fields, "agent": agent, "at": at},
+                )
+            conflicts = self._contract_conflicts_in_tx(interface)
+            open_issues = {(c["consumer_task"], c["status"]) for c in conflicts}
+            resolved = [c for c in before if (c["consumer_task"], c["status"]) not in open_issues]
+            details = {
+                "interface": interface, "task_id": task_id,
+                **{role.lower(): fields for role, fields in declarations.items()},
+                "conflicts": conflicts, "resolved_conflicts": resolved,
+            }
+            self._record_event(
+                "contract", agent=agent, ts=at, details=details,
+                summary=f"{task_id} updated {interface} ({len(conflicts)} open conflicts)",
+            )
+            return {"ok": True, **details}
+
+    def contract_conflicts(self, interface: str | None = None) -> list[dict[str, Any]]:
+        """Return unsatisfied consumer requirements across the board or for one interface."""
+        with self._tx(write=False):
+            return self._contract_conflicts_in_tx(interface)
+
+    def _contract_conflicts_in_tx(self, interface: str | None = None) -> list[dict[str, Any]]:
+        rows = self._conn.execute(
+            """
+            MATCH (c:Task)-[r:REQUIRES]->(i:Interface)
+            WHERE $interface IS NULL OR i.name = $interface
+            OPTIONAL MATCH (i)<-[d:PROVIDES]-(p:Task)
+            RETURN i.name AS interface, c.id AS consumer_task, r.agent AS consumer_agent,
+                   r.fields AS required, collect(CASE WHEN p IS NOT NULL THEN
+                       {task: p.id, agent: d.agent, fields: d.fields} END) AS providers
+            ORDER BY interface, consumer_task
+            """,
+            {"interface": interface},
+        ).fetchall()
+        conflicts = []
+        for row in rows:
+            providers = sorted(row["providers"], key=lambda p: p["task"])
+            available = {field for p in providers for field in p["fields"]}
+            missing = sorted(set(row["required"]) - available)
+            if providers and not missing:
+                continue
+            provider_tasks = [p["task"] for p in providers]
+            conflicts.append({
+                "interface": row["interface"],
+                "consumer_task": row["consumer_task"], "consumer_agent": row["consumer_agent"],
+                "provider_tasks": provider_tasks, "provider_agents": [p["agent"] for p in providers],
+                "status": "mismatch" if providers else "no_provider", "missing": missing,
+                "path": [row["consumer_task"], row["interface"], *provider_tasks[:1]],
+            })
+        return conflicts
+
     def release(
         self,
         agent: str,
@@ -1269,6 +1352,12 @@ class Board:
                 for r in task_rows
             ]
 
+            task_ids = {t["id"] for t in tasks}
+            contract_conflicts = [
+                c for c in self._contract_conflicts_in_tx()
+                if c["consumer_task"] in task_ids or task_ids.intersection(c["provider_tasks"])
+            ] if task_ids else []
+
             direct_ids = {d["id"] for d in decisions}
             query_parts = [path.replace("/", " ").replace("_", " ").replace(".", " ")]
             for d in decisions:
@@ -1302,6 +1391,7 @@ class Board:
                 "commits": commits,
                 "current_claim": current_claim,
                 "tasks": tasks,
+                "contract_conflicts": contract_conflicts,
             }
 
     @staticmethod
@@ -1450,6 +1540,10 @@ class Board:
     def whats_blocking_me(self, agent: str) -> dict[str, Any]:
         """Traverse DEPENDS_ON*1..5 from an agent's open tasks to find deepest blockers."""
         with self._tx(write=False):
+            contract_conflicts = [
+                c for c in self._contract_conflicts_in_tx()
+                if agent == c["consumer_agent"] or agent in c["provider_agents"]
+            ]
             rows = self._conn.execute(
                 """
                 MATCH (t:Task)-[:ASSIGNED_TO]->(:Agent {name: $agent})
@@ -1510,6 +1604,7 @@ class Board:
             "deepest_blockers": deepest,
             "unassigned_blockers": unassigned_blockers,
             "all_blockers": all_blockers,
+            "contract_conflicts": contract_conflicts,
         }
 
     def handoff(
@@ -2000,6 +2095,16 @@ class Board:
             ).fetchall()
             files = [r["path"] for r in file_rows]
 
+            interfaces = self._conn.execute(
+                """
+                MATCH (t:Task)-[r:PROVIDES|REQUIRES]->(i:Interface)
+                WITH t, r, i ORDER BY t.id, type(r)
+                RETURN i.name AS name, collect({task_id: t.id, kind: type(r),
+                       fields: r.fields, agent: r.agent, at: r.at}) AS declarations
+                ORDER BY name
+                """
+            ).data()
+
             event_count_row = self._conn.execute(
                 "MATCH (e:Event) RETURN count(e) AS n, coalesce(max(e.seq), 0) AS latest_seq"
             ).single()
@@ -2013,6 +2118,8 @@ class Board:
                 "commits": commits,
                 "handoffs": handoffs,
                 "files": files,
+                "interfaces": interfaces,
+                "contract_conflicts": self._contract_conflicts_in_tx(),
                 "event_count": int(event_count_row["n"] or 0),
                 "latest_event_seq": int(event_count_row["latest_seq"] or 0),
             }
