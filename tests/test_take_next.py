@@ -19,10 +19,12 @@ def test_take_next_ranks_distinct_transitive_dependents() -> None:
             {"id": "B1", "title": "Left", "depends_on": ["B"]},
             {"id": "B2", "title": "Right", "depends_on": ["B"]},
             {"id": "B3", "title": "Join", "depends_on": ["B1", "B2"]},
-            {"id": "base", "title": "Base", "status": "done"},
+            {"id": "base", "title": "Base", "status": "done", "assigned_to": "codex"},
+            {"id": "busy", "title": "Other work", "status": "in_progress", "assigned_to": "claude"},
         ])
         result = board.take_next("codex")
         assert result["task"]["id"] == "B"
+        assert result["resumed"] is False
         assert result["unblocks"] == ["B1", "B2", "B3"]
         assert result["claimed_files"] == ["src/b.py"]
         assert "base done" in result["reason"]
@@ -30,6 +32,43 @@ def test_take_next_ranks_distinct_transitive_dependents() -> None:
         event = board.list_events()["events"][-1]
         assert (event["kind"], event["summary"]) == ("take_next", result["reason"])
         assert board.complete_task("B")["released_claims"] == ["src/b.py"]
+
+
+def test_take_next_resumes_handoff_and_claims_available_files() -> None:
+    with Board.open(":memory:") as board:
+        board.plan_tasks([
+            {"id": "todo", "title": "Ready work"},
+            {"id": "T-5", "title": "Finish work", "touches": ["free", "transferred", "busy"]},
+        ])
+        board.take_task("sender", "T-5")
+        board.claim_files("sender", ["transferred"])
+        board.claim_files("other", ["busy"])
+        board.handoff("sender", "receiver")
+
+        result = board.take_next("receiver")
+        assert result["resumed"] is True
+        assert result["task"]["id"] == "T-5"
+        assert result["task"]["assigned_to"] == "receiver"
+        assert result["task"]["status"] == "in_progress"
+        assert "resum" in result["reason"].lower()
+        assert result["claimed_files"] == ["free", "transferred"]
+        assert result["skipped"] == [{"id": "T-5", "why": "files claimed by other: busy"}]
+        claims = board.board_snapshot()["claims"]
+        assert [(c["path"], c["agent"], c["task_id"]) for c in claims] == [
+            ("busy", "other", None), ("free", "receiver", "T-5"), ("transferred", "receiver", "T-5"),
+        ]
+        event = board.list_events()["events"][-1]
+        assert (event["kind"], event["summary"]) == ("take_next", result["reason"])
+
+
+def test_take_next_resumes_oldest_assignment_then_lowest_id() -> None:
+    with Board.open(":memory:") as board:
+        for task_id, date in [("A", "2026-01-02"), ("C", "2026-01-01"), ("B", "2026-01-01")]:
+            board.plan_tasks([{
+                "id": task_id, "title": task_id, "created_at": date,
+                "status": "in_progress", "assigned_to": "receiver",
+            }])
+        assert board.take_next("receiver")["task"]["id"] == "B"
 
 
 def test_take_next_skips_conflicts_and_renews_available_claims() -> None:

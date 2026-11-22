@@ -681,16 +681,28 @@ class Board:
     ) -> dict[str, Any]:
         tasks = self._conn.execute(
             """
-            MATCH (t:Task {status: 'todo'})
-            OPTIONAL MATCH (t)-[:ASSIGNED_TO]->(owner:Agent)
-            WITH t, owner WHERE owner IS NULL OR owner.name = $agent
+            MATCH (t:Task {status: 'in_progress'})-[:ASSIGNED_TO]->(:Agent {name: $agent})
+            WITH t ORDER BY t.created_at, t.id LIMIT 1
             OPTIONAL MATCH (t)-[:TOUCHES]->(f:File)
             RETURN t.id AS id, t.title AS title, t.created_at AS created_at,
                    collect(DISTINCT f.path) AS files
-            ORDER BY id
             """,
             {"agent": agent},
         ).fetchall()
+        resumed = bool(tasks)
+        if not resumed:
+            tasks = self._conn.execute(
+                """
+                MATCH (t:Task {status: 'todo'})
+                OPTIONAL MATCH (t)-[:ASSIGNED_TO]->(owner:Agent)
+                WITH t, owner WHERE owner IS NULL OR owner.name = $agent
+                OPTIONAL MATCH (t)-[:TOUCHES]->(f:File)
+                RETURN t.id AS id, t.title AS title, t.created_at AS created_at,
+                       collect(DISTINCT f.path) AS files
+                ORDER BY id
+                """,
+                {"agent": agent},
+            ).fetchall()
         dependencies: dict[str, dict[str, str]] = defaultdict(dict)
         dependents: dict[str, list[str]] = defaultdict(list)
         for edge in self._conn.execute(
@@ -721,36 +733,53 @@ class Board:
             task_id = row["id"]
             deps = dependencies[task_id]
             waiting = sorted(dep for dep, status in deps.items() if status != "done")
-            if waiting:
+            if waiting and not resumed:
                 skipped.append({"id": task_id, "why": f"waiting on {', '.join(waiting)}"})
                 continue
 
-            try:
-                paths = sorted(_file_paths(_clean_list(row["files"]) + hints))
-            except ValueError as exc:  # A legacy task can declare an out-of-repo path.
-                skipped.append({"id": task_id, "why": str(exc)})
+            paths = set(hints)
+            invalid = []
+            for path in filter(None, row["files"] or []):
+                try:
+                    paths.add(_file_path(path))
+                except ValueError as exc:  # A legacy task can declare an out-of-repo path.
+                    invalid.append(str(exc))
+            if invalid and not resumed:
+                skipped.append({"id": task_id, "why": invalid[0]})
                 continue
-            conflicts = [
+            ordered_paths = sorted(paths)
+            busy = [path for path in self._stored_paths(ordered_paths) if path in held]
+            conflicts = invalid + [
                 f"files claimed by {held[path]}: {_file_path(path)}"
-                for path in self._stored_paths(paths) if path in held
+                for path in busy
             ]
-            if conflicts or task_id in lost:
+            if conflicts or (not resumed and task_id in lost):
                 skipped.append({"id": task_id, "why": "; ".join(conflicts) or "concurrent update"})
-                continue
+                if not resumed:
+                    continue
+                busy_paths = {_file_path(path) for path in busy}
+                ordered_paths = [path for path in ordered_paths if path not in busy_paths]
 
             unblocks = _downstream(task_id, dependents)
             # Rows are in id order, so an equally ranked task keeps its place.
             if best is None or len(unblocks) > len(best_downstream):
-                best, best_paths, best_downstream = row, paths, unblocks
+                best, best_paths, best_downstream = row, ordered_paths, unblocks
 
         if best is None:
-            return {"task": None, "reason": f"No ready task is available for {agent}.", "skipped": skipped}
+            return {
+                "task": None, "resumed": False,
+                "reason": f"No ready task is available for {agent}.", "skipped": skipped,
+            }
 
         task_id = best["id"]
-        deps = dependencies[task_id]
-        prerequisites = f" ({', '.join(sorted(deps))} done)" if deps else ""
-        impact = f" and unblocks {', '.join(best_downstream)}" if best_downstream else ""
-        availability = "all required files are available" if best_paths else "no files are required"
+        if resumed:
+            reason = f"Resuming {task_id} assigned to you."
+        else:
+            deps = dependencies[task_id]
+            prerequisites = f" ({', '.join(sorted(deps))} done)" if deps else ""
+            impact = f" and unblocks {', '.join(best_downstream)}" if best_downstream else ""
+            availability = "all required files are available" if best_paths else "no files are required"
+            reason = f"{task_id} is ready{prerequisites}{impact} ({availability})."
         return {
             "task": {
                 "id": task_id,
@@ -760,15 +789,16 @@ class Board:
                 "assigned_to": agent,
             },
             "claimed_files": best_paths,
+            "resumed": resumed,
             "unblocks": best_downstream,
-            "reason": f"{task_id} is ready{prerequisites}{impact} ({availability}).",
+            "reason": reason,
             "skipped": skipped,
         }
 
     def take_next(
         self, agent: str, *, files_hint: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Take the ready task with the most downstream dependents and claim its files.
+        """Resume assigned work or take the ready task with the most downstream dependents.
 
         files_hint supplies additional files the agent needs along with the task's declarations.
         """
@@ -785,7 +815,8 @@ class Board:
                     result = self._next_candidate(agent, hints, lost, since)
                     if result["task"] is not None:
                         task_id = result["task"]["id"]
-                        self._assign_task(agent, task_id)
+                        if not result["resumed"]:
+                            self._assign_task(agent, task_id)
                         if paths := result["claimed_files"]:
                             expires = fmt_ts(now + timedelta(minutes=DEFAULT_CLAIM_MINUTES))
                             self._write_claims(agent, task_id, paths, since, expires)

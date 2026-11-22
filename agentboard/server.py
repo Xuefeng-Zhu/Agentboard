@@ -122,8 +122,10 @@ def create_server(
 
     @mcp.tool()
     async def take_next(agent: str) -> dict[str, Any]:
-        """Call this instead of picking your own task. Takes the ready task with the most
-        downstream dependents, claims its files, and explains skipped tasks."""
+        """Resume your oldest in-progress task, including work handed off to you.
+        On resume, claim available files and report conflicts in skipped. If you have
+        no in-progress assignment, take the ready task with the most downstream
+        dependents and claim its files."""
         return await db_worker.acall("take_next", agent)
 
     @mcp.tool()
