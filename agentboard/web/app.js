@@ -644,6 +644,62 @@
     ctx.closePath();
   }
 
+  function placeConflictLabel(edge, hx, hy) {
+    const src = graph.nodes.get(edge.source);
+    const dst = graph.nodes.get(edge.target);
+    // Prefer the midpoint, then slide toward either endpoint on crowded graphs.
+    for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
+      const x = src.x + (dst.x - src.x) * t;
+      const y = src.y + (dst.y - src.y) * t;
+      let clear = true;
+      for (const node of graph.nodes.values()) {
+        const ext = nodeHalfExtents(node);
+        if (Math.abs(x - node.x) < hx + ext.hx && Math.abs(y - node.y) < hy + ext.hy + 8) {
+          clear = false;
+          break;
+        }
+      }
+      if (clear) return { x, y, hx, hy };
+    }
+    return { x: (src.x + dst.x) / 2, y: (src.y + dst.y) / 2, hx, hy };
+  }
+
+  function drawEdgeLabel(item) {
+    ctx.save();
+    ctx.font = item.highlighted
+      ? "700 9px ui-monospace, SFMono-Regular, Menlo, monospace"
+      : "600 8.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    if (item.edge.conflict) {
+      ctx.font = `700 ${Math.max(10, 10 / graph.camera.zoom)}px ui-monospace, monospace`;
+    }
+    const text = item.edge.label || item.edge.type;
+    const tw = ctx.measureText(text).width;
+    ctx.fillStyle = item.highlighted ? "rgba(15, 23, 42, 0.95)" : "rgba(11, 16, 25, 0.86)";
+    const height = item.edge.conflict ? Math.max(16, 16 / graph.camera.zoom) : 14;
+    if (item.edge.conflict) {
+      item.edge.labelBounds = placeConflictLabel(item.edge, tw / 2 + 5, height / 2);
+      item.mx = item.edge.labelBounds.x;
+      item.my = item.edge.labelBounds.y;
+    }
+    drawRoundedRect(item.mx - tw / 2 - 5, item.my - height / 2, tw + 10, height, 4);
+    ctx.fill();
+    if (item.highlighted) {
+      ctx.strokeStyle = item.edge.color;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.fillStyle =
+      item.edge.type === "SUPERSEDES"
+        ? "#fca5a5"
+        : item.highlighted
+        ? "#f8fafc"
+        : "#94a3b8";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, item.mx, item.my);
+    ctx.restore();
+  }
+
   function renderGraph(nowMs) {
     ctx.clearRect(0, 0, graph.width, graph.height);
 
@@ -729,37 +785,7 @@
     }
 
     for (const item of labelsToDraw) {
-      ctx.save();
-      ctx.font = item.highlighted
-        ? "700 9px ui-monospace, SFMono-Regular, Menlo, monospace"
-        : "600 8.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-      if (item.edge.conflict) {
-        ctx.font = `700 ${Math.max(10, 10 / graph.camera.zoom)}px ui-monospace, monospace`;
-      }
-      const text = item.edge.label || item.edge.type;
-      const tw = ctx.measureText(text).width;
-      ctx.fillStyle = item.highlighted ? "rgba(15, 23, 42, 0.95)" : "rgba(11, 16, 25, 0.86)";
-      const height = item.edge.conflict ? Math.max(16, 16 / graph.camera.zoom) : 14;
-      drawRoundedRect(item.mx - tw / 2 - 5, item.my - height / 2, tw + 10, height, 4);
-      if (item.edge.conflict) {
-        item.edge.labelBounds = { x: item.mx, y: item.my, hx: tw / 2 + 5, hy: height / 2 };
-      }
-      ctx.fill();
-      if (item.highlighted) {
-        ctx.strokeStyle = item.edge.color;
-        ctx.lineWidth = 1;
-        ctx.stroke();
-      }
-      ctx.fillStyle =
-        item.edge.type === "SUPERSEDES"
-          ? "#fca5a5"
-          : item.highlighted
-          ? "#f8fafc"
-          : "#94a3b8";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(text, item.mx, item.my);
-      ctx.restore();
+      if (!item.edge.conflict) drawEdgeLabel(item);
     }
 
     // 2. Draw flashing red CONFLICT overlay arcs & shockwaves
@@ -1000,11 +1026,23 @@
       }
     }
 
+    // Keep actionable conflict labels visible and clickable even in a dense cluster.
+    for (const item of labelsToDraw) {
+      if (item.edge.conflict) drawEdgeLabel(item);
+    }
     ctx.restore();
+  }
+
+  function conflictLabelAt(pt) {
+    return graph.edges.findLast((edge) => {
+      const bounds = edge.labelBounds;
+      return bounds && Math.abs(pt.x - bounds.x) <= bounds.hx && Math.abs(pt.y - bounds.y) <= bounds.hy;
+    });
   }
 
   function findNodeAtScreen(sx, sy) {
     const pt = screenToWorld(sx, sy);
+    if (conflictLabelAt(pt)) return null;
     let best = null;
     let bestDist = Infinity;
     for (const node of graph.nodes.values()) {
@@ -1032,6 +1070,8 @@
 
   function findEdgeAtScreen(sx, sy) {
     const pt = screenToWorld(sx, sy);
+    const label = conflictLabelAt(pt);
+    if (label) return label;
     const maxDist = 11 / Math.max(0.4, graph.camera.zoom);
     let best = null;
     let bestDist = Infinity;
@@ -1039,10 +1079,6 @@
       const src = graph.nodes.get(edge.source);
       const dst = graph.nodes.get(edge.target);
       if (!src || !dst) continue;
-      const bounds = edge.labelBounds;
-      if (bounds && Math.abs(pt.x - bounds.x) <= bounds.hx && Math.abs(pt.y - bounds.y) <= bounds.hy) {
-        return edge;
-      }
       const d = pointToSegmentDist(pt.x, pt.y, src.x, src.y, dst.x, dst.y);
       const weightedDist = edge.conflict ? d - 2 : edge.subtle ? d + 3 : d;
       if (d <= maxDist && weightedDist < bestDist) {
