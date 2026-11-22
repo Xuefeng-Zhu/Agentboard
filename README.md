@@ -4,9 +4,11 @@
 
 ## Use case
 
-When multiple coding agents (Claude Code, Codex, Gemini CLI) work in parallel on the same repository, they share no working state—leading to overlapping file edits, duplicate work, invisible blockers, and lost architectural rationale. AgentBoard exposes a shared coordination graph over MCP so agents can take ready tasks and claim their files atomically with `take_next(agent)`, log and supersede decisions, recall prior rationale semantically with `recall_decisions(query)`, ask `why(path)` before refactoring, trace `whats_blocking_me(agent)`, automatically record git commits via a post-commit hook, and hand off open work cleanly.
+When multiple coding agents (Codex, Claude Code, Antigravity, opencode) work in parallel on the same repository, they share no working state—leading to overlapping file edits, duplicate work, invisible blockers, and lost architectural rationale. AgentBoard exposes a shared coordination graph over MCP so agents can take ready tasks and claim their files atomically with `take_next(agent)`, log and supersede decisions, recall prior rationale semantically with `recall_decisions(query)`, ask `why(path)` before refactoring, trace `whats_blocking_me(agent)`, automatically record git commits via a post-commit hook, and hand off open work cleanly.
 
 ## How it uses Relate
+
+**In short:** AgentBoard's state is a graph, and agents need to ask graph questions about it: *which ready task has all its dependencies done and no claimed files?*, *what decisions touched this file, and were they superseded?*, *which task needs an interface nobody provides?* Relate gives us those as Cypher queries plus native vector search in one embedded store, with no database server to run. It lives in the repo as diffable JSON, so the agents' coordination history ships and reviews with the code it produced.
 
 - **Mode:** Directory store with the `json` snapshot codec (`RELATE_SNAPSHOT_FORMAT=json`) at `.agentboard/board`.
 - **Why:**
