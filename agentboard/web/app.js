@@ -891,14 +891,19 @@
         ctx.restore();
       } else if (node.kind === "decision") {
         const isActive = Boolean(node.data.active);
-        const r = node.radius + 2;
-
+        const displayLabel =
+          node.label.length > 6 ? `${node.label.slice(0, 6)}` : node.label;
         ctx.save();
+        ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+        const tw = ctx.measureText(displayLabel).width;
+        const ry = node.radius + 3;
+        const rx = Math.max(ry, tw / 2 + 12);
+
         ctx.beginPath();
-        ctx.moveTo(node.x, node.y - r);
-        ctx.lineTo(node.x + r, node.y);
-        ctx.lineTo(node.x, node.y + r);
-        ctx.lineTo(node.x - r, node.y);
+        ctx.moveTo(node.x, node.y - ry);
+        ctx.lineTo(node.x + rx, node.y);
+        ctx.lineTo(node.x, node.y + ry);
+        ctx.lineTo(node.x - rx, node.y);
         ctx.closePath();
 
         if (isActive) {
@@ -917,14 +922,12 @@
 
         ctx.setLineDash([]);
         ctx.fillStyle = isActive ? "#ccfbf1" : "#94a3b8";
-        ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(node.label, node.x, node.y);
+        ctx.fillText(displayLabel, node.x, node.y);
 
         // Strikethrough on superseded decision label
         if (!isActive) {
-          const tw = ctx.measureText(node.label).width;
           ctx.strokeStyle = "#94a3b8";
           ctx.lineWidth = 1.2;
           ctx.beginPath();
