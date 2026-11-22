@@ -28,8 +28,12 @@ def _free_port() -> int:
 
 
 @contextmanager
-def _running_server(store_path: Path) -> Iterator[tuple[int, DBWorker]]:
-    mcp, worker = create_server(store_path)
+def _running_server(
+    store_path: Path,
+    *,
+    read_only: bool = False,
+) -> Iterator[tuple[int, DBWorker]]:
+    mcp, worker = create_server(store_path, read_only=read_only)
     app = mcp.streamable_http_app(
         streamable_http_path="/mcp",
         json_response=True,
@@ -236,9 +240,89 @@ def test_dashboard_static_and_api_endpoints(tmp_path: Path) -> None:
             conn.close()
 
 
+def _http_post_json(
+    port: int,
+    path: str,
+    payload: Any,
+) -> tuple[int, dict[str, str], bytes]:
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    raw = json.dumps(payload).encode("utf-8") if not isinstance(payload, (bytes, bytearray)) else payload
+    try:
+        conn.request("POST", path, body=raw, headers={"Content-Type": "application/json"})
+        resp = conn.getresponse()
+        body = resp.read()
+        headers = {k.lower(): v for k, v in resp.getheaders()}
+        return resp.status, headers, body
+    finally:
+        conn.close()
+
+
 def test_dashboard_cli_parser_has_dashboard_command() -> None:
     parser = build_parser()
     args = parser.parse_args(["dashboard", "--port", "9001", "--read-only"])
     assert args.command == "dashboard"
     assert args.port == 9001
     assert args.read_only is True
+
+
+def test_api_caption_endpoint_in_memory_and_read_only_safe(tmp_path: Path) -> None:
+    store = tmp_path / "board"
+    with Board.open(store) as board:
+        seed_demo_board(board)
+        board.flush()
+        initial_event_count = board.list_events()["count"]
+
+    # Run server in read_only=True mode to verify /api/caption never writes to the store
+    with _running_server(store, read_only=True) as (port, _worker):
+        # Initial caption is empty
+        status, _, body = _http_get(port, "/api/caption")
+        assert status == 200
+        cap0 = json.loads(body.decode("utf-8"))
+        assert cap0["text"] == ""
+        assert cap0["seq"] == 0
+
+        # POST /api/caption updates in-memory state and is surfaced via /api/events
+        status, _, body = _http_post_json(
+            port,
+            "/api/caption",
+            {"text": "Three coding agents share one Relate graph"},
+        )
+        assert status == 200
+        cap1 = json.loads(body.decode("utf-8"))
+        assert cap1["text"] == "Three coding agents share one Relate graph"
+        assert cap1["seq"] == 1
+        assert cap1["updated_at"] is not None and cap1["updated_at"].endswith("Z")
+
+        status, _, body = _http_get(port, "/api/events")
+        assert status == 200
+        ev_payload = json.loads(body.decode("utf-8"))
+        assert ev_payload["caption"] == "Three coding agents share one Relate graph"
+        assert ev_payload["caption_seq"] == 1
+        assert ev_payload["count"] == initial_event_count
+
+        # Update caption again and verify monotonic caption_seq
+        status, _, body = _http_post_json(port, "/api/caption", {"text": "  Step 2: conflict  "})
+        assert status == 200
+        cap2 = json.loads(body.decode("utf-8"))
+        assert cap2["text"] == "Step 2: conflict"
+        assert cap2["seq"] == 2
+
+        # Invalid requests return 400
+        status_bad1, _, _ = _http_post_json(port, "/api/caption", {"wrong": "field"})
+        assert status_bad1 == 400
+        status_bad2, _, _ = _http_post_json(port, "/api/caption", {"text": 123})
+        assert status_bad2 == 400
+        status_bad3, _, _ = _http_post_json(port, "/api/caption", b"not-json")
+        assert status_bad3 == 400
+
+        # Dashboard assets include local timezone formatting, edge labels hidden by default, and demo caption bar
+        status_js, _, body_js = _http_get(port, "/static/app.js")
+        assert status_js == 200
+        js_src = body_js.decode("utf-8")
+        assert "toLocaleTimeString" in js_src
+        assert "showEdgeLabels: false" in js_src
+        assert "demo-caption-bar" in js_src
+
+    # Verify Relate store was untouched (caption is in-memory only)
+    with Board.open(store, read_only=True) as check_board:
+        assert check_board.list_events()["count"] == initial_event_count

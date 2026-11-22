@@ -12,7 +12,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 
 from agentboard.db_thread import DBWorker
-from agentboard.store import DEFAULT_STORE_PATH
+from agentboard.store import DEFAULT_STORE_PATH, fmt_ts, utc_now
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
@@ -55,6 +55,7 @@ def create_server(
     db_worker = worker if worker is not None else DBWorker(store_path, read_only=read_only)
     effective_store_path = db_worker.store_path
     effective_read_only = db_worker.read_only
+    caption_state: dict[str, Any] = {"text": "", "seq": 0, "updated_at": None}
 
     @asynccontextmanager
     async def lifespan(_server: MCPServer) -> AsyncIterator[None]:
@@ -284,7 +285,31 @@ def create_server(
                 status_code=400,
             )
         result = await db_worker.acall("list_events", since=since, limit=limit)
-        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+        payload = dict(result)
+        payload["caption"] = caption_state["text"]
+        payload["caption_seq"] = caption_state["seq"]
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+
+    @mcp.custom_route("/api/caption", methods=["GET", "POST"])
+    async def api_caption(request: Request) -> Response:
+        if request.method == "GET":
+            return JSONResponse(dict(caption_state), headers={"Cache-Control": "no-store"})
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse(
+                {"error": "Request body must be valid JSON object with 'text'"},
+                status_code=400,
+            )
+        if not isinstance(body, dict) or "text" not in body or not isinstance(body["text"], str):
+            return JSONResponse(
+                {"error": "JSON body must contain string field 'text'"},
+                status_code=400,
+            )
+        caption_state["text"] = body["text"].strip()
+        caption_state["seq"] = int(caption_state["seq"]) + 1
+        caption_state["updated_at"] = fmt_ts(utc_now())
+        return JSONResponse(dict(caption_state), headers={"Cache-Control": "no-store"})
 
     return mcp, db_worker
 

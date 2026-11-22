@@ -68,7 +68,7 @@
               <span class="edge-chip edge-supersedes">SUPERSEDES</span>
             </div>
             <div class="graph-controls">
-              <button type="button" class="btn-ghost" id="btn-labels" title="Toggle edge labels">Labels: On</button>
+              <button type="button" class="btn-ghost" id="btn-labels" title="Toggle edge labels">Labels: Off</button>
               <button type="button" class="btn-ghost" id="btn-fit" title="Fit graph to view">Fit</button>
               <button type="button" class="btn-ghost" id="btn-reset" title="Re-run force layout">Reset</button>
             </div>
@@ -131,6 +131,13 @@
           </section>
         </aside>
       </main>
+
+      <footer class="demo-caption-bar hidden" id="demo-caption-bar" aria-live="polite">
+        <div class="demo-caption-inner">
+          <span class="demo-caption-pill">DEMO</span>
+          <span class="demo-caption-text" id="demo-caption-text"></span>
+        </div>
+      </footer>
     </div>
 
     <script src="/static/app.js"></script>

@@ -37,9 +37,15 @@
 
   function formatTime(iso) {
     if (!iso) return "";
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return String(iso).slice(11, 19);
-    return d.toTimeString().slice(0, 8);
+    const raw = String(iso).trim();
+    const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw) ? raw : `${raw}Z`;
+    const d = new Date(normalized);
+    if (Number.isNaN(d.getTime())) return raw.slice(11, 19);
+    return d.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
   }
 
   function formatRemaining(expiresIso) {
@@ -54,6 +60,9 @@
     return `${Math.round(hours / 24)}d`;
   }
 
+  const IS_DEMO_MODE = new URLSearchParams(window.location.search).get("demo") === "1";
+  const POLL_INTERVAL_MS = IS_DEMO_MODE ? 500 : 1000;
+
   // ---- Application State ----
   const state = {
     snapshot: null,
@@ -61,13 +70,16 @@
     latestSeq: 0,
     initialEventsLoaded: false,
     searchMode: "auto",
-    showEdgeLabels: true,
+    showEdgeLabels: false,
     selectedNodeId: null,
     hoveredNodeId: null,
+    hoveredEdgeId: null,
     activeConflicts: [], // { agent, holder, path, taskId, until, startedAt }
-    pulseNodes: new Map(), // nodeId -> { color, until }
+    pulseNodes: new Map(), // nodeId -> { color, startedAt, duration, until }
     bannerTimeout: null,
     lastSnapshotFetch: 0,
+    captionText: "",
+    captionSeq: 0,
   };
 
   // ---- DOM References ----
@@ -99,16 +111,19 @@
   const elBtnLabels = document.getElementById("btn-labels");
   const elBtnFit = document.getElementById("btn-fit");
   const elBtnReset = document.getElementById("btn-reset");
+  const elDemoCaptionBar = document.getElementById("demo-caption-bar");
+  const elDemoCaptionText = document.getElementById("demo-caption-text");
 
   const ctx = elCanvas.getContext("2d");
 
   // ---- Force-Directed Graph Engine (Vanilla Canvas 2D) ----
   const graph = {
-    nodes: new Map(), // id -> { id, kind, label, sublabel, x, y, vx, vy, radius, pinned, data }
+    nodes: new Map(), // id -> { id, kind, label, sublabel, x, y, homeX, homeY, vx, vy, radius, pinned, data }
     edges: [], // { id, type, source, target, color, dashed, weight, data }
     width: 800,
     height: 600,
     camera: { x: 0, y: 0, zoom: 1 },
+    userMovedCamera: false,
     draggingNode: null,
     panning: false,
     panStart: { x: 0, y: 0, camX: 0, camY: 0 },
@@ -126,6 +141,9 @@
     elCanvas.width = Math.round(graph.width * dpr);
     elCanvas.height = Math.round(graph.height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!graph.userMovedCamera && graph.nodes.size > 0) {
+      fitGraphToView();
+    }
   }
 
   function screenToWorld(sx, sy) {
@@ -152,22 +170,32 @@
   }
 
   function seedPosition(kind, id, idx, total) {
-    const frac = total > 1 ? idx / total : 0;
-    const jitter = deterministicAngle(id) * 6;
+    const centered = total > 1 ? idx / (total - 1) - 0.5 : 0;
+    const jitter = (deterministicAngle(id) / (Math.PI * 2) - 0.5) * 18;
     if (kind === "agent") {
-      const a = -Math.PI * 0.7 + frac * Math.PI * 1.4;
-      return { x: -170 + Math.cos(a) * 70, y: Math.sin(a) * 145 };
+      // Left column
+      return { x: -375, y: -35 + centered * Math.min(340, Math.max(160, (total - 1) * 135)) };
     }
     if (kind === "task") {
-      const a = -Math.PI * 0.85 + frac * Math.PI * 1.7;
-      return { x: -15 + Math.cos(a) * 110, y: -60 + Math.sin(a) * 165 };
+      // Middle column (two gently staggered sub-lanes when many tasks)
+      const colOffset = total > 5 ? (idx % 2 === 0 ? -42 : 42) : 0;
+      return {
+        x: -35 + colOffset,
+        y: -55 + centered * Math.min(400, Math.max(180, (total - 1) * 64)),
+      };
     }
     if (kind === "file") {
-      const a = -Math.PI * 0.75 + frac * Math.PI * 1.5;
-      return { x: 185 + Math.cos(a) * 85, y: Math.sin(a) * 175 };
+      // Right column
+      return {
+        x: 325 + (idx % 2 === 0 ? -16 : 16),
+        y: -45 + centered * Math.min(430, Math.max(200, (total - 1) * 62)),
+      };
     }
-    // decision
-    return { x: -120 + frac * 280 + Math.cos(jitter) * 18, y: 195 + Math.sin(jitter) * 26 };
+    // Decisions along the bottom row
+    return {
+      x: 20 + centered * Math.min(540, Math.max(180, (total - 1) * 125)) + jitter * 0.4,
+      y: 275 + (idx % 2 === 0 ? -12 : 12),
+    };
   }
 
   function syncGraphFromSnapshot(snap) {
@@ -190,30 +218,37 @@
     for (const d of decisions) (d.about_paths || []).forEach((p) => fileSet.add(p));
     const files = Array.from(fileSet).sort();
 
+    let addedNodes = 0;
+
     function upsertNode(id, kind, label, sublabel, radius, data, idx, total) {
+      const home = seedPosition(kind, id, idx, total);
       const prev = graph.nodes.get(id);
       if (prev) {
         prev.label = label;
         prev.sublabel = sublabel;
         prev.radius = radius;
         prev.data = data;
+        prev.homeX = home.x;
+        prev.homeY = home.y;
         nextNodes.set(id, prev);
       } else {
-        const pos = seedPosition(kind, id, idx, total);
+        addedNodes += 1;
         nextNodes.set(id, {
           id,
           kind,
           label,
           sublabel,
-          x: pos.x,
-          y: pos.y,
+          x: home.x,
+          y: home.y,
+          homeX: home.x,
+          homeY: home.y,
           vx: 0,
           vy: 0,
           radius,
           pinned: false,
           data,
         });
-        graph.alpha = Math.max(graph.alpha, 0.55);
+        graph.alpha = Math.max(graph.alpha, 0.5);
       }
     }
 
@@ -362,13 +397,24 @@
 
     if (!hadNodes && nextNodes.size > 0) {
       // Pre-warm physics so initial view opens already well-laid-out
-      for (let i = 0; i < 120; i++) stepPhysics(1.0);
+      for (let i = 0; i < 180; i++) stepPhysics(0.85);
       fitGraphToView();
       graph.needsFit = false;
-      graph.alpha = 0.25;
-    } else if (edgesChanged) {
-      graph.alpha = Math.max(graph.alpha, 0.45);
+      graph.alpha = 0.16;
+    } else if (addedNodes > 0 || edgesChanged) {
+      for (let i = 0; i < 35; i++) stepPhysics(0.45);
+      graph.alpha = Math.max(graph.alpha, 0.32);
+      if (!graph.userMovedCamera) {
+        fitGraphToView();
+      }
     }
+  }
+
+  function nodeHalfExtents(node) {
+    if (node.kind === "file") return { hx: 72, hy: 18 };
+    if (node.kind === "task") return { hx: 42, hy: 20 };
+    if (node.kind === "decision") return { hx: 26, hy: 26 };
+    return { hx: node.radius + 8, hy: node.radius + 8 };
   }
 
   function stepPhysics(coolingOverride) {
@@ -379,31 +425,48 @@
     const alpha = coolingOverride != null ? coolingOverride : graph.alpha;
     if (alpha < 0.008 && !graph.draggingNode) return;
 
-    const REPULSION = 7800;
-    const GRAVITY = 0.016;
-    const DAMPING = 0.82;
+    const REPULSION = 21000;
+    const DAMPING = 0.8;
 
-    // Gentle pairwise repulsion
+    // Strong pairwise repulsion + rectangular box separation for crisp spacing
     for (let i = 0; i < n; i++) {
       const a = nodes[i];
+      const ea = nodeHalfExtents(a);
       for (let j = i + 1; j < n; j++) {
         const b = nodes[j];
+        const eb = nodeHalfExtents(b);
         let dx = b.x - a.x;
         let dy = b.y - a.y;
         let distSq = dx * dx + dy * dy;
         if (distSq < 1) {
-          dx = 0.5;
-          dy = 0.5;
-          distSq = 0.5;
+          dx = 0.7;
+          dy = 0.7;
+          distSq = 0.98;
         }
         const dist = Math.sqrt(distSq);
-        const minGap = a.radius + b.radius + 36;
+        const minGap = a.radius + b.radius + 64;
         let force = REPULSION / distSq;
         if (dist < minGap) {
-          force += (minGap - dist) * 0.45;
+          force += (minGap - dist) * 0.65;
         }
-        const fx = (dx / dist) * force * alpha;
-        const fy = (dy / dist) * force * alpha;
+        let fx = (dx / dist) * force * alpha;
+        let fy = (dy / dist) * force * alpha;
+
+        // Extra axis-aligned padding so wide file/task pills never touch
+        const padX = ea.hx + eb.hx + 18;
+        const padY = ea.hy + eb.hy + 18;
+        const overlapX = padX - Math.abs(dx);
+        const overlapY = padY - Math.abs(dy);
+        if (overlapX > 0 && overlapY > 0) {
+          if (overlapY < overlapX) {
+            const pushY = (dy >= 0 ? 1 : -1) * overlapY * 0.34 * alpha;
+            fy += pushY;
+          } else {
+            const pushX = (dx >= 0 ? 1 : -1) * overlapX * 0.24 * alpha;
+            fx += pushX;
+          }
+        }
+
         if (!a.pinned && a !== graph.draggingNode) {
           a.vx -= fx;
           a.vy -= fy;
@@ -415,7 +478,7 @@
       }
     }
 
-    // Spring forces along edges
+    // Spring forces along edges (rest lengths matched to column layout)
     for (const edge of graph.edges) {
       const src = graph.nodes.get(edge.source);
       const dst = graph.nodes.get(edge.target);
@@ -423,15 +486,29 @@
       const dx = dst.x - src.x;
       const dy = dst.y - src.y;
       const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-      let rest = 128;
-      if (edge.type === "CLAIMS") rest = 125;
-      else if (edge.type === "ASSIGNED_TO") rest = 115;
-      else if (edge.type === "DEPENDS_ON") rest = 105;
-      else if (edge.type === "SUPERSEDES") rest = 95;
-      else if (edge.type === "ABOUT") rest = 138;
-      else if (edge.type === "TOUCHES") rest = 155;
+      let rest = 200;
+      let springScale = 0.55;
+      if (edge.type === "CLAIMS") {
+        rest = 310;
+        springScale = 0.32;
+      } else if (edge.type === "ASSIGNED_TO") {
+        rest = 240;
+        springScale = 0.45;
+      } else if (edge.type === "DEPENDS_ON") {
+        rest = 115;
+        springScale = 0.62;
+      } else if (edge.type === "SUPERSEDES") {
+        rest = 115;
+        springScale = 0.78;
+      } else if (edge.type === "ABOUT") {
+        rest = 225;
+        springScale = 0.36;
+      } else if (edge.type === "TOUCHES") {
+        rest = 260;
+        springScale = 0.18;
+      }
 
-      const k = 0.028 * (edge.weight || 1);
+      const k = 0.022 * springScale * (edge.weight || 1);
       const pull = (dist - rest) * k * alpha;
       const fx = (dx / dist) * pull;
       const fy = (dy / dist) * pull;
@@ -445,30 +522,22 @@
       }
     }
 
-    // Mild column guidance & centering so the graph stays calm & legible
+    // Column hints: agents left, tasks middle, files right, decisions bottom
     for (const node of nodes) {
       if (node.pinned || node === graph.draggingNode) {
         node.vx = 0;
         node.vy = 0;
         continue;
       }
-      let targetX = 0;
-      let targetY = 0;
-      if (node.kind === "agent") {
-        targetX = -190;
-        targetY = -10;
-      } else if (node.kind === "task") {
-        targetX = -25;
-        targetY = -45;
-      } else if (node.kind === "file") {
-        targetX = 185;
-        targetY = -15;
-      } else if (node.kind === "decision") {
-        targetX = 45;
-        targetY = 175;
+      const hx = typeof node.homeX === "number" ? node.homeX : 0;
+      const hy = typeof node.homeY === "number" ? node.homeY : 0;
+      if (node.kind === "decision") {
+        node.vx += (hx - node.x) * 0.018 * alpha;
+        node.vy += (hy - node.y) * 0.068 * alpha;
+      } else {
+        node.vx += (hx - node.x) * 0.062 * alpha;
+        node.vy += (hy - node.y) * 0.016 * alpha;
       }
-      node.vx += (targetX - node.x) * GRAVITY * alpha;
-      node.vy += (targetY - node.y) * GRAVITY * alpha;
 
       node.vx *= DAMPING;
       node.vy *= DAMPING;
@@ -480,7 +549,7 @@
     }
 
     if (coolingOverride == null) {
-      graph.alpha = Math.max(0.004, graph.alpha * 0.992);
+      graph.alpha = Math.max(0.004, graph.alpha * 0.99);
     }
   }
 
@@ -492,16 +561,19 @@
     }
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (const n of nodes) {
-      minX = Math.min(minX, n.x - 70);
-      maxX = Math.max(maxX, n.x + 70);
-      minY = Math.min(minY, n.y - 48);
-      maxY = Math.max(maxY, n.y + 48);
+      const ext = nodeHalfExtents(n);
+      minX = Math.min(minX, n.x - ext.hx - 18);
+      maxX = Math.max(maxX, n.x + ext.hx + 18);
+      minY = Math.min(minY, n.y - ext.hy - 18);
+      maxY = Math.max(maxY, n.y + ext.hy + 18);
     }
-    const spanX = Math.max(240, maxX - minX);
-    const spanY = Math.max(200, maxY - minY);
+    const spanX = Math.max(260, maxX - minX);
+    const spanY = Math.max(220, maxY - minY);
+    const padW = Math.max(56, graph.width * 0.06);
+    const padH = Math.max(64, graph.height * 0.08);
     const zoom = Math.min(
-      1.35,
-      Math.max(0.45, Math.min((graph.width - 52) / spanX, (graph.height - 52) / spanY))
+      1.25,
+      Math.max(0.42, Math.min((graph.width - padW) / spanX, (graph.height - padH) / spanY))
     );
     graph.camera.x = (minX + maxX) / 2;
     graph.camera.y = (minY + maxY) / 2;
@@ -553,7 +625,8 @@
     ctx.scale(graph.camera.zoom, graph.camera.zoom);
     ctx.translate(-graph.camera.x, -graph.camera.y);
 
-    // 1. Draw regular edges
+    // 1. Draw regular edges (collect labels to render cleanly on top of lines)
+    const labelsToDraw = [];
     for (const edge of graph.edges) {
       const src = graph.nodes.get(edge.source);
       const dst = graph.nodes.get(edge.target);
@@ -561,52 +634,86 @@
 
       const isConflictHeldEdge =
         edge.type === "CLAIMS" && conflictedFiles.has(edge.target);
-      const flashMix = isConflictHeldEdge ? 0.5 + 0.5 * Math.sin(nowMs / 110) : 0;
+      const isEdgeHovered = state.hoveredEdgeId === edge.id;
+      const isNodeHoverIncident = Boolean(
+        state.hoveredNodeId &&
+          (edge.source === state.hoveredNodeId || edge.target === state.hoveredNodeId)
+      );
+      const isHighlighted = isEdgeHovered || isNodeHoverIncident;
+      const flashMix = isConflictHeldEdge ? 0.5 + 0.5 * Math.sin(nowMs / 100) : 0;
 
       ctx.save();
       ctx.beginPath();
       if (edge.dashed) ctx.setLineDash([5, 4]);
       if (isConflictHeldEdge) {
         ctx.strokeStyle = flashMix > 0.4 ? "#ef4444" : edge.color;
-        ctx.lineWidth = 2.6 + flashMix * 1.4;
+        ctx.lineWidth = 2.6 + flashMix * 1.6;
       } else {
         ctx.strokeStyle = edge.color;
-        ctx.lineWidth = edge.type === "CLAIMS" ? 2.4 : edge.subtle ? 1.0 : 1.5;
-        ctx.globalAlpha = edge.subtle ? 0.45 : edge.type === "CLAIMS" ? 0.92 : 0.75;
+        const baseWidth = edge.type === "CLAIMS" ? 2.4 : edge.subtle ? 1.0 : 1.5;
+        ctx.lineWidth = isHighlighted ? baseWidth + 1.0 : baseWidth;
+        ctx.globalAlpha = isHighlighted
+          ? 1.0
+          : edge.subtle
+          ? 0.36
+          : edge.type === "CLAIMS"
+          ? 0.9
+          : 0.7;
       }
       ctx.moveTo(src.x, src.y);
       ctx.lineTo(dst.x, dst.y);
       ctx.stroke();
       ctx.restore();
 
-      if (!edge.subtle) {
+      if (!edge.subtle || isHighlighted) {
         drawArrowHead(
           src.x,
           src.y,
           dst.x,
           dst.y,
-          dst.radius + 6,
+          dst.radius + 7,
           isConflictHeldEdge && flashMix > 0.4 ? "#ef4444" : edge.color,
-          7.5
+          isHighlighted ? 8.5 : 7.5
         );
       }
 
-      if (state.showEdgeLabels && !edge.subtle) {
-        const mx = (src.x + dst.x) / 2;
-        const my = (src.y + dst.y) / 2;
-        ctx.save();
-        ctx.font = "600 8.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-        const text = edge.type;
-        const tw = ctx.measureText(text).width;
-        ctx.fillStyle = "rgba(11, 16, 25, 0.84)";
-        drawRoundedRect(mx - tw / 2 - 4, my - 6.5, tw + 8, 13, 3);
-        ctx.fill();
-        ctx.fillStyle = edge.type === "SUPERSEDES" ? "#fca5a5" : "#94a3b8";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(text, mx, my);
-        ctx.restore();
+      const shouldShowLabel =
+        (state.showEdgeLabels && !edge.subtle) || isEdgeHovered || (isNodeHoverIncident && !edge.subtle);
+      if (shouldShowLabel) {
+        labelsToDraw.push({
+          edge,
+          mx: (src.x + dst.x) / 2,
+          my: (src.y + dst.y) / 2,
+          highlighted: isHighlighted,
+        });
       }
+    }
+
+    for (const item of labelsToDraw) {
+      ctx.save();
+      ctx.font = item.highlighted
+        ? "700 9px ui-monospace, SFMono-Regular, Menlo, monospace"
+        : "600 8.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      const text = item.edge.type;
+      const tw = ctx.measureText(text).width;
+      ctx.fillStyle = item.highlighted ? "rgba(15, 23, 42, 0.95)" : "rgba(11, 16, 25, 0.86)";
+      drawRoundedRect(item.mx - tw / 2 - 5, item.my - 7, tw + 10, 14, 4);
+      ctx.fill();
+      if (item.highlighted) {
+        ctx.strokeStyle = item.edge.color;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      ctx.fillStyle =
+        item.edge.type === "SUPERSEDES"
+          ? "#fca5a5"
+          : item.highlighted
+          ? "#f8fafc"
+          : "#94a3b8";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, item.mx, item.my);
+      ctx.restore();
     }
 
     // 2. Draw flashing red CONFLICT overlay arcs & shockwaves
@@ -665,16 +772,29 @@
       const pulse = state.pulseNodes.get(node.id);
       const isConflictFile = conflictedFiles.has(node.id);
 
-      // Optional live event highlight halo
+      // Optional live event highlight halo (2s crisp rhythmic pulse)
       if (pulse) {
-        const t = ((pulse.until - nowMs) / 4500);
+        const duration = pulse.duration || 2000;
+        const elapsed = Math.max(0, nowMs - (pulse.startedAt != null ? pulse.startedAt : pulse.until - duration));
+        const progress = Math.min(1, elapsed / duration);
+        const fade = 1 - progress;
+        const wave = (progress * 2) % 1;
+
         ctx.save();
+        // Soft ambient glow ring
         ctx.strokeStyle = pulse.color;
-        ctx.globalAlpha = Math.max(0.15, Math.min(0.85, t));
-        ctx.lineWidth = 2.5;
+        ctx.globalAlpha = Math.max(0.15, fade * 0.9);
+        ctx.lineWidth = 3.2;
         ctx.beginPath();
-        ctx.arc(node.x, node.y, node.radius + 9 + (1 - t) * 14, 0, Math.PI * 2);
+        ctx.arc(node.x, node.y, node.radius + 8 + wave * 20, 0, Math.PI * 2);
         ctx.stroke();
+
+        // Inner bright halo
+        ctx.fillStyle = pulse.color;
+        ctx.globalAlpha = fade * (0.22 + 0.12 * Math.sin(elapsed / 120));
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, node.radius + 12, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       }
 
@@ -730,32 +850,41 @@
         ctx.restore();
       } else if (node.kind === "file") {
         const claim = node.data.claim;
+        const conflictFlash = isConflictFile ? 0.5 + 0.5 * Math.sin(nowMs / 95) : 0;
         const border = isConflictFile
-          ? "#ef4444"
+          ? conflictFlash > 0.45
+            ? "#ff4d4f"
+            : "#fca5a5"
           : claim
           ? agentColor(claim.agent)
           : "#475569";
-        const bg = isConflictFile ? "#3b1116" : claim ? "#162033" : "#111827";
+        const bg = isConflictFile
+          ? conflictFlash > 0.45
+            ? "#7f1d1d"
+            : "#450a0a"
+          : claim
+          ? "#162033"
+          : "#111827";
 
         ctx.save();
         ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
         const labelText = node.label;
-        const w = Math.max(66, Math.min(138, ctx.measureText(labelText).width + 18));
+        const w = Math.max(66, Math.min(144, ctx.measureText(labelText).width + 18));
         const h = 24;
 
         ctx.fillStyle = bg;
         ctx.strokeStyle = isSelected || isHovered ? "#ffffff" : border;
-        ctx.lineWidth = isConflictFile ? 2.6 : claim ? 2 : 1.3;
+        ctx.lineWidth = isConflictFile ? 2.6 + conflictFlash * 1.2 : claim ? 2 : 1.3;
         if (isConflictFile) {
           ctx.shadowColor = "#ef4444";
-          ctx.shadowBlur = 14;
+          ctx.shadowBlur = 14 + conflictFlash * 14;
         }
         drawRoundedRect(node.x - w / 2, node.y - h / 2, w, h, 5);
         ctx.fill();
         ctx.stroke();
 
         ctx.shadowBlur = 0;
-        ctx.fillStyle = isConflictFile ? "#fecaca" : claim ? "#f1f5f9" : "#94a3b8";
+        ctx.fillStyle = isConflictFile ? "#ffffff" : claim ? "#f1f5f9" : "#94a3b8";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(labelText, node.x, node.y);
@@ -827,6 +956,47 @@
     return best;
   }
 
+  function pointToSegmentDist(px, py, x1, y1, x2, y2) {
+    const vx = x2 - x1;
+    const vy = y2 - y1;
+    const lenSq = vx * vx + vy * vy;
+    if (lenSq < 1e-6) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / lenSq));
+    return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
+  }
+
+  function findEdgeAtScreen(sx, sy) {
+    const pt = screenToWorld(sx, sy);
+    const maxDist = 11 / Math.max(0.4, graph.camera.zoom);
+    let best = null;
+    let bestDist = Infinity;
+    for (const edge of graph.edges) {
+      const src = graph.nodes.get(edge.source);
+      const dst = graph.nodes.get(edge.target);
+      if (!src || !dst) continue;
+      const d = pointToSegmentDist(pt.x, pt.y, src.x, src.y, dst.x, dst.y);
+      const weightedDist = edge.subtle ? d + 3 : d;
+      if (d <= maxDist && weightedDist < bestDist) {
+        best = edge;
+        bestDist = weightedDist;
+      }
+    }
+    return best;
+  }
+
+  function showEdgeTooltip(edge, sx, sy) {
+    const src = graph.nodes.get(edge.source);
+    const dst = graph.nodes.get(edge.target);
+    const fromLabel = src ? src.label : edge.source;
+    const toLabel = dst ? dst.label : edge.target;
+    elGraphTooltip.innerHTML = `<strong>${escapeHtml(edge.type)}</strong><br/><code>${escapeHtml(fromLabel)}</code> &rarr; <code>${escapeHtml(toLabel)}</code>`;
+    elGraphTooltip.classList.remove("hidden");
+    const left = Math.min(graph.width - 260, Math.max(10, sx + 14));
+    const top = Math.min(graph.height - 90, Math.max(10, sy + 14));
+    elGraphTooltip.style.left = `${left}px`;
+    elGraphTooltip.style.top = `${top}px`;
+  }
+
   function animationLoop(nowMs) {
     stepPhysics();
     renderGraph(nowMs);
@@ -876,19 +1046,33 @@
       graph.camera.y = graph.panStart.camY - dy;
       if (Math.hypot(sx - graph.pointerDownPos.x, sy - graph.pointerDownPos.y) > 4) {
         graph.movedDuringDrag = true;
+        graph.userMovedCamera = true;
       }
       return;
     }
 
     if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
       const hit = findNodeAtScreen(sx, sy);
-      state.hoveredNodeId = hit ? hit.id : null;
-      elCanvas.style.cursor = hit ? "pointer" : "grab";
       if (hit) {
+        state.hoveredNodeId = hit.id;
+        state.hoveredEdgeId = null;
+        elCanvas.style.cursor = "pointer";
         showTooltip(hit, sx, sy);
       } else {
-        elGraphTooltip.classList.add("hidden");
+        state.hoveredNodeId = null;
+        const edgeHit = findEdgeAtScreen(sx, sy);
+        state.hoveredEdgeId = edgeHit ? edgeHit.id : null;
+        elCanvas.style.cursor = edgeHit ? "pointer" : "grab";
+        if (edgeHit) {
+          showEdgeTooltip(edgeHit, sx, sy);
+        } else {
+          elGraphTooltip.classList.add("hidden");
+        }
       }
+    } else {
+      state.hoveredNodeId = null;
+      state.hoveredEdgeId = null;
+      elGraphTooltip.classList.add("hidden");
     }
   });
 
@@ -919,6 +1103,7 @@
       ev.preventDefault();
       const factor = ev.deltaY < 0 ? 1.12 : 0.89;
       graph.camera.zoom = Math.max(0.35, Math.min(2.6, graph.camera.zoom * factor));
+      graph.userMovedCamera = true;
     },
     { passive: false }
   );
@@ -1136,7 +1321,7 @@
           runSearch(path, "why");
           const node = graph.nodes.get(`file:${path}`);
           if (node) {
-            state.pulseNodes.set(node.id, { color: "#38bdf8", until: performance.now() + 2200 });
+            pulseNode(node.id, "#38bdf8", 2000);
             selectNode(node);
           }
         }
@@ -1148,7 +1333,7 @@
         const nid = el.getAttribute("data-focus-node");
         const node = nid ? graph.nodes.get(nid) : null;
         if (node) {
-          state.pulseNodes.set(node.id, { color: "#38bdf8", until: performance.now() + 2200 });
+          pulseNode(node.id, "#38bdf8", 2000);
           selectNode(node);
         }
       });
@@ -1166,14 +1351,26 @@
     task: "#fbbf24",
   };
 
+  function pulseNode(nodeId, color, durationMs = 2000) {
+    if (!nodeId) return;
+    const now = performance.now();
+    state.pulseNodes.set(nodeId, {
+      color,
+      startedAt: now,
+      duration: durationMs,
+      until: now + durationMs,
+    });
+  }
+
   function renderEventsFeed() {
+    const pollLabel = IS_DEMO_MODE ? "0.5s poll" : "1s poll";
     if (!state.events.length) {
       elFeedList.innerHTML = `<div class="empty-state small">No activity events yet.</div>`;
-      elFeedMeta.textContent = "0 events · 1s poll";
+      elFeedMeta.textContent = `0 events · ${pollLabel}`;
       return;
     }
 
-    elFeedMeta.textContent = `${state.events.length} events · 1s poll`;
+    elFeedMeta.textContent = `${state.events.length} events · ${pollLabel}`;
     // Show newest at top
     const ordered = state.events.slice().reverse().slice(0, 80);
     elFeedList.innerHTML = ordered
@@ -1204,7 +1401,7 @@
                 <span class="kind-pill kind-${escapeHtml(kind)}">${escapeHtml(kind)}</span>
                 ${agentTag}
               </div>
-              <span class="feed-time">${escapeHtml(formatTime(ev.ts))}</span>
+              <span class="feed-time" title="UTC: ${escapeHtml(ev.ts)}" data-utc="${escapeHtml(ev.ts)}">${escapeHtml(formatTime(ev.ts))}</span>
             </div>
             <div class="feed-summary">${escapeHtml(ev.summary)}</div>
             ${detailText ? `<div class="feed-detail">${escapeHtml(detailText)}</div>` : ""}
@@ -1228,24 +1425,52 @@
           startedAt: now,
           until: now + 5500,
         });
-        state.pulseNodes.set(`file:${path}`, { color: "#ef4444", until: now + 5500 });
+        pulseNode(`file:${path}`, "#ef4444", 3500);
       }
-      if (ev.agent) {
-        state.pulseNodes.set(`agent:${ev.agent}`, { color: "#ef4444", until: now + 5500 });
-      }
+      if (ev.agent) pulseNode(`agent:${ev.agent}`, "#ef4444", 2000);
+      if (d.holder) pulseNode(`agent:${d.holder}`, "#ef4444", 2000);
+      if (d.task_id) pulseNode(`task:${d.task_id}`, "#ef4444", 2000);
       showGraphBanner("conflict", `CONFLICT: ${ev.summary}`, 5500);
     } else if (ev.kind === "handoff") {
-      if (d.from_agent) state.pulseNodes.set(`agent:${d.from_agent}`, { color: "#f87171", until: now + 4500 });
-      if (d.to_agent) state.pulseNodes.set(`agent:${d.to_agent}`, { color: "#38bdf8", until: now + 4500 });
-      showGraphBanner("handoff", `HANDOFF: ${ev.summary}`, 4500);
-    } else if (ev.kind === "decision") {
-      if (d.decision_id) {
-        state.pulseNodes.set(`decision:${d.decision_id}`, { color: "#c084fc", until: now + 4500 });
+      if (d.from_agent) pulseNode(`agent:${d.from_agent}`, "#f87171", 2000);
+      if (d.to_agent) pulseNode(`agent:${d.to_agent}`, "#38bdf8", 2000);
+      for (const tid of d.tasks || []) {
+        pulseNode(`task:${tid}`, "#38bdf8", 2000);
       }
-      showGraphBanner("decision", `DECISION: ${ev.summary}`, 4000);
-    } else if (ev.kind === "claim" && Array.isArray(d.paths)) {
-      for (const path of d.paths) {
-        state.pulseNodes.set(`file:${path}`, { color: agentColor(ev.agent), until: now + 3000 });
+      for (const path of d.paths || []) {
+        pulseNode(`file:${path}`, "#38bdf8", 2000);
+      }
+      showGraphBanner("handoff", `HANDOFF: ${ev.summary}`, 4800);
+    } else if (ev.kind === "decision") {
+      if (d.decision_id) pulseNode(`decision:${d.decision_id}`, "#c084fc", 2000);
+      if (ev.agent) pulseNode(`agent:${ev.agent}`, "#c084fc", 2000);
+      for (const path of d.about_paths || []) {
+        pulseNode(`file:${path}`, "#2dd4bf", 2000);
+      }
+      if (d.about_task) pulseNode(`task:${d.about_task}`, "#2dd4bf", 2000);
+      if (d.supersedes) pulseNode(`decision:${d.supersedes}`, "#f87171", 2000);
+      showGraphBanner("decision", `DECISION: ${ev.summary}`, 4500);
+    } else if (ev.kind === "claim") {
+      const col = agentColor(ev.agent);
+      if (ev.agent) pulseNode(`agent:${ev.agent}`, col, 2000);
+      if (d.task_id) pulseNode(`task:${d.task_id}`, col, 2000);
+      for (const path of d.paths || []) {
+        pulseNode(`file:${path}`, col, 2000);
+      }
+    } else if (ev.kind === "release") {
+      if (ev.agent) pulseNode(`agent:${ev.agent}`, "#94a3b8", 2000);
+      if (d.task_id) pulseNode(`task:${d.task_id}`, "#94a3b8", 2000);
+      for (const path of d.paths || []) {
+        pulseNode(`file:${path}`, "#94a3b8", 2000);
+      }
+    } else if (ev.kind === "task") {
+      if (ev.agent) pulseNode(`agent:${ev.agent}`, "#fbbf24", 2000);
+      if (d.task_id) pulseNode(`task:${d.task_id}`, "#fbbf24", 2000);
+    } else if (ev.kind === "commit") {
+      if (ev.agent) pulseNode(`agent:${ev.agent}`, "#60a5fa", 2000);
+      if (d.task_id) pulseNode(`task:${d.task_id}`, "#60a5fa", 2000);
+      for (const path of d.files || []) {
+        pulseNode(`file:${path}`, "#60a5fa", 2000);
       }
     }
   }
@@ -1439,6 +1664,32 @@
     setOnlineStatus(true);
   }
 
+  function updateDemoCaption(text, seq) {
+    if (!IS_DEMO_MODE || !elDemoCaptionBar || !elDemoCaptionText) return;
+    const cleaned = typeof text === "string" ? text.trim() : "";
+    const wasHidden = elDemoCaptionBar.classList.contains("hidden");
+    const changed = cleaned !== state.captionText || (typeof seq === "number" && seq !== state.captionSeq);
+    state.captionText = cleaned;
+    if (typeof seq === "number") state.captionSeq = seq;
+
+    if (!cleaned) {
+      elDemoCaptionBar.classList.add("hidden");
+      if (!wasHidden) resizeCanvas();
+      return;
+    }
+
+    elDemoCaptionBar.classList.remove("hidden");
+    if (changed) {
+      elDemoCaptionText.textContent = cleaned;
+      elDemoCaptionText.classList.remove("caption-pop");
+      void elDemoCaptionText.offsetWidth;
+      elDemoCaptionText.classList.add("caption-pop");
+    }
+    if (wasHidden) {
+      window.requestAnimationFrame(() => resizeCanvas());
+    }
+  }
+
   async function pollEvents() {
     try {
       const url = state.initialEventsLoaded
@@ -1448,6 +1699,10 @@
       if (!res.ok) throw new Error(`events HTTP ${res.status}`);
       const data = await res.json();
       setOnlineStatus(true);
+
+      if (IS_DEMO_MODE && typeof data.caption === "string") {
+        updateDemoCaption(data.caption, data.caption_seq);
+      }
 
       const incoming = data.events || [];
       let gotNew = false;
@@ -1507,18 +1762,27 @@
   elBtnLabels.addEventListener("click", () => {
     state.showEdgeLabels = !state.showEdgeLabels;
     elBtnLabels.textContent = `Labels: ${state.showEdgeLabels ? "On" : "Off"}`;
+    elBtnLabels.classList.toggle("active", state.showEdgeLabels);
   });
 
   elBtnFit.addEventListener("click", () => {
+    graph.userMovedCamera = false;
     fitGraphToView();
   });
 
   elBtnReset.addEventListener("click", () => {
+    graph.userMovedCamera = false;
     for (const node of graph.nodes.values()) {
       node.pinned = false;
+      if (typeof node.homeX === "number" && typeof node.homeY === "number") {
+        node.x = node.homeX;
+        node.y = node.homeY;
+        node.vx = 0;
+        node.vy = 0;
+      }
     }
     graph.alpha = 0.85;
-    for (let i = 0; i < 60; i++) stepPhysics(0.7);
+    for (let i = 0; i < 120; i++) stepPhysics(0.75);
     fitGraphToView();
   });
 
@@ -1527,6 +1791,11 @@
   });
 
   // Boot sequence
+  if (IS_DEMO_MODE) {
+    document.body.classList.add("demo-mode");
+  }
+  elBtnLabels.textContent = `Labels: ${state.showEdgeLabels ? "On" : "Off"}`;
+  elBtnLabels.classList.toggle("active", state.showEdgeLabels);
   resizeCanvas();
   window.requestAnimationFrame(animationLoop);
 
@@ -1534,5 +1803,5 @@
     .then(() => pollEvents())
     .catch(() => setOnlineStatus(false));
 
-  window.setInterval(pollEvents, 1000);
+  window.setInterval(pollEvents, POLL_INTERVAL_MS);
 })();
