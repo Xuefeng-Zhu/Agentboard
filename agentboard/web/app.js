@@ -72,6 +72,7 @@
     searchMode: "auto",
     showEdgeLabels: false,
     selectedNodeId: null,
+    selectedContractEdgeId: null,
     hoveredNodeId: null,
     hoveredEdgeId: null,
     activeConflicts: [], // { agent, holder, path, taskId, until, startedAt }
@@ -191,6 +192,7 @@
         y: -45 + centered * Math.min(430, Math.max(200, (total - 1) * 62)),
       };
     }
+    if (kind === "interface") return { x: centered * 460, y: -290 };
     // Decisions along the bottom row
     return {
       x: 20 + centered * Math.min(540, Math.max(180, (total - 1) * 125)) + jitter * 0.4,
@@ -387,6 +389,31 @@
       }
     }
 
+    const interfaces = snap.interfaces || [];
+    const conflicts = new Map((snap.contract_conflicts || []).map((c) => [
+      JSON.stringify([c.interface, c.consumer_task]), c,
+    ]));
+    interfaces.forEach((iface, i) => {
+      const target = `interface:${iface.name}`;
+      upsertNode(target, "interface", iface.name, "", 18, iface, i, interfaces.length);
+      for (const d of iface.declarations) {
+        const key = JSON.stringify([iface.name, d.task_id]);
+        const conflict = d.kind === "REQUIRES" && conflicts.get(key);
+        let label;
+        if (conflict) {
+          const [first, ...rest] = conflict.missing;
+          const field = first?.length > 22 ? first.slice(0, 21) + "…" : first;
+          label = conflict.status === "no_provider" ? "no provider"
+            : `missing ${field}${rest.length ? ` +${rest.length}` : ""}`;
+        }
+        nextEdges.push({
+          id: `${d.kind}:${key}`, type: d.kind, source: `task:${d.task_id}`, target,
+          color: conflict ? "#f87171" : "#a5b4fc", dashed: d.kind === "REQUIRES",
+          data: d, conflict, label,
+        });
+      }
+    });
+
     const hadNodes = graph.nodes.size > 0;
     const prevEdgeKeys = new Set(graph.edges.map((e) => e.id));
     const edgesChanged =
@@ -394,6 +421,13 @@
 
     graph.nodes = nextNodes;
     graph.edges = nextEdges;
+    if (state.selectedContractEdgeId) {
+      const selected = nextEdges.find((edge) => edge.id === state.selectedContractEdgeId);
+      if (selected) selectContractEdge(selected);
+      else closeInspector();
+    } else if (graph.nodes.get(state.selectedNodeId)?.kind === "interface") {
+      selectNode(graph.nodes.get(state.selectedNodeId));
+    }
 
     if (!hadNodes && nextNodes.size > 0) {
       // Pre-warm physics so initial view opens already well-laid-out
@@ -411,6 +445,7 @@
   }
 
   function nodeHalfExtents(node) {
+    if (node.kind === "interface") return { hx: 85, hy: 16 };
     if (node.kind === "file") return { hx: 72, hy: 18 };
     if (node.kind === "task") return { hx: 42, hy: 20 };
     if (node.kind === "decision") return { hx: 26, hy: 26 };
@@ -639,7 +674,7 @@
         state.hoveredNodeId &&
           (edge.source === state.hoveredNodeId || edge.target === state.hoveredNodeId)
       );
-      const isHighlighted = isEdgeHovered || isNodeHoverIncident;
+      const isHighlighted = isEdgeHovered || isNodeHoverIncident || Boolean(edge.conflict);
       const flashMix = isConflictHeldEdge ? 0.5 + 0.5 * Math.sin(nowMs / 100) : 0;
 
       ctx.save();
@@ -666,19 +701,23 @@
       ctx.restore();
 
       if (!edge.subtle || isHighlighted) {
+        const angle = Math.atan2(dst.y - src.y, dst.x - src.x);
+        const padEnd = dst.kind === "interface"
+          ? Math.min(85 / Math.abs(Math.cos(angle)), 13 / Math.abs(Math.sin(angle))) + 2
+          : dst.radius + 7;
         drawArrowHead(
           src.x,
           src.y,
           dst.x,
           dst.y,
-          dst.radius + 7,
+          padEnd,
           isConflictHeldEdge && flashMix > 0.4 ? "#ef4444" : edge.color,
           isHighlighted ? 8.5 : 7.5
         );
       }
 
       const shouldShowLabel =
-        (state.showEdgeLabels && !edge.subtle) || isEdgeHovered || (isNodeHoverIncident && !edge.subtle);
+        edge.conflict || (state.showEdgeLabels && !edge.subtle) || isEdgeHovered || (isNodeHoverIncident && !edge.subtle);
       if (shouldShowLabel) {
         labelsToDraw.push({
           edge,
@@ -694,10 +733,17 @@
       ctx.font = item.highlighted
         ? "700 9px ui-monospace, SFMono-Regular, Menlo, monospace"
         : "600 8.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-      const text = item.edge.type;
+      if (item.edge.conflict) {
+        ctx.font = `700 ${Math.max(10, 10 / graph.camera.zoom)}px ui-monospace, monospace`;
+      }
+      const text = item.edge.label || item.edge.type;
       const tw = ctx.measureText(text).width;
       ctx.fillStyle = item.highlighted ? "rgba(15, 23, 42, 0.95)" : "rgba(11, 16, 25, 0.86)";
-      drawRoundedRect(item.mx - tw / 2 - 5, item.my - 7, tw + 10, 14, 4);
+      const height = item.edge.conflict ? Math.max(16, 16 / graph.camera.zoom) : 14;
+      drawRoundedRect(item.mx - tw / 2 - 5, item.my - height / 2, tw + 10, height, 4);
+      if (item.edge.conflict) {
+        item.edge.labelBounds = { x: item.mx, y: item.my, hx: tw / 2 + 5, hy: height / 2 };
+      }
       ctx.fill();
       if (item.highlighted) {
         ctx.strokeStyle = item.edge.color;
@@ -848,6 +894,21 @@
         ctx.font = "600 8px ui-monospace, SFMono-Regular, Menlo, monospace";
         ctx.fillText(status.replace("_", " "), node.x, node.y + 7.5);
         ctx.restore();
+      } else if (node.kind === "interface") {
+        ctx.save();
+        ctx.fillStyle = "#20213a";
+        ctx.strokeStyle = isSelected || isHovered ? "#ffffff" : "#a5b4fc";
+        ctx.lineWidth = 2;
+        drawRoundedRect(node.x - 85, node.y - 13, 170, 26, 13);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#e0e7ff";
+        ctx.font = "600 10px ui-monospace, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const name = node.label.length > 24 ? node.label.slice(0, 23) + "…" : node.label;
+        ctx.fillText(name, node.x, node.y);
+        ctx.restore();
       } else if (node.kind === "file") {
         const claim = node.data.claim;
         const conflictFlash = isConflictFile ? 0.5 + 0.5 * Math.sin(nowMs / 95) : 0;
@@ -950,6 +1011,7 @@
       const hitR = node.kind === "file" ? 36 : node.kind === "task" ? 34 : node.radius + 6;
       const dx = pt.x - node.x;
       const dy = pt.y - node.y;
+      if (node.kind === "interface" && Math.abs(dx) <= 85 && Math.abs(dy) <= 13) return node;
       const d = Math.sqrt(dx * dx + dy * dy);
       if (d <= hitR && d < bestDist) {
         best = node;
@@ -977,8 +1039,12 @@
       const src = graph.nodes.get(edge.source);
       const dst = graph.nodes.get(edge.target);
       if (!src || !dst) continue;
+      const bounds = edge.labelBounds;
+      if (bounds && Math.abs(pt.x - bounds.x) <= bounds.hx && Math.abs(pt.y - bounds.y) <= bounds.hy) {
+        return edge;
+      }
       const d = pointToSegmentDist(pt.x, pt.y, src.x, src.y, dst.x, dst.y);
-      const weightedDist = edge.subtle ? d + 3 : d;
+      const weightedDist = edge.conflict ? d - 2 : edge.subtle ? d + 3 : d;
       if (d <= maxDist && weightedDist < bestDist) {
         best = edge;
         bestDist = weightedDist;
@@ -1094,8 +1160,9 @@
       if (hit) {
         selectNode(hit);
       } else if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
-        state.selectedNodeId = null;
-        elNodeInspector.classList.add("hidden");
+        const edge = findEdgeAtScreen(sx, sy);
+        if (edge?.type === "REQUIRES" || edge?.type === "PROVIDES") selectContractEdge(edge);
+        else closeInspector();
       }
     }
   });
@@ -1124,6 +1191,8 @@
           ? `Claimed by <strong>${escapeHtml(claim.agent)}</strong> (${escapeHtml(claim.task_id || "no task")})`
           : "Unclaimed — click to run why()"
       }`;
+    } else if (node.kind === "interface") {
+      html = `<strong>Interface</strong><br/><code>${escapeHtml(node.label)}</code>`;
     } else if (node.kind === "decision") {
       const status = node.data.active ? "ACTIVE" : `SUPERSEDED by ${(node.data.superseded_by || []).join(", ")}`;
       html = `<strong>${escapeHtml(node.data.id)}</strong> (${escapeHtml(status)})<br/>${escapeHtml(node.data.summary)}`;
@@ -1137,6 +1206,7 @@
   }
 
   function selectNode(node) {
+    state.selectedContractEdgeId = null;
     state.selectedNodeId = node.id;
     let body = "";
     if (node.kind === "agent") {
@@ -1160,6 +1230,10 @@
       `;
       // Automatically run why(path) in the right panel when clicking a file node!
       runSearch(node.data.path, "why");
+    } else if (node.kind === "interface") {
+      body = node.data.declarations.map((d) => `
+        <p><strong>${escapeHtml(d.kind)}</strong> ${escapeHtml(d.task_id)} (${escapeHtml(d.agent)})<br/>
+        <code>${escapeHtml(d.fields.join(", ") || "No fields declared")}</code></p>`).join("");
     } else if (node.kind === "decision") {
       const d = node.data;
       const badge = d.active
@@ -1173,9 +1247,40 @@
       `;
     }
 
+    showInspector(`${node.kind.toUpperCase()}: ${node.label}`, body);
+  }
+
+  function selectContractEdge(edge) {
+    state.selectedNodeId = null;
+    state.selectedContractEdgeId = edge.id;
+    const name = graph.nodes.get(edge.target).label;
+    const c = edge.conflict;
+    if (c) {
+      const providers = c.provider_tasks.map((task, i) => `${task} (${c.provider_agents[i]})`);
+      showInspector(`Contract conflict · ${name}`, `
+        <p><strong>Consumer</strong> ${escapeHtml(c.consumer_task)} (${escapeHtml(c.consumer_agent)})</p>
+        <p><strong>Providers</strong> ${escapeHtml(providers.join(", ") || "None declared")}</p>
+        <p><strong>Missing fields</strong> <code>${escapeHtml(c.missing.join(", ") || "None")}</code></p>
+      `);
+    } else {
+      const d = edge.data;
+      showInspector(name, `
+        <p>${escapeHtml(d.task_id)} (${escapeHtml(d.agent)})</p>
+        <p><strong>${escapeHtml(d.kind)}</strong> <code>${escapeHtml(d.fields.join(", ") || "No fields declared")}</code></p>
+      `);
+    }
+  }
+
+  function closeInspector() {
+    state.selectedNodeId = null;
+    state.selectedContractEdgeId = null;
+    elNodeInspector.classList.add("hidden");
+  }
+
+  function showInspector(title, body) {
     elNodeInspector.innerHTML = `
       <div class="inspector-head">
-        <span class="inspector-title">${escapeHtml(node.kind.toUpperCase())}: ${escapeHtml(node.label)}</span>
+        <span class="inspector-title">${escapeHtml(title)}</span>
         <button type="button" class="inspector-close" id="btn-close-inspector" title="Close">&times;</button>
       </div>
       <div class="inspector-body">${body}</div>
@@ -1183,10 +1288,7 @@
     elNodeInspector.classList.remove("hidden");
     const closeBtn = document.getElementById("btn-close-inspector");
     if (closeBtn) {
-      closeBtn.addEventListener("click", () => {
-        state.selectedNodeId = null;
-        elNodeInspector.classList.add("hidden");
-      });
+      closeBtn.addEventListener("click", closeInspector);
     }
   }
 
@@ -1347,6 +1449,7 @@
   const FEED_KIND_COLORS = {
     claim: "#34d399",
     conflict: "#ef4444",
+    contract: "#a5b4fc",
     release: "#94a3b8",
     decision: "#c084fc",
     handoff: "#38bdf8",

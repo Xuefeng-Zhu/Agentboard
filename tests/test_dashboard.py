@@ -122,6 +122,8 @@ def test_dashboard_static_and_api_endpoints(tmp_path: Path) -> None:
     store = tmp_path / "board"
     with Board.open(store) as board:
         seed_demo_board(board)
+        board.declare_interface("claude", "T-3", "GET /api/todos", provides=["todos[]"])
+        board.declare_interface("codex", "T-4", "GET /api/todos", requires=["items[]"])
         board.flush()
 
     with _running_server(store) as (port, worker):
@@ -133,6 +135,7 @@ def test_dashboard_static_and_api_endpoints(tmp_path: Path) -> None:
         assert "AgentBoard" in html
         assert "/static/app.js" in html
         assert "/static/style.css" in html
+        assert "Interface" in html and "REQUIRES" in html
 
         status_js, headers_js, body_js = _http_get(port, "/static/app.js")
         assert status_js == 200
@@ -156,6 +159,8 @@ def test_dashboard_static_and_api_endpoints(tmp_path: Path) -> None:
         assert len(snap["claims"]) == 5
         assert len(snap["decisions"]) == 4
         assert len(snap["commits"]) == 3
+        assert snap["interfaces"][0]["name"] == "GET /api/todos"
+        assert snap["contract_conflicts"][0]["missing"] == ["items[]"]
 
         # Verify task deps/status/owner, claim expiry, decision superseded links
         tasks_by_id = {t["id"]: t for t in snap["tasks"]}
@@ -207,6 +212,7 @@ def test_dashboard_static_and_api_endpoints(tmp_path: Path) -> None:
         status, _, body = _http_get(port, "/api/events")
         assert status == 200
         ev_before = json.loads(body.decode("utf-8"))
+        assert sum(e["kind"] == "contract" for e in ev_before["events"]) == 2
         cursor = ev_before["latest_seq"]
         assert cursor > 0
 
