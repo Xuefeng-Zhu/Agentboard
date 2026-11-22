@@ -253,3 +253,145 @@ def test_post_commit_via_running_mcp_server(tmp_path: Path) -> None:
         server.should_exit = True
         t.join(timeout=5.0)
         worker.close()
+
+
+def test_post_commit_finds_server_via_server_json_and_queues_when_locked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression: an agent shell without AGENTBOARD_URL must not lose its commit.
+
+    Real run (Nov 2026): Vibe's shell dropped AGENTBOARD_URL, the hook probed the
+    default port, fell back to opening the store directly, hit the Relate writer
+    lock and the error was swallowed, so the T-2 commit never reached the board.
+    """
+    from agentboard.hooks import pending_queue_path, read_server_url, server_info_path, write_server_info
+
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    store = repo / ".agentboard" / "board"
+
+    mcp, worker = create_server(store)
+    app = mcp.streamable_http_app(streamable_http_path="/mcp", json_response=True, host="127.0.0.1")
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
+    t = threading.Thread(target=server.run, daemon=True)
+    t.start()
+    monkeypatch.delenv("AGENTBOARD_URL", raising=False)
+    try:
+        deadline = time.monotonic() + 5.0
+        while not server.started and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert server.started
+        worker.call("plan_tasks", [{"id": "T-2", "title": "Storage tests", "status": "in_progress", "assigned_to": "vibe"}])
+
+        # 1. server.json lets the hook find a non-default port with no env var.
+        write_server_info(store, f"http://127.0.0.1:{port}/mcp")
+        assert read_server_url(store) == f"http://127.0.0.1:{port}/mcp"
+        sha1 = _git_commit(repo, {"tests/test_store.py": "x = 1\n"}, "[T-2] Storage unit tests")
+        rec1 = run_post_commit(repo_path=repo)
+        assert rec1["via"] == "mcp" and rec1["sha"] == sha1 and rec1["task_id"] == "T-2"
+
+        # 2. No reachable URL at all while the server holds the writer lock: queue, don't crash.
+        server_info_path(store).unlink()
+        dead = f"http://127.0.0.1:{_free_port()}"
+        sha2 = _git_commit(repo, {"tests/test_more.py": "y = 2\n"}, "[T-2] More storage tests")
+        import agentboard.hooks as hooks_mod
+
+        monkeypatch.setattr(hooks_mod, "DEFAULT_AGENTBOARD_URL", dead)
+        rec2 = run_post_commit(repo_path=repo, server_url=dead)
+        assert rec2["via"] == "queued" and rec2["task_id"] == "T-2"
+        assert pending_queue_path(store).exists()
+        # The server ingests the queue on its next snapshot/record call.
+        worker.call("ingest_pending_commits", store)
+        shas = {c["sha"] for c in worker.call("board_snapshot")["commits"]}
+        assert sha2 in shas
+        assert not pending_queue_path(store).exists()
+        shas = {c["sha"] for c in worker.call("board_snapshot")["commits"]}
+        assert sha1 in shas
+    finally:
+        server.should_exit = True
+        t.join(timeout=5)
+        worker.close()
+
+
+def test_drain_recovers_batch_left_by_crashed_drain(tmp_path: Path) -> None:
+    from agentboard.hooks import drain_pending_commits, pending_queue_path, queue_pending_commit
+
+    store = tmp_path / ".agentboard" / "board"
+    with Board.open(store) as board:
+        board.plan_tasks([{"id": "T-1", "title": "x"}])
+        queue_pending_commit(store, "a" * 40, "[T-1] first", ["a.py"])
+        # Simulate a drain that crashed after claiming the queue.
+        q = pending_queue_path(store)
+        q.replace(q.with_name(q.name + ".draining"))
+        queue_pending_commit(store, "b" * 40, "[T-1] second", ["b.py"])
+        recorded = drain_pending_commits(board, store)
+        assert {r["sha"] for r in recorded} == {"a" * 40, "b" * 40}
+        assert not [p for p in store.parent.glob("board.pending.jsonl*") if not p.name.endswith(".lock")]
+        assert drain_pending_commits(board, store) == []
+
+
+def test_drain_quarantines_malformed_entries(tmp_path: Path) -> None:
+    from agentboard.hooks import drain_pending_commits, pending_queue_path, queue_pending_commit
+
+    store = tmp_path / ".agentboard" / "board"
+    with Board.open(store) as board:
+        q = pending_queue_path(store)
+        q.parent.mkdir(parents=True, exist_ok=True)
+        q.write_text("{}\nnot json\n", encoding="utf-8")
+        queue_pending_commit(store, "c" * 40, "fix", ["c.py"])
+        recorded = drain_pending_commits(board, store)
+        assert [r["sha"] for r in recorded] == ["c" * 40]
+        assert q.with_name(q.name + ".rejected").read_text().count("\n") == 2
+
+
+def test_discovery_is_loopback_only_and_store_scoped(tmp_path: Path) -> None:
+    import json as _json
+
+    from agentboard.hooks import format_server_url, read_server_url, server_info_path, write_server_info
+
+    store = tmp_path / ".agentboard" / "board"
+    other = tmp_path / ".agentboard" / "other"
+    write_server_info(store, "http://127.0.0.1:9999/mcp")
+    assert read_server_url(store) == "http://127.0.0.1:9999/mcp"
+    assert read_server_url(other) is None  # sidecars are per-store
+    server_info_path(store).write_text(
+        _json.dumps({"url": "http://evil.example.com/mcp", "store": str(store.resolve())})
+    )
+    assert read_server_url(store) is None  # a checked-in file can't redirect off-box
+    assert format_server_url("::1", 8765) == "http://[::1]:8765/mcp"
+    assert format_server_url("::", 8765) == "http://[::1]:8765/mcp"
+    assert format_server_url("0.0.0.0", 8765) == "http://127.0.0.1:8765/mcp"
+
+
+def test_default_port_server_for_another_store_is_not_used(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A different board listening on the default port must not swallow our commit."""
+    import agentboard.hooks as hooks_mod
+
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    mine = repo / ".agentboard" / "board"
+    with Board.open(mine) as board:
+        board.plan_tasks([{"id": "T-1", "title": "x"}])
+        board.flush()
+
+    mcp, worker = create_server(tmp_path / "someone_elses_board")
+    app = mcp.streamable_http_app(streamable_http_path="/mcp", json_response=True, host="127.0.0.1")
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
+    t = threading.Thread(target=server.run, daemon=True)
+    t.start()
+    monkeypatch.delenv("AGENTBOARD_URL", raising=False)
+    monkeypatch.setattr(hooks_mod, "DEFAULT_AGENTBOARD_URL", f"http://127.0.0.1:{port}")
+    try:
+        deadline = time.monotonic() + 5.0
+        while not server.started and time.monotonic() < deadline:
+            time.sleep(0.05)
+        sha = _git_commit(repo, {"a.py": "a = 1\n"}, "[T-1] mine")
+        rec = run_post_commit(repo_path=repo)
+        assert rec["via"] == "direct" and rec["sha"] == sha
+        assert worker.call("board_snapshot")["commits"] == []
+    finally:
+        server.should_exit = True
+        t.join(timeout=5)
+        worker.close()

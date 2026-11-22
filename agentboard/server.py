@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+
 import os
 
 from collections.abc import AsyncIterator
@@ -39,8 +40,10 @@ def _describe_store(store_path: str | Path, *, read_only: bool) -> dict[str, Any
         except ValueError:
             display = p.as_posix()
     display = os.environ.get("AGENTBOARD_DISPLAY_PATH", display)
+    abs_path = raw if raw == ":memory:" else str(Path(store_path).resolve())
     return {
         "mode": mode,
+        "abs_path": abs_path,
         "path": display,
         "read_only": read_only,
         "label": f"{mode}: {display}",
@@ -52,6 +55,7 @@ def create_server(
     *,
     worker: DBWorker | None = None,
     read_only: bool = False,
+    advertise_url: str | None = None,
 ) -> tuple[MCPServer, DBWorker]:
     """Build the AgentBoard MCPServer + dashboard HTTP routes and its single-thread DBWorker."""
     owns_worker = worker is None
@@ -60,13 +64,32 @@ def create_server(
     effective_read_only = db_worker.read_only
     caption_state: dict[str, Any] = {"text": "", "seq": 0, "updated_at": None}
 
+    async def _ingest_pending() -> None:
+        if effective_read_only or str(effective_store_path) == ":memory:":
+            return
+        try:
+            await db_worker.acall("ingest_pending_commits", effective_store_path)
+        except Exception:  # a bad queue entry must never break the board
+            pass
+
     @asynccontextmanager
     async def lifespan(_server: MCPServer) -> AsyncIterator[None]:
         if not db_worker.is_running:
             db_worker.start()
+        await _ingest_pending()
+        # Publish discovery only once this process holds the store's writer lock,
+        # and withdraw it on shutdown, so a failed second `serve` can't clobber it.
+        if advertise_url and not effective_read_only and str(effective_store_path) != ":memory:":
+            from agentboard.hooks import write_server_info
+
+            write_server_info(effective_store_path, advertise_url)
         try:
             yield
         finally:
+            if advertise_url and not effective_read_only:
+                from agentboard.hooks import clear_server_info
+
+                clear_server_info(effective_store_path)
             if owns_worker:
                 db_worker.close()
 
@@ -186,6 +209,7 @@ def create_server(
         task_id: str | None = None,
     ) -> dict[str, Any]:
         """Record a git commit, the files it touched, and optionally the task that produced it."""
+        await _ingest_pending()
         return await db_worker.acall(
             "record_commit",
             sha,
@@ -197,6 +221,7 @@ def create_server(
     @mcp.tool()
     async def board_snapshot() -> dict[str, Any]:
         """Return a complete snapshot of agents, tasks, active claims, decisions, commits, and handoffs."""
+        await _ingest_pending()
         return await db_worker.acall("board_snapshot")
 
     @mcp.tool()
@@ -238,6 +263,7 @@ def create_server(
 
     @mcp.custom_route("/api/snapshot", methods=["GET"])
     async def api_snapshot(_request: Request) -> Response:
+        await _ingest_pending()
         snapshot = await db_worker.acall("board_snapshot")
         payload = dict(snapshot)
         payload["store"] = _describe_store(
@@ -326,7 +352,13 @@ def serve(
     read_only: bool = False,
 ) -> None:
     """Start the AgentBoard MCP + Dashboard server over streamable HTTP."""
-    mcp, _worker = create_server(store_path, read_only=read_only)
+    from agentboard.hooks import format_server_url
+
+    mcp, _worker = create_server(
+        store_path,
+        read_only=read_only,
+        advertise_url=format_server_url(host, port, path),
+    )
     mcp.run(
         transport="streamable-http",
         host=host,

@@ -171,10 +171,11 @@ def _build_hook_script(db_path: str | Path | None = None) -> str:
         '  "$_ab_chained" "$@"\n'
         "  _ab_prev_status=$?\n"
         "fi\n"
+        '_ab_log="$(git rev-parse --git-dir)/agentboard-hook.log"\n'
         "if command -v agentboard >/dev/null 2>&1; then\n"
-        f"  agentboard hook post-commit{extra_args} || true\n"
+        f"  agentboard hook post-commit{extra_args} 2>>\"$_ab_log\" || echo \"agentboard: commit not recorded, see $_ab_log\" >&2\n"
         "else\n"
-        f"  {py_exe} -m agentboard.cli hook post-commit{extra_args} || true\n"
+        f"  {py_exe} -m agentboard.cli hook post-commit{extra_args} 2>>\"$_ab_log\" || echo \"agentboard: commit not recorded, see $_ab_log\" >&2\n"
         "fi\n"
         "exit $_ab_prev_status\n"
         f"{HOOK_END_MARKER}\n"
@@ -325,25 +326,226 @@ def _is_connection_error(exc: BaseException) -> bool:
     return False
 
 
+# Runtime sidecars live next to the store, namespaced by the store's own name so
+# two boards in one directory never share them: `.agentboard/board.server.json`,
+# `.agentboard/board.pending.jsonl` (+ `.draining`, `.rejected`, `.lock`).
+SERVER_INFO_SUFFIX = ".server.json"
+PENDING_SUFFIX = ".pending.jsonl"
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _sidecar(store_path: str | Path, suffix: str) -> Path:
+    p = Path(store_path)
+    return p.parent / f"{p.name}{suffix}"
+
+
+def server_info_path(store_path: str | Path) -> Path:
+    return _sidecar(store_path, SERVER_INFO_SUFFIX)
+
+
+def pending_queue_path(store_path: str | Path) -> Path:
+    return _sidecar(store_path, PENDING_SUFFIX)
+
+
+def _canonical(store_path: str | Path) -> str:
+    return str(Path(store_path).resolve())
+
+
+def format_server_url(host: str, port: int, path: str = "/mcp") -> str:
+    """Advertised loopback URL for a bind host, bracketing IPv6 literals."""
+    if host in ("", "0.0.0.0"):
+        host = "127.0.0.1"
+    elif host == "::":
+        host = "::1"
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    return f"http://{host}:{port}{path}"
+
+
+def write_server_info(store_path: str | Path, url: str) -> Path:
+    """Atomically publish where the server owning this store listens."""
+    info_path = server_info_path(store_path)
+    info_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = info_path.with_name(f"{info_path.name}.{os.getpid()}.tmp")
+    tmp.write_text(
+        json.dumps({"url": url, "pid": os.getpid(), "store": _canonical(store_path)}),
+        encoding="utf-8",
+    )
+    tmp.replace(info_path)
+    return info_path
+
+
+def clear_server_info(store_path: str | Path) -> None:
+    """Remove the discovery file only if this process published it."""
+    info_path = server_info_path(store_path)
+    try:
+        data = json.loads(info_path.read_text(encoding="utf-8"))
+        if data.get("pid") == os.getpid():
+            info_path.unlink()
+    except (OSError, ValueError):
+        pass
+
+
+def read_server_url(store_path: str | Path) -> str | None:
+    """Trusted discovery: loopback only, and only for this exact store."""
+    try:
+        data = json.loads(server_info_path(store_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    url = data.get("url")
+    if not url or data.get("store") != _canonical(store_path):
+        return None
+    try:
+        host = urlsplit(str(url)).hostname
+    except ValueError:
+        return None
+    return str(url) if host in _LOOPBACK_HOSTS else None
+
+
+def _server_owns_store(mcp_url: str, store_path: str | Path, timeout: float = 1.5) -> bool:
+    """Ask a fallback server which store it owns before sending it a commit."""
+    import urllib.request
+
+    parts = urlsplit(mcp_url)
+    snap_url = urlunsplit((parts.scheme, parts.netloc, "/api/snapshot", "", ""))
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(snap_url, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return False
+    store = data.get("store") or {}
+    return store.get("abs_path") == _canonical(store_path) and not store.get("read_only")
+
+
+class _QueueLock:
+    """Interprocess lock shared by hook appends and server drains."""
+
+    def __init__(self, store_path: str | Path) -> None:
+        self.path = _sidecar(store_path, PENDING_SUFFIX + ".lock")
+        self._fh: Any = None
+
+    def __enter__(self) -> "_QueueLock":
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._fh = self.path.open("a+")
+        try:
+            import fcntl
+
+            fcntl.flock(self._fh.fileno(), fcntl.LOCK_EX)
+        except ImportError:  # pragma: no cover - non-POSIX
+            pass
+        return self
+
+    def __exit__(self, *exc: Any) -> None:
+        try:
+            import fcntl
+
+            fcntl.flock(self._fh.fileno(), fcntl.LOCK_UN)
+        except ImportError:  # pragma: no cover
+            pass
+        self._fh.close()
+
+
+def queue_pending_commit(store_path: str | Path, sha: str, message: str, files: list[str]) -> Path:
+    """Durably append a commit the hook could not record; the server ingests it later."""
+    pending = pending_queue_path(store_path)
+    with _QueueLock(store_path):
+        with pending.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps({"sha": sha, "message": message, "files": files}) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+    return pending
+
+
+def _valid_entry(entry: Any) -> bool:
+    return (
+        isinstance(entry, dict)
+        and isinstance(entry.get("sha"), str)
+        and bool(entry["sha"].strip())
+        and isinstance(entry.get("message", ""), str)
+        and isinstance(entry.get("files", []), list)
+        and all(isinstance(f, str) for f in entry.get("files", []))
+    )
+
+
+def drain_pending_commits(board: Board, store_path: str | Path) -> list[dict[str, Any]]:
+    """Record queued commits into an open writable board, then clear the queue.
+
+    The batch is claimed as `.draining` under the queue lock and only removed
+    after `board.flush()` succeeds, so a crash mid-drain is retried next time.
+    Malformed lines go to `.rejected` instead of blocking later commits.
+    """
+    pending = pending_queue_path(store_path)
+    draining = _sidecar(store_path, PENDING_SUFFIX + ".draining")
+    rejected = _sidecar(store_path, PENDING_SUFFIX + ".rejected")
+    with _QueueLock(store_path):
+        if pending.exists():
+            if draining.exists():  # finish a crashed batch together with new entries
+                with draining.open("a", encoding="utf-8") as out:
+                    out.write(pending.read_text(encoding="utf-8"))
+                pending.unlink()
+            else:
+                pending.replace(draining)
+        if not draining.exists():
+            return []
+        lines = draining.read_text(encoding="utf-8").splitlines()
+
+    entries: list[dict[str, Any]] = []
+    bad: list[str] = []
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            bad.append(line)
+            continue
+        if _valid_entry(entry):
+            entries.append(entry)
+        else:
+            bad.append(line)
+
+    recorded: list[dict[str, Any]] = []
+    if entries:
+        snapshot = board.board_snapshot()
+        known = {c.get("sha") for c in snapshot.get("commits", []) if isinstance(c, dict)}
+        for entry in entries:
+            if entry["sha"] in known:
+                continue
+            message = entry.get("message", "")
+            files = list(entry.get("files", []))
+            task_id = infer_task_id_from_snapshot(snapshot, message, files)
+            recorded.append(board.record_commit(sha=entry["sha"], message=message, files=files, task_id=task_id))
+            known.add(entry["sha"])
+        board.flush()
+    with _QueueLock(store_path):
+        if bad:
+            with rejected.open("a", encoding="utf-8") as out:
+                out.write("\n".join(bad) + "\n")
+        draining.unlink(missing_ok=True)
+    return recorded
+
+
+def _is_store_locked(exc: BaseException) -> bool:
+    return "locked" in str(exc).lower()
+
+
 def run_post_commit(
     repo_path: Path | None = None,
     *,
     store_path: str | Path | None = None,
     server_url: str | None = None,
 ) -> dict[str, Any]:
-    """Record HEAD commit via running MCP server if reachable, else directly in the store."""
+    """Record HEAD commit via the running MCP server, else directly, else queue it.
+
+    The server URL comes from, in order: the explicit argument, AGENTBOARD_URL,
+    the `.agentboard/<store>.server.json` file the server writes at startup
+    (loopback only, verified to own this store), then the default port (verified).
+    Agent shells often drop environment variables, so the discovery file keeps
+    commits from silently missing the board.
+    """
     sha, message, files = read_git_head_commit(repo_path=repo_path)
-    raw_url = server_url or os.environ.get("AGENTBOARD_URL") or DEFAULT_AGENTBOARD_URL
-    mcp_url = normalize_mcp_url(raw_url)
 
-    if _is_tcp_reachable(mcp_url):
-        try:
-            return asyncio.run(_record_commit_via_mcp_async(mcp_url, sha, message, files))
-        except BaseException as exc:
-            if not _is_connection_error(exc):
-                raise
-
-    # Server is unreachable: safe to open the store directly.
     if store_path is not None:
         db_path = Path(store_path)
     elif os.environ.get("AGENTBOARD_DB"):
@@ -352,10 +554,59 @@ def run_post_commit(
         root = resolve_git_root(repo_path=repo_path)
         db_path = root / DEFAULT_STORE_PATH
 
-    with Board.open(db_path) as board:
-        snapshot = board.board_snapshot()
-        task_id = infer_task_id_from_snapshot(snapshot, message, files)
-        recorded = board.record_commit(sha=sha, message=message, files=files, task_id=task_id)
-        board.flush()
+    # Explicit and env URLs are the caller's choice and trusted as given.
+    # Discovered/default URLs must prove they own this exact store first.
+    candidates: list[tuple[str, bool]] = []
+    seen: set[str] = set()
+    for url, trusted in (
+        (server_url, True),
+        (os.environ.get("AGENTBOARD_URL"), True),
+        (read_server_url(db_path), False),
+        (DEFAULT_AGENTBOARD_URL, False),
+    ):
+        if not url:
+            continue
+        try:
+            norm = normalize_mcp_url(url)
+            urlsplit(norm).port
+        except ValueError:
+            continue
+        if norm in seen:
+            continue
+        seen.add(norm)
+        candidates.append((norm, trusted))
+
+    for mcp_url, trusted in candidates:
+        if not _is_tcp_reachable(mcp_url):
+            continue
+        if not trusted and not _server_owns_store(mcp_url, db_path):
+            continue
+        try:
+            return asyncio.run(_record_commit_via_mcp_async(mcp_url, sha, message, files))
+        except BaseException as exc:
+            if not _is_connection_error(exc):
+                raise
+
+    # No server answered: open the store directly, unless a writer holds it.
+    try:
+        with Board.open(db_path) as board:
+            drain_pending_commits(board, db_path)
+            snapshot = board.board_snapshot()
+            task_id = infer_task_id_from_snapshot(snapshot, message, files)
+            recorded = board.record_commit(sha=sha, message=message, files=files, task_id=task_id)
+            board.flush()
+    except Exception as exc:
+        if not _is_store_locked(exc):
+            raise
+        queued = queue_pending_commit(db_path, sha, message, files)
+        task_id = parse_task_id_from_message(message)
+        return {
+            "sha": sha,
+            "message": message,
+            "files": files,
+            "task_id": task_id,
+            "via": "queued",
+            "queue_path": str(queued),
+        }
 
     return {**recorded, "via": "direct", "store_path": str(db_path)}

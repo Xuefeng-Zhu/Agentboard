@@ -29,3 +29,7 @@ demo/frames/
 
 # Note: .agentboard/ is intentionally NOT ignored so the Relate JSON
 # directory store (.agentboard/board) can be diffed and committed in git.
+
+# Runtime sidecars next to the committed store (not board data)
+.agentboard/*.server.json
+.agentboard/*.pending.jsonl*

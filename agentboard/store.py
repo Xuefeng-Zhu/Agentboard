@@ -1636,6 +1636,14 @@ class Board:
             "task_id": task_id,
         }
 
+    def ingest_pending_commits(self, store_path: str | Path) -> list[dict[str, Any]]:
+        """Record commits a git hook queued while this store was locked."""
+        from agentboard.hooks import drain_pending_commits
+
+        if self.read_only:
+            return []
+        return drain_pending_commits(self, store_path)
+
     def board_snapshot(self) -> dict[str, Any]:
         """Return a complete snapshot of the board for dashboards and status views."""
         now_iso = fmt_ts(utc_now())
