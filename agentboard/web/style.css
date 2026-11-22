@@ -831,6 +831,11 @@ code {
   padding: 8px 10px;
 }
 
+.history-commit .task-id,
+.history-commit .result-rationale {
+  color: var(--text-muted);
+}
+
 .result-card.superseded {
   opacity: 0.62;
   border-style: dashed;

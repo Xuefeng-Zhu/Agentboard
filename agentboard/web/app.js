@@ -1763,15 +1763,23 @@
       : "";
 
     const commits = data.commits || [];
+    const partners = data.co_changes || [];
+    const partnersHtml = partners.length
+      ? '<div class="why-subheading">Often changes with</div>' +
+        partners.map((p) =>
+          `<button type="button" class="mini-link-chip" data-why-path="${escapeHtml(p.partner)}">
+            ${escapeHtml(p.partner)} (${p.shared}/${p.total} commits)</button>`
+        ).join("")
+      : "";
     const commitsHtml = commits.length
       ? `<div class="why-subheading">Commits (${commits.length})</div>` +
         commits
           .map(
             (cm) => `
-              <div class="result-card">
+              <div class="result-card${cm.source === "history" ? " history-commit" : ""}">
                 <div class="result-card-head">
                   <strong class="task-id">${escapeHtml(cm.sha.slice(0, 8))}</strong>
-                  <span class="panel-meta">${escapeHtml(cm.task_id || "")} ${escapeHtml(cm.agent ? "· " + cm.agent : "")}</span>
+                  <span class="panel-meta">${cm.source === "history" ? "Git history" : ""} ${escapeHtml(cm.task_id || "")} ${escapeHtml(cm.agent ? "· " + cm.agent : "")}</span>
                 </div>
                 <div class="result-rationale" style="margin-bottom:0">${escapeHtml(cm.message)}</div>
               </div>
@@ -1780,7 +1788,7 @@
           .join("")
       : "";
 
-    elSearchResults.innerHTML = header + claimHtml + directHtml + relatedHtml + commitsHtml;
+    elSearchResults.innerHTML = header + claimHtml + partnersHtml + directHtml + relatedHtml + commitsHtml;
     bindResultPathButtons();
   }
 

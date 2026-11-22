@@ -195,6 +195,12 @@ def create_server(
         return await db_worker.acall("why", path)
 
     @mcp.tool()
+    async def co_changes(path: str) -> list[dict[str, Any]]:
+        """Call before editing a file to learn which other files usually change with it
+        and may also need claiming. Returns shared commit counts, ratios and example SHAs."""
+        return await db_worker.acall("co_changes", path)
+
+    @mcp.tool()
     async def recall_decisions(query: str, k: int = 5) -> dict[str, Any]:
         """Semantically search decisions by vector similarity and expand 1 hop in Cypher to include agent, files/tasks, supersession status, and commits on those files."""
         return await db_worker.acall("recall_decisions", query, k=k)

@@ -789,6 +789,7 @@ class Board:
                         if paths := result["claimed_files"]:
                             expires = fmt_ts(now + timedelta(minutes=DEFAULT_CLAIM_MINUTES))
                             self._write_claims(agent, task_id, paths, since, expires)
+                            result.update(self._co_change_hints(paths))
                     self._record_event(
                         "take_next", agent=agent, summary=result["reason"],
                         details={"task_id": task_id, "paths": result.get("claimed_files", [])},
@@ -1010,7 +1011,56 @@ class Board:
                 "task_id": task_id,
                 "since": now_iso,
                 "expires_at": expires_iso,
+                **self._co_change_hints(unique_paths),
             }
+
+    def co_changes(
+        self, path: str | None = None, limit: int = 10, min_shared: int = 2,
+    ) -> list[dict[str, Any]]:
+        """Rank partners by shared commits, then by the fraction of path's commits.
+
+        Without a path, show each pair once, with the alphabetically first path
+        as the denominator. Include solo commits in that denominator.
+        """
+        paths = [_file_path(path)] if path is not None else []
+        with self._tx(write=False):
+            return self._co_changes_in_tx(paths, limit, min_shared)
+
+    def _co_changes_in_tx(
+        self, paths: list[str], limit: int, min_shared: int,
+    ) -> list[dict[str, Any]]:
+        scope = "WHERE f.path IN $stored_paths" if paths else ""
+        pair_filter = "NOT (partner IN $paths)" if paths else "path < partner"
+        aliases = {raw: canonical for canonical, raws in self._path_aliases.items() for raw in raws}
+        rows = self._conn.execute(
+            f"""
+            MATCH (f:File) {scope}
+            MATCH (f)<-[:TOUCHES]-(touch:Commit)
+            WITH coalesce($aliases[f.path], f.path) AS path,
+                 collect(DISTINCT f) AS nodes, count(DISTINCT touch.sha) AS total
+            UNWIND nodes AS f
+            MATCH (f)<-[:TOUCHES]-(c:Commit)-[:TOUCHES]->(g:File)
+            WITH path, total, coalesce($aliases[g.path], g.path) AS partner, c.sha AS sha
+            WHERE {pair_filter}
+            WITH DISTINCT path, total, partner, sha ORDER BY sha
+            WITH path, total, partner, count(*) AS shared, collect(sha)[0..2] AS examples
+            WHERE shared >= $minimum
+            RETURN path, partner, shared, total, toFloat(shared) / total AS ratio, examples
+            ORDER BY shared DESC, ratio DESC, path, partner LIMIT $limit
+            """,
+            {"paths": paths, "stored_paths": self._stored_paths(paths), "aliases": aliases,
+             "minimum": min_shared, "limit": max(0, limit)},
+        ).data()
+        for row in rows:
+            row["examples"] = [sha[:7] for sha in row["examples"]]
+        return rows
+
+    def _co_change_hints(self, paths: list[str]) -> dict[str, Any]:
+        hints = [
+            f"{r['path']} often changes with: {r['partner']} ({r['shared']}/{r['total']} commits)"
+            for r in self._co_changes_in_tx(paths, limit=3, min_shared=2)
+        ]
+        return {"hints": hints} if hints else {}
 
     def declare_interface(
         self, agent: str, task_id: str, interface: str,
@@ -1391,6 +1441,7 @@ class Board:
                 "related": related,
                 "commits": commits,
                 "current_claim": current_claim,
+                "co_changes": self._co_changes_in_tx([path], limit=3, min_shared=2),
                 "tasks": tasks,
                 "contract_conflicts": contract_conflicts,
             }
