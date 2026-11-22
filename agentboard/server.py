@@ -97,7 +97,7 @@ def create_server(
         name="agentboard",
         instructions=(
             "Shared coordination graph for parallel coding agents. "
-            "Register yourself, take tasks, claim files before editing, "
+            "Register yourself, use take_next() to take ready work and claim its files, "
             "log architectural decisions, check why() before refactoring, "
             "find blockers with whats_blocking_me(), and hand off work cleanly."
         ),
@@ -118,6 +118,12 @@ def create_server(
     async def take_task(agent: str, task_id: str) -> dict[str, Any]:
         """Assign an existing task to an agent and mark it in_progress."""
         return await db_worker.acall("take_task", agent, task_id)
+
+    @mcp.tool()
+    async def take_next(agent: str) -> dict[str, Any]:
+        """Call this instead of picking your own task. Takes the ready task with the most
+        downstream dependents, claims its files, and explains skipped tasks."""
+        return await db_worker.acall("take_next", agent)
 
     @mcp.tool()
     async def claim_files(

@@ -4,7 +4,7 @@
 
 ## Use case
 
-When multiple coding agents (Claude Code, Codex, Gemini CLI) work in parallel on the same repository, they share no working state—leading to overlapping file edits, duplicate work, invisible blockers, and lost architectural rationale. AgentBoard exposes a shared coordination graph over MCP so agents can claim files atomically, pick tasks, log and supersede decisions, recall prior rationale semantically with `recall_decisions(query)`, ask `why(path)` before refactoring, trace `whats_blocking_me(agent)`, automatically record git commits via a post-commit hook, and hand off open work cleanly.
+When multiple coding agents (Claude Code, Codex, Gemini CLI) work in parallel on the same repository, they share no working state—leading to overlapping file edits, duplicate work, invisible blockers, and lost architectural rationale. AgentBoard exposes a shared coordination graph over MCP so agents can take ready tasks and claim their files atomically with `take_next(agent)`, log and supersede decisions, recall prior rationale semantically with `recall_decisions(query)`, ask `why(path)` before refactoring, trace `whats_blocking_me(agent)`, automatically record git commits via a post-commit hook, and hand off open work cleanly.
 
 ## How it uses Relate
 
@@ -55,7 +55,7 @@ Read-only HTTP JSON endpoints (all serialized onto the single DB thread):
 - `GET /api/snapshot` — agents, tasks (deps/status/owner), active claims with expiry, decisions with supersession links, commits, handoffs, files, and store metadata.
 - `GET /api/why?path=<file>` — direct decisions, semantically related decisions, commits, active claim, and tasks for a file.
 - `GET /api/recall?q=<query>&k=5` — native Relate vector search + 1-hop graph expansion with similarity scores.
-- `GET /api/events?since=<seq|ts>` — persisted append-only `Event` feed (`claim`, `conflict`, `release`, `decision`, `handoff`, `commit`, `task`).
+- `GET /api/events?since=<seq|ts>` — persisted append-only `Event` feed (`claim`, `conflict`, `release`, `decision`, `handoff`, `commit`, `task`, `take_next`).
 
 ### End-to-end 3-agent demo
 
@@ -78,6 +78,7 @@ python scripts/demo.py --dashboard --slow
 | `agentboard init [--db PATH]` | Initialize a Relate JSON directory store at `.agentboard/board`. |
 | `agentboard seed-demo [--reset] [--db PATH]` | Seed the 3-agent demo board (with 30-day claim TTLs so committed demo claims stay fresh). `--reset` wipes and recreates the store. |
 | `agentboard status [--json] [--db PATH]` | Read-only board summary (safe to run alongside `agentboard serve`). |
+| `agentboard next --agent NAME [--db PATH]` | Take a ready task and claim its files. Prints the scheduler result as JSON and uses the local MCP server when it owns the store. |
 | `agentboard serve [--host HOST] [--port PORT] [--path PATH] [--db PATH]` | Run the MCP streamable-HTTP server and live browser dashboard owning the single writer connection. |
 | `agentboard dashboard [--host HOST] [--port PORT] [--db PATH] [--read-only] [--open]` | Serve the live browser dashboard at `http://127.0.0.1:8765/` alongside `/mcp` (or report if already running). |
 | `agentboard hook install [--repo PATH] [--db PATH]` | Idempotently install `.git/hooks/post-commit`, chaining any pre-existing hook (`post-commit.pre-agentboard`). |
@@ -94,6 +95,10 @@ On each `git commit`, the hook invokes `agentboard hook post-commit`:
 1. Reads `HEAD` sha, commit message, and changed files (`git diff-tree`).
 2. Resolves the producing task: first from `[T-<n>]` or `Task: T-<n>` in the commit message, otherwise the single `in_progress` task whose agent holds active `CLAIMS` on any changed file.
 3. Never opens the Relate store for writing while the server runs: if `AGENTBOARD_URL` (default `http://127.0.0.1:8765`) is reachable, it calls `record_commit` over MCP streamable HTTP using the `mcp` client; otherwise it falls back to opening `.agentboard/board` directly.
+
+### Task scheduling over MCP
+
+- `take_next(agent)` takes the ready task with the most transitive dependents, breaking ties by task ID, and claims its declared files in the same transaction. The result explains which tasks are waiting on prerequisites or file claims.
 
 ### Semantic decision recall & `why(path)`
 

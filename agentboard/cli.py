@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import shutil
 import sys
@@ -14,7 +15,17 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
-from agentboard.hooks import install_post_commit_hook, run_post_commit
+import httpx2
+from mcp.client.session import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+from agentboard.hooks import (
+    _extract_tool_json,
+    _server_owns_store,
+    install_post_commit_hook,
+    read_server_url,
+    run_post_commit,
+)
 from agentboard.server import DEFAULT_HOST, DEFAULT_MCP_PATH, DEFAULT_PORT, serve
 from agentboard.store import Board, DEFAULT_STORE_PATH
 
@@ -322,6 +333,29 @@ def _cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+async def _take_next_via_mcp(url: str, agent: str) -> dict[str, Any]:
+    async with httpx2.AsyncClient(trust_env=False) as client:
+        async with streamable_http_client(url, http_client=client) as streams:
+            async with ClientSession(streams[0], streams[1]) as session:
+                await session.initialize()
+                response = await session.call_tool("take_next", {"agent": agent})
+                if response.model_dump(by_alias=True).get("isError"):
+                    raise RuntimeError(f"take_next failed: {response.content}")
+                return _extract_tool_json(response)
+
+
+def _cmd_next(args: argparse.Namespace) -> int:
+    store_path = Path(args.db)
+    url = read_server_url(store_path)
+    if url and _server_owns_store(url, store_path):
+        result = asyncio.run(_take_next_via_mcp(url, args.agent))
+    else:
+        with Board.open(store_path) as board:
+            result = board.take_next(args.agent)
+    print(json.dumps(result, indent=2))
+    return 0
+
+
 def _cmd_seed_demo(args: argparse.Namespace) -> int:
     store_path = Path(args.db)
     if args.reset and store_path.exists():
@@ -410,6 +444,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_status.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")
     p_status.add_argument("--json", action="store_true", help="Output raw JSON snapshot.")
     p_status.set_defaults(func=_cmd_status)
+
+    p_next = sub.add_parser("next", help="Take the highest-ranked ready task and claim its files.")
+    p_next.add_argument("--agent", required=True, help="Agent taking the task.")
+    p_next.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")
+    p_next.set_defaults(func=_cmd_next)
 
     p_seed = sub.add_parser("seed-demo", help="Populate the board with a realistic 3-agent demo.")
     p_seed.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")

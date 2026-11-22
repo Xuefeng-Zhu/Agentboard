@@ -12,6 +12,7 @@ import pytest
 from agentboard.cli import main as cli_main
 from agentboard.db_thread import DBWorker
 from agentboard.server import create_server
+from agentboard.store import Board
 
 
 def test_db_worker_owns_connection_on_dedicated_thread(tmp_path: Path) -> None:
@@ -50,6 +51,7 @@ def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
                 "register_agent",
                 "plan_tasks",
                 "take_task",
+                "take_next",
                 "claim_files",
                 "release",
                 "log_decision",
@@ -69,6 +71,9 @@ def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
                 "plan_tasks",
                 {"tasks": [{"id": "T-1", "title": "MCP task", "touches": ["app.py"]}]},
             )
+            result = await mcp.call_tool("take_next", {"agent": "claude"})
+            assert "claimed_files" in str(result)
+            assert "app.py" in str(result)
             await mcp.call_tool("take_task", {"agent": "claude", "task_id": "T-1"})
             await mcp.call_tool(
                 "claim_files",
@@ -116,7 +121,19 @@ def test_cli_init_seed_and_status(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert cli_main(["seed-demo", "--db", str(store)]) == 0
 
 
-def test_streamable_http_server_smoke(tmp_path: Path) -> None:
+def test_cli_next(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    store = tmp_path / "board"
+    with Board.open(store) as board:
+        board.plan_tasks([{"id": "T-1", "title": "CLI task", "files": ["cli.py"]}])
+    assert cli_main(["next", "--agent", "codex", "--db", str(store)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["task"]["id"] == "T-1"
+    assert result["claimed_files"] == ["cli.py"]
+    with Board.open(store, read_only=True) as board:
+        assert board.board_snapshot()["claims"][0]["agent"] == "codex"
+
+
+def test_streamable_http_server_smoke(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Verify the MCP streamable-HTTP ASGI app boots and answers initialize + tool calls."""
     import http.client
     import socket
@@ -124,12 +141,12 @@ def test_streamable_http_server_smoke(tmp_path: Path) -> None:
     import uvicorn
 
     store = tmp_path / "board"
-    mcp, worker = create_server(store)
-    app = mcp.streamable_http_app(streamable_http_path="/mcp", json_response=True, host="127.0.0.1")
-
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
+
+    mcp, worker = create_server(store, advertise_url=f"http://127.0.0.1:{port}/mcp")
+    app = mcp.streamable_http_app(streamable_http_path="/mcp", json_response=True, host="127.0.0.1")
 
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
     server = uvicorn.Server(config)
@@ -198,6 +215,10 @@ def test_streamable_http_server_smoke(tmp_path: Path) -> None:
         assert call_resp.status == 200
         assert "http-agent" in json.dumps(call_body)
         conn.close()
+
+        worker.call("plan_tasks", [{"id": "T-live", "title": "Live CLI task"}])
+        assert cli_main(["next", "--agent", "codex", "--db", str(store)]) == 0
+        assert json.loads(capsys.readouterr().out)["task"]["id"] == "T-live"
     finally:
         server.should_exit = True
         t.join(timeout=5.0)
