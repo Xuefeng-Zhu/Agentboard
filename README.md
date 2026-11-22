@@ -58,7 +58,18 @@ Read-only HTTP JSON endpoints (all serialized onto the single DB thread):
 - `GET /api/recall?q=<query>&k=5` — native Relate vector search + 1-hop graph expansion with similarity scores.
 - `GET /api/events?since=<seq|ts>` — persisted append-only `Event` feed (`claim`, `conflict`, `contract`, `release`, `decision`, `handoff`, `commit`, `task`, `take_next`).
 
-### End-to-end 3-agent demo
+### Real 3-agent run (unscripted)
+
+[`demo/realrun/agentboard-realrun.mp4`](demo/realrun/agentboard-realrun.mp4) (1:51, 3x speed, voiceover) shows three different coding agent CLIs (Codex, Antigravity on Gemini 4 Neon, and opencode on GLM-5.3) building a small bookmark app, `linkshelf`, in one shared working tree, coordinated only through AgentBoard over MCP. Nothing is scripted: each agent got the same prompt ([`agent-prompt.md`](demo/realrun/agent-prompt.md)) and looped on `take_next`.
+
+- 7 tasks with dependencies, finished in about 5 minutes, with 7 commits split across all three agents ([`commits.txt`](demo/realrun/commits.txt)). The post-commit hook linked 6 of them; two agents committed within the same second and the hook read the other agent's `HEAD` (a known race in a shared working tree, being fixed).
+- 4 design decisions logged, 8 interface contracts declared, and one real contract conflict (opencode's CLI search) that was flagged and cleared.
+- Zero file collisions; all tests pass.
+- The resulting Relate store is committed at [`demo/realrun/board`](demo/realrun/board). Open it with `agentboard status --db demo/realrun/board` or point the dashboard at it.
+
+Reproduce it with `demo/realrun/run.sh <empty linkshelf repo>` (see the script header for the CLIs it needs).
+
+### End-to-end 3-agent demo (scripted)
 
 Run the scripted end-to-end demo (`scripts/demo.py`), which boots `agentboard serve` in a subprocess against a temp copy of `.agentboard/board` and drives three live MCP HTTP clients (`claude`, `codex`, `gemini`) through claim conflict + alternatives, `whats_blocking_me`, `log_decision`, semantic `recall_decisions`, a scripted contract mismatch and fix, and agent crash `handoff`:
 

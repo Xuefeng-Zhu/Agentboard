@@ -1,0 +1,8 @@
+2f19903 antigravity [T-7] Add unit and integration tests for API and CLI
+8bd268a codex [T-5] Add static bookmark list and save form
+1de49ef opencode [T-6] CLI search command: full-text over title+url via store.search; API ?q= already wired
+7ab3d16 antigravity [T-2] Add unit tests for BookmarkStore
+1804e0d codex [T-4] Add bookmark command-line interface
+6693e33 opencode [T-3] HTTP JSON API: GET/POST/DELETE /bookmarks, ?q= search, static web serving, make_server() for tests
+38affc7 opencode [T-1] JSON bookmark storage: BookmarkStore with add/list/get/delete/search, atomic writes
+1faeb8a setup chore: empty linkshelf skeleton
