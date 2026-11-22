@@ -434,8 +434,8 @@ class Board:
             title = spec.get("title")
             if not title or not str(title).strip():
                 raise ValueError("Each task requires a non-empty 'title'")
-            status = spec.get("status", "todo")
-            if status not in VALID_TASK_STATUSES:
+            status = spec.get("status")
+            if "status" in spec and status not in VALID_TASK_STATUSES:
                 raise ValueError(
                     f"Invalid task status {status!r}; expected one of {sorted(VALID_TASK_STATUSES)}"
                 )
@@ -449,7 +449,7 @@ class Board:
                 {
                     "id": str(task_id),
                     "title": str(title),
-                    "status": str(status),
+                    "status": status,
                     "created_at": str(spec.get("created_at") or now_iso),
                     "depends_on": depends_on,
                     "touches": touches,
@@ -464,10 +464,10 @@ class Board:
                     """
                     MERGE (t:Task {id: $id})
                     ON CREATE SET t.title = $title,
-                                  t.status = $status,
+                                  t.status = coalesce($status, 'todo'),
                                   t.created_at = $created_at
                     ON MATCH SET t.title = $title,
-                                 t.status = $status
+                                 t.status = coalesce($status, t.status)
                     RETURN t.id AS id, t.title AS title,
                            t.status AS status, t.created_at AS created_at
                     """,
@@ -548,10 +548,11 @@ class Board:
                 raise ValueError(f"Task not found: {task_id}")
             task_row = rows[0]
             holder = task_row["holder"]
-            if holder is not None and holder != agent and task_row["status"] != "done":
+            done = task_row["status"] == "done"
+            if done or (holder is not None and holder != agent):
                 return {
                     "ok": False,
-                    "reason": "already_assigned",
+                    "reason": "already_done" if done else "already_assigned",
                     "holder": holder,
                     "task_id": task_row["id"],
                     "title": task_row["title"],
@@ -625,18 +626,32 @@ class Board:
         now_iso = fmt_ts(now_dt)
         expires_iso = fmt_ts(now_dt + timedelta(minutes=ttl_minutes))
 
-        if not unique_paths:
-            return {
-                "granted": True,
-                "conflict": False,
-                "agent": agent,
-                "paths": [],
-                "task_id": task_id,
-                "since": now_iso,
-                "expires_at": expires_iso,
-            }
-
         with self._tx(write=True):
+            if task_id is not None:
+                task = self._conn.execute(
+                    "MATCH (t:Task {id: $id}) RETURN t.id AS id",
+                    {"id": task_id},
+                ).fetchall()
+                if not task:
+                    return {
+                        "granted": False,
+                        "conflict": False,
+                        "reason": "task_not_found",
+                        "task_id": task_id,
+                        "agent": agent,
+                    }
+
+            if not unique_paths:
+                return {
+                    "granted": True,
+                    "conflict": False,
+                    "agent": agent,
+                    "paths": [],
+                    "task_id": task_id,
+                    "since": now_iso,
+                    "expires_at": expires_iso,
+                }
+
             self._conn.execute(
                 "MERGE (a:Agent {name: $agent})",
                 {"agent": agent},

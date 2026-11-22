@@ -327,3 +327,34 @@ def test_complete_task_release_and_read_query(tmp_path: Path) -> None:
         # Write query must be rejected
         with pytest.raises(ValueError, match="read-only"):
             board.read_query("CREATE (a:Agent {name: 'evil'}) RETURN a")
+
+
+def test_take_task_denies_completed_task() -> None:
+    with Board.open(":memory:") as board:
+        board.plan_tasks([{"id": "T-1", "title": "Finished", "assigned_to": "claude"}])
+        board.complete_task("T-1")
+        for agent in ("codex", "claude"):
+            denied = board.take_task(agent, "T-1")
+            assert denied["ok"] is False
+            assert denied["reason"] == "already_done"
+        task = board.board_snapshot()["tasks"][0]
+        assert (task["status"], task["assigned_to"]) == ("done", "claude")
+
+
+def test_claim_files_denies_missing_task() -> None:
+    with Board.open(":memory:") as board:
+        for paths in (["a.py"], []):
+            denied = board.claim_files("codex", paths, task_id="missing")
+            assert denied["granted"] is False
+            assert denied["reason"] == "task_not_found"
+        assert board.board_snapshot()["claims"] == []
+
+
+def test_replan_preserves_status_unless_explicitly_changed() -> None:
+    with Board.open(":memory:") as board:
+        spec = {"id": "T-1", "title": "Original"}
+        assert board.plan_tasks([spec])[0]["status"] == "todo"
+        board.take_task("codex", "T-1")
+        revised = board.plan_tasks([{**spec, "title": "Revised"}])[0]
+        assert (revised["title"], revised["status"]) == ("Revised", "in_progress")
+        assert board.plan_tasks([{**spec, "status": "blocked"}])[0]["status"] == "blocked"
