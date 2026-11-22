@@ -178,6 +178,12 @@ def import_git_history(board: Board, repo_path: Path, limit: int, max_files: int
             if not name:
                 break
             files.append(name if files else name.removeprefix("\n"))
+        # The board's own committed store is not project code; its files always
+        # change together and would drown the co-change report.
+        project_files = [f for f in files if not f.startswith(".agentboard/")]
+        if files and not project_files:
+            continue  # a commit that only updated the board store
+        files = project_files
         if len(files) > max_files:
             skipped += 1
         else:

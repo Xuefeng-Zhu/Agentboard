@@ -181,3 +181,25 @@ def test_co_changes_mcp_tool(repo, capsys):
             worker.close()
 
     asyncio.run(exercise())
+
+
+def test_history_import_ignores_the_committed_board_store(tmp_path: Path) -> None:
+    import subprocess as sp
+
+    from agentboard.hooks import import_git_history
+    from agentboard.store import Board
+
+    repo = tmp_path / "r"
+    repo.mkdir()
+    sp.run(["git", "init", "-q"], cwd=repo, check=True)
+    for i in range(2):
+        (repo / ".agentboard").mkdir(exist_ok=True)
+        (repo / ".agentboard" / "graph.json").write_text(str(i))
+        (repo / "a.py").write_text(str(i))
+        sp.run(["git", "add", "-A"], cwd=repo, check=True)
+        sp.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", f"c{i}"], cwd=repo, check=True)
+    (repo / ".agentboard" / "graph.json").write_text("only-store")
+    sp.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "store only"], cwd=repo, check=True)
+    with Board.open(tmp_path / "db") as board:
+        counts = import_git_history(board, repo, 100, 30)
+        assert counts == {"imported": 2, "files": 1, "skipped_bulk": 0}
