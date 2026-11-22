@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -36,6 +38,7 @@ def _describe_store(store_path: str | Path, *, read_only: bool) -> dict[str, Any
             display = rel.as_posix()
         except ValueError:
             display = p.as_posix()
+    display = os.environ.get("AGENTBOARD_DISPLAY_PATH", display)
     return {
         "mode": mode,
         "path": display,

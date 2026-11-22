@@ -11,6 +11,8 @@ Workflow:
 
 from __future__ import annotations
 
+import os
+
 import argparse
 import asyncio
 import json
@@ -109,6 +111,7 @@ async def record_demo(output_mp4: Path) -> dict[str, Any]:
         mcp_url = f"{base_url}/mcp"
         dashboard_url = f"{base_url}/?demo=1"
 
+        os.environ.setdefault("AGENTBOARD_DISPLAY_PATH", ".agentboard/board")
         proc = demo_mod.start_demo_server(tmp_board, host="127.0.0.1", port=port)
         try:
             async with httpx2.AsyncClient(trust_env=False, timeout=10.0) as http:
@@ -121,6 +124,7 @@ async def record_demo(output_mp4: Path) -> dict[str, Any]:
                     context = await browser.new_context(
                         viewport={"width": VIEWPORT_W, "height": VIEWPORT_H},
                         record_video_dir=str(video_dir),
+                        timezone_id="America/Los_Angeles",
                         record_video_size={"width": VIEWPORT_W, "height": VIEWPORT_H},
                     )
                     page = await context.new_page()
