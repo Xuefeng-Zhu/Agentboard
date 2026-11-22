@@ -228,6 +228,7 @@ def install_post_commit_hook(
     repo_path: Path | None = None,
     *,
     db_path: str | Path | None = None,
+    skip_installed: bool = False,
 ) -> dict[str, Any]:
     """Install `.git/hooks/post-commit` idempotently, chaining any pre-existing hook."""
     hooks_dir = resolve_git_hooks_dir(repo_path)
@@ -243,15 +244,18 @@ def install_post_commit_hook(
         if HOOK_START_MARKER in existing_text:
             already_installed = True
         else:
+            if chained_path.exists() or chained_path.is_symlink():
+                raise FileExistsError(f"Cannot chain {hook_path}: {chained_path} already exists")
             shutil.move(str(hook_path), str(chained_path))
             # Ensure the chained original hook remains executable.
             mode = chained_path.stat().st_mode
             chained_path.chmod(mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
             chained = True
 
-    script = _build_hook_script(db_path=db_path)
-    hook_path.write_text(script, encoding="utf-8")
-    hook_path.chmod(0o755)
+    if not (skip_installed and already_installed):
+        script = _build_hook_script(db_path=db_path)
+        hook_path.write_text(script, encoding="utf-8")
+        hook_path.chmod(0o755)
 
     return {
         "hook_path": str(hook_path),

@@ -19,15 +19,16 @@ When multiple coding agents (Claude Code, Codex, Gemini CLI) work in parallel on
   - **Nodes:** `Interface{name}`, `Agent{name}`, `Task{id, title, status, created_at}`, `File{path}`, `Decision{id, summary, rationale, created_at, embedding}`, `Commit{sha, message, created_at}`, `Event{id, seq, ts, kind, agent, summary, details_json}`
   - **Relationships:** `(Task)-[:PROVIDES|REQUIRES {fields, agent, at}]->(Interface)`, `(Agent)-[:CLAIMS {file_path, since, expires_at, task_id}]->(File)`, `(Task)-[:ASSIGNED_TO]->(Agent)`, `(Task)-[:DEPENDS_ON]->(Task)`, `(Task)-[:TOUCHES]->(File)`, `(Agent)-[:DECIDED]->(Decision)-[:ABOUT]->(File|Task)`, `(Decision)-[:SUPERSEDES]->(Decision)`, `(Task)-[:PRODUCED]->(Commit)-[:TOUCHES]->(File)`, `(Agent)-[:HANDED_OFF {at, note}]->(Agent)`
 
-## Setup and run
+## Quickstart in your own repository
+
+With AgentBoard installed (`pip install -e .` from this checkout), run these commands in the Git repository you want to explore:
 
 ```bash
-pip install -e .
-agentboard init
-agentboard seed-demo --reset
-agentboard status
+agentboard quickstart .
 agentboard serve
 ```
+
+Quickstart imports the last 100 non-merge commits into `.agentboard/board`, skips commits touching more than 30 files, and installs the post-commit hook. It prints the eight file pairs that share the most commits, example SHAs, and client configuration you can paste into Codex or Claude Code. The ratio is the fraction of commits touching the first file that also touched its partner. Rerun to add missing commits. Use `--limit`, `--max-files`, or `--db` to change the defaults, and `--json` for machine-readable output.
 
 By default `agentboard serve` listens on `http://127.0.0.1:8765/`:
 - **Browser dashboard:** `http://127.0.0.1:8765/`
@@ -75,8 +76,9 @@ python scripts/demo.py --dashboard --slow
 
 | Command | Description |
 | --- | --- |
+| `agentboard quickstart [REPO] [--limit N] [--max-files N] [--db PATH] [--json]` | Import Git history, install the hook, and see which files change together. |
 | `agentboard init [--db PATH]` | Initialize a Relate JSON directory store at `.agentboard/board`. |
-| `agentboard seed-demo [--reset] [--db PATH]` | Seed the 3-agent demo board (with 30-day claim TTLs so committed demo claims stay fresh). `--reset` wipes and recreates the store. |
+| `agentboard seed-demo --db /tmp/agentboard-demo [--reset]` | Seed a separate 3-agent demo board with 30-day claims. `--reset` wipes and recreates the specified store. |
 | `agentboard status [--json] [--db PATH]` | Read-only board summary (safe to run alongside `agentboard serve`). |
 | `agentboard next --agent NAME [--db PATH]` | Take a ready task and claim its files. Prints the scheduler result as JSON and uses the local MCP server when it owns the store. |
 | `agentboard serve [--host HOST] [--port PORT] [--path PATH] [--db PATH]` | Run the MCP streamable-HTTP server and live browser dashboard owning the single writer connection. |
@@ -101,7 +103,7 @@ On each `git commit`, the hook invokes `agentboard hook post-commit`:
 | Purpose | Tools |
 | --- | --- |
 | Coordinate work | `register_agent`, `plan_tasks`, `take_task`, `take_next`, `complete_task`, `handoff` |
-| Claim files | `claim_files`, `release` |
+| Inspect frequent co-changes and claim files | `co_changes`, `claim_files`, `release` |
 | Check shared interfaces | `declare_interface`, `contract_conflicts` |
 | Record and recall context | `log_decision`, `recall_decisions`, `record_commit`, `why` |
 | Inspect the graph | `whats_blocking_me`, `board_snapshot`, `query` |

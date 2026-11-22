@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import shlex
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -16,14 +18,18 @@ from pathlib import Path
 from typing import Any
 
 import httpx2
+import relate
 from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from agentboard.hooks import (
     _extract_tool_json,
+    _is_store_locked,
     _server_owns_store,
+    import_git_history,
     install_post_commit_hook,
     read_server_url,
+    resolve_git_root,
     run_post_commit,
 )
 from agentboard.server import DEFAULT_HOST, DEFAULT_MCP_PATH, DEFAULT_PORT, serve
@@ -251,6 +257,76 @@ def _cmd_init(args: argparse.Namespace) -> int:
     return 0
 
 
+def _nonnegative(raw: str) -> int:
+    value = int(raw)
+    if value < 0:
+        raise argparse.ArgumentTypeError("must be zero or greater")
+    return value
+
+
+def _cmd_quickstart(args: argparse.Namespace) -> int:
+    busy = "Another writer owns this store. Stop it and rerun quickstart, or call the co_changes MCP tool to inspect existing history."
+    try:
+        repo = resolve_git_root(args.repo)
+        store = args.db.resolve() if args.db is not None else repo / DEFAULT_STORE_PATH
+        url = read_server_url(store)
+        if url and _server_owns_store(url, store):
+            raise ValueError(f"{busy} Server: {url}")
+        with Board.open(store) as board:
+            board.ingest_pending_commits(store)
+            counts = import_git_history(board, repo, args.limit, args.max_files)
+            pairs = board.co_changes(limit=8)
+        hook = install_post_commit_hook(repo, db_path=store if args.db else None, skip_installed=True)
+    except (OSError, ValueError, subprocess.CalledProcessError, relate.Error) as exc:
+        message = str(exc)
+        if isinstance(exc, relate.Error) and _is_store_locked(exc):
+            message = busy
+        elif isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
+            message = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else exc.stderr
+        if args.json:
+            print(json.dumps({"error": message.strip()}))
+        else:
+            print(f"Quickstart: {message.strip()}", file=sys.stderr)
+        return 1
+
+    serve_command = "agentboard serve"
+    if store != DEFAULT_STORE_PATH.resolve():
+        serve_command += " --db " + shlex.quote(str(store))
+    url = f"http://{DEFAULT_HOST}:{DEFAULT_PORT}{DEFAULT_MCP_PATH}"
+    codex = f'[mcp_servers.agentboard]\nurl = "{url}"'
+    generic = {"mcpServers": {"agentboard": {"url": url}}}
+    claude = {"mcpServers": {"agentboard": {"type": "http", "url": url}}}
+    instructions = "Before editing, call take_next / claim_files; declare interfaces you provide or consume."
+    if args.json:
+        print(json.dumps({
+            **counts, "store": str(store), "hook": hook, "co_changes": pairs,
+            "serve": serve_command, "codex_toml": codex, "claude_code": claude,
+            "mcp_config": generic, "instructions": instructions,
+        }, indent=2))
+        return 0
+
+    print("Imported {imported} commits, {files} files ({skipped_bulk} skipped as bulk).".format(**counts))
+    print("\nFiles that change together")
+    table = [("File", "Partner", "Shared", "Ratio (of File)", "Example SHAs")]
+    for p in pairs:
+        table.append((
+            json.dumps(p["path"], ensure_ascii=False)[1:-1],
+            json.dumps(p["partner"], ensure_ascii=False)[1:-1],
+            str(p["shared"]), f"{p['shared']}/{p['total']} ({p['ratio']:.0%})", ", ".join(p["examples"]),
+        ))
+    widths = [max(map(len, column)) for column in zip(*table)]
+    for row in table:
+        print("  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip())
+    if not pairs:
+        print("No pair shares at least two recorded commits.")
+    print(f"\nStart the server\n{serve_command}")
+    print(f"\nCodex (~/.codex/config.toml)\n{codex}")
+    print("\nClaude Code (.mcp.json)\n" + json.dumps(claude, separators=(",", ":")))
+    print("\nGeneric MCP JSON\n" + json.dumps(generic, separators=(",", ":")))
+    print(f"\n{instructions}")
+    return 0
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     store_path = Path(args.db)
     print(
@@ -359,6 +435,22 @@ def _cmd_next(args: argparse.Namespace) -> int:
 def _cmd_seed_demo(args: argparse.Namespace) -> int:
     store_path = Path(args.db)
     if args.reset and store_path.exists():
+        try:
+            repo_root = resolve_git_root(store_path)
+        except (OSError, subprocess.CalledProcessError):
+            repo_root = None
+        try:
+            manifest = json.loads((store_path / "manifest.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            manifest = None
+        if (store_path.is_symlink() or store_path.resolve() == repo_root
+                or (store_path / ".git").exists() or not isinstance(manifest, dict)
+                or not manifest.get("codec") or "checkpoint_lsn" not in manifest
+                or not (store_path / ".relate/schema/schema.cypher").is_file()
+                or not (store_path / "wal").is_dir()):
+            print(f"Refusing to reset {store_path}: expected a Relate store outside the repository root.",
+                  file=sys.stderr)
+            return 1
         shutil.rmtree(store_path)
     with Board.open(store_path) as board:
         snapshot = seed_demo_board(board)
@@ -408,6 +500,14 @@ def build_parser() -> argparse.ArgumentParser:
         description="AgentBoard: shared coordination graph for parallel coding agents.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
+
+    quick = sub.add_parser("quickstart", help="Import Git history and discover files that change together.")
+    quick.add_argument("repo", nargs="?", type=Path, default=Path("."), help="Git repository (default cwd).")
+    quick.add_argument("--db", type=Path, help="Store path (default REPO/.agentboard/board).")
+    quick.add_argument("--limit", type=_nonnegative, default=100, help="Non-merge commits to inspect (default 100).")
+    quick.add_argument("--max-files", type=_nonnegative, default=30, help="Skip larger commits (default 30 files).")
+    quick.add_argument("--json", action="store_true", help="Print the report and client settings as JSON.")
+    quick.set_defaults(func=_cmd_quickstart)
 
     p_init = sub.add_parser("init", help="Initialize the .agentboard/board directory store.")
     p_init.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")
