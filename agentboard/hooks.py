@@ -22,6 +22,7 @@ import socket
 import stat
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
@@ -29,7 +30,7 @@ from urllib.parse import urlsplit, urlunsplit
 from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
-from agentboard.store import Board, DEFAULT_STORE_PATH
+from agentboard.store import Board, DEFAULT_STORE_PATH, fmt_ts
 
 DEFAULT_AGENTBOARD_URL = "http://127.0.0.1:8765"
 HOOK_START_MARKER = "# >>> agentboard post-commit hook >>>"
@@ -145,18 +146,59 @@ def read_git_head_commit(repo_path: Path | None = None) -> tuple[str, str, list[
     """Read HEAD commit sha, message, and changed file paths using git diff-tree."""
     sha = _run_git(["rev-parse", "HEAD"], repo_path=repo_path).strip()
     message = _run_git(["log", "-1", "--pretty=%B", "HEAD"], repo_path=repo_path).strip()
-    diff_out = _run_git(
-        ["diff-tree", "--no-commit-id", "--name-only", "-r", "--root", "-m", "--first-parent", "HEAD"],
-        repo_path=repo_path,
+    diff = subprocess.check_output(
+        ["git", "diff-tree", "--no-commit-id", "--name-only", "-z", "-r", "--root",
+         "-m", "--first-parent", "HEAD"], cwd=repo_path,
+    ).decode()
+    return sha, message, list(dict.fromkeys(filter(None, diff.split("\0"))))
+
+
+def import_git_history(board: Board, repo_path: Path, limit: int, max_files: int) -> dict[str, int]:
+    """Import missing commits reachable from HEAD, without replaying agent activity."""
+    head = subprocess.run(["git", "rev-parse", "--verify", "--quiet", "HEAD"], cwd=repo_path,
+                          stdout=subprocess.DEVNULL)
+    if head.returncode == 1:  # Newly initialized repository.
+        return {"imported": 0, "files": 0, "skipped_bulk": 0}
+    head.check_returncode()
+    log = subprocess.check_output(
+        ["git", "log", "--no-merges", "--root", "--name-only", "-z", "--no-color",
+         "--no-show-signature", "--encoding=UTF-8", "--format=%x00%H%x00%cI%x00%B",
+         f"--max-count={limit}", "HEAD", "--"],
+        cwd=repo_path, stderr=subprocess.PIPE,
     )
-    seen: set[str] = set()
-    files: list[str] = []
-    for line in diff_out.splitlines():
-        path = line.strip()
-        if path and path not in seen:
-            seen.add(path)
-            files.append(path)
-    return sha, message, files
+    # NUL cannot occur in a path. An empty field introduces each commit header,
+    # and Git inserts one newline between the message and the first filename.
+    fields = iter(log.decode().split("\0")[1:])
+    commits = []
+    skipped = 0
+    for sha in fields:
+        timestamp, message = next(fields), next(fields)
+        files = []
+        for name in fields:
+            if not name:
+                break
+            files.append(name if files else name.removeprefix("\n"))
+        if len(files) > max_files:
+            skipped += 1
+        else:
+            commits.append((sha, timestamp, message.rstrip("\n"), files))
+
+    known = board.read_query(
+        "MATCH (c:Commit) WHERE c.sha IN $shas RETURN collect(c.sha) AS shas",
+        {"shas": [commit[0] for commit in commits]},
+    )
+    existing = set(known["rows"][0]["shas"])
+    imported = 0
+    touched: set[str] = set()
+    for sha, timestamp, message, files in reversed(commits):
+        if sha in existing:
+            continue
+        recorded = board.record_commit(
+            sha, message, files, source="history", created_at=fmt_ts(datetime.fromisoformat(timestamp)),
+        )
+        imported += 1
+        touched.update(recorded["files"])
+    return {"imported": imported, "files": len(touched), "skipped_bulk": skipped}
 
 
 def _build_hook_script(db_path: str | Path | None = None) -> str:

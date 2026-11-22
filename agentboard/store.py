@@ -1289,7 +1289,7 @@ class Board:
                 OPTIONAL MATCH (t:Task)-[:PRODUCED]->(c)
                 OPTIONAL MATCH (t)-[:ASSIGNED_TO]->(a:Agent)
                 RETURN c.sha AS sha, c.message AS message, c.created_at AS created_at,
-                       t.id AS task_id, t.title AS task_title, a.name AS agent
+                       coalesce(c.source, 'agent') AS source, t.id AS task_id, t.title AS task_title, a.name AS agent
                 ORDER BY c.created_at ASC, c.sha ASC
                 """,
                 {"paths": stored_paths},
@@ -1298,6 +1298,7 @@ class Board:
             commits = [
                 {
                     "sha": r["sha"],
+                    "source": r["source"],
                     "message": r["message"],
                     "created_at": r["created_at"],
                     "task_id": r["task_id"],
@@ -1859,6 +1860,9 @@ class Board:
         message: str,
         files: list[str],
         task_id: str | None = None,
+        *,
+        source: str = "agent",
+        created_at: str | None = None,
     ) -> dict[str, Any]:
         """Record a git commit, the files it touched, and optionally the task that produced it."""
         if not sha or not sha.strip():
@@ -1870,11 +1874,11 @@ class Board:
             row = self._conn.execute(
                 """
                 MERGE (c:Commit {sha: $sha})
-                ON CREATE SET c.message = $message, c.created_at = $created_at
-                ON MATCH SET c.message = $message
+                ON CREATE SET c.message = $message, c.created_at = $created_at, c.source = $source
+                ON MATCH SET c.message = $message, c.source = $source
                 RETURN c.sha AS sha, c.message AS message, c.created_at AS created_at
                 """,
-                {"sha": sha, "message": message, "created_at": now_iso},
+                {"sha": sha, "message": message, "created_at": created_at or now_iso, "source": source},
             ).single()
 
             if unique_files:
@@ -1904,19 +1908,20 @@ class Board:
                     raise ValueError(f"Task not found: {task_id}")
                 commit_agent = t_rows[0]["agent"]
 
-            task_tag = f" [{task_id}]" if task_id else ""
-            self._record_event(
-                "commit",
-                agent=commit_agent,
-                summary=f"commit {sha[:7]}{task_tag}: {message}",
-                details={
-                    "sha": sha,
-                    "message": message,
-                    "files": unique_files,
-                    "task_id": task_id,
-                },
-                ts=now_iso,
-            )
+            if source != "history":
+                task_tag = f" [{task_id}]" if task_id else ""
+                self._record_event(
+                    "commit",
+                    agent=commit_agent,
+                    summary=f"commit {sha[:7]}{task_tag}: {message}",
+                    details={
+                        "sha": sha,
+                        "message": message,
+                        "files": unique_files,
+                        "task_id": task_id,
+                    },
+                    ts=now_iso,
+                )
 
         return {
             "sha": row["sha"],
@@ -2051,7 +2056,7 @@ class Board:
                 OPTIONAL MATCH (t:Task)-[:PRODUCED]->(c)
                 OPTIONAL MATCH (c)-[:TOUCHES]->(f:File)
                 RETURN c.sha AS sha, c.message AS message, c.created_at AS created_at,
-                       t.id AS task_id, collect(DISTINCT f.path) AS files
+                       coalesce(c.source, 'agent') AS source, t.id AS task_id, collect(DISTINCT f.path) AS files
                 ORDER BY c.created_at ASC, c.sha ASC
                 """
             ).fetchall()
@@ -2059,6 +2064,7 @@ class Board:
             commits = [
                 {
                     "sha": r["sha"],
+                    "source": r["source"],
                     "message": r["message"],
                     "created_at": r["created_at"],
                     "task_id": r["task_id"],
