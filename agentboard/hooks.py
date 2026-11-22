@@ -3,8 +3,8 @@
 Supports:
 - Installing an idempotent `.git/hooks/post-commit` hook that preserves any
   existing hook by chaining it (`post-commit.pre-agentboard`).
-- Parsing `[T-<n>]` / `Task: T-<n>` tags from commit messages, or inferring the
-  single in-progress task whose agent holds active CLAIMS on changed files.
+- Catching up on missing first-parent commits using their Git authors, task
+  references, and changed paths.
 - Recording commits via the running AgentBoard MCP HTTP server (using the `mcp`
   client) so the hook never opens the Relate store for writing while the server
   is running, falling back to direct store access only when the server is down.
@@ -36,9 +36,11 @@ DEFAULT_AGENTBOARD_URL = "http://127.0.0.1:8765"
 HOOK_START_MARKER = "# >>> agentboard post-commit hook >>>"
 HOOK_END_MARKER = "# <<< agentboard post-commit hook <<<"
 CHAINED_HOOK_NAME = "post-commit.pre-agentboard"
+HOOK_HISTORY_LIMIT = 20
 
 _BRACKET_TASK_RE = re.compile(r"\[(?P<id>T-[A-Za-z0-9_-]+)\]", re.IGNORECASE)
 _TRAILER_TASK_RE = re.compile(r"\bTask:\s*(?P<id>T-[A-Za-z0-9_-]+)\b", re.IGNORECASE)
+_PLAIN_TASK_RE = re.compile(r"(?<![\w-])T-\d+(?![\w-])", re.IGNORECASE)
 
 
 def normalize_mcp_url(url: str) -> str:
@@ -53,38 +55,33 @@ def normalize_mcp_url(url: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, path, parts.query, parts.fragment))
 
 
+def _message_task_ids(message: str) -> set[str]:
+    explicit = _BRACKET_TASK_RE.findall(message) + _TRAILER_TASK_RE.findall(message)
+    return {"T-" + tid[2:] for tid in explicit or _PLAIN_TASK_RE.findall(message)}
+
+
 def parse_task_id_from_message(message: str) -> str | None:
-    """Extract a task ID from `[T-<n>]` or `Task: T-<n>` in a git commit message."""
-    if not message:
-        return None
-    for pattern in (_BRACKET_TASK_RE, _TRAILER_TASK_RE):
-        match = pattern.search(message)
-        if match:
-            tid = match.group("id")
-            if tid.lower().startswith("t-"):
-                tid = "T-" + tid[2:]
-            return tid
-    return None
+    """Extract an unambiguous task ID, preferring explicit tags and trailers."""
+    ids = _message_task_ids(message)
+    return ids.pop() if len(ids) == 1 else None
 
 
 def infer_task_id_from_snapshot(
     snapshot: dict[str, Any],
     message: str,
     files: list[str],
+    *,
+    author: str | None = None,
+    allow_file_only: bool = True,
 ) -> str | None:
-    """Resolve the task for a commit from message tags or active file claims.
-
-    Priority:
-    1. `[T-<n>]` / `Task: T-<n>` tag in commit message (must exist in board).
-    2. The single `in_progress` task whose agent holds active `CLAIMS` on any
-       of the changed files.
-    """
+    """Prefer the commit message, then an unambiguous claim on its changed paths."""
     tasks = snapshot.get("tasks", [])
-    known_task_ids = {t["id"] for t in tasks if isinstance(t, dict) and t.get("id")}
-
-    tagged = parse_task_id_from_message(message)
-    if tagged is not None and tagged in known_task_ids:
-        return tagged
+    tagged = _message_task_ids(message)
+    if tagged:
+        if len(tagged) != 1:
+            return None
+        task_id = tagged.pop()
+        return task_id if any(t.get("id") == task_id for t in tasks) else None
 
     changed = set(files)
     if not changed:
@@ -94,27 +91,18 @@ def infer_task_id_from_snapshot(
     matching_claims = [
         c for c in claims if isinstance(c, dict) and c.get("path") in changed and c.get("agent")
     ]
-    if not matching_claims:
-        return None
-
-    claiming_agents = {c["agent"] for c in matching_claims}
-    in_progress = [
-        t["id"]
-        for t in tasks
-        if isinstance(t, dict)
-        and t.get("status") == "in_progress"
-        and t.get("assigned_to") in claiming_agents
-    ]
-    if len(in_progress) == 1:
-        return in_progress[0]
-
-    if len(in_progress) > 1:
-        claim_task_ids = {c.get("task_id") for c in matching_claims if c.get("task_id")}
-        narrowed = [tid for tid in claim_task_ids if tid in in_progress]
-        if len(narrowed) == 1:
-            return narrowed[0]
-
-    return None
+    agent_names = {a["name"] for a in snapshot.get("agents", [])}
+    if not allow_file_only or author in agent_names:
+        matching_claims = [claim for claim in matching_claims if claim["agent"] == author]
+    candidates = {
+        task["id"]
+        for claim in matching_claims
+        for task in tasks
+        if task.get("status") == "in_progress"
+        and task.get("assigned_to") == claim["agent"]
+        and claim.get("task_id") in (None, task["id"])
+    }
+    return candidates.pop() if len(candidates) == 1 else None
 
 
 def _run_git(args: list[str], repo_path: Path | None = None) -> str:
@@ -142,15 +130,38 @@ def resolve_git_hooks_dir(repo_path: Path | None = None) -> Path:
     return path
 
 
+def _git_commits(repo_path: Path | None, limit: int, *history_options: str) -> list[dict[str, Any]]:
+    """Read a single revision walk so each header and diff belong to the same SHA."""
+    log = subprocess.check_output(
+        ["git", "log", *history_options, "--root", "--name-only", "-z", "--no-color",
+         "--no-show-signature", "--encoding=UTF-8", "--format=%x00%H%x00%cI%x00%an%x00%B",
+         f"--max-count={limit}", "HEAD", "--"],
+        cwd=repo_path, stderr=subprocess.PIPE,
+    )
+    # NUL cannot occur in a path. An empty field introduces each commit header,
+    # and Git inserts one newline between the message and the first filename.
+    fields = iter(log.decode().split("\0")[1:])
+    commits = []
+    for sha in fields:
+        timestamp, author, message = next(fields), next(fields), next(fields)
+        files = []
+        for name in fields:
+            if not name:
+                break
+            files.append(name if files else name.removeprefix("\n"))
+        commits.append({
+            "sha": sha,
+            "timestamp": timestamp,
+            "author": author,
+            "message": message.rstrip("\n"),
+            "files": files,
+        })
+    return commits
+
+
 def read_git_head_commit(repo_path: Path | None = None) -> tuple[str, str, list[str]]:
-    """Read HEAD commit sha, message, and changed file paths using git diff-tree."""
-    sha = _run_git(["rev-parse", "HEAD"], repo_path=repo_path).strip()
-    message = _run_git(["log", "-1", "--pretty=%B", "HEAD"], repo_path=repo_path).strip()
-    diff = subprocess.check_output(
-        ["git", "diff-tree", "--no-commit-id", "--name-only", "-z", "-r", "--root",
-         "-m", "--first-parent", "HEAD"], cwd=repo_path,
-    ).decode()
-    return sha, message, list(dict.fromkeys(filter(None, diff.split("\0"))))
+    commit, = _git_commits(repo_path, 1, "--first-parent", "--diff-merges=first-parent")
+    return commit["sha"], commit["message"], commit["files"]
 
 
 def import_git_history(board: Board, repo_path: Path, limit: int, max_files: int) -> dict[str, int]:
@@ -160,24 +171,10 @@ def import_git_history(board: Board, repo_path: Path, limit: int, max_files: int
     if head.returncode == 1:  # Newly initialized repository.
         return {"imported": 0, "files": 0, "skipped_bulk": 0}
     head.check_returncode()
-    log = subprocess.check_output(
-        ["git", "log", "--no-merges", "--root", "--name-only", "-z", "--no-color",
-         "--no-show-signature", "--encoding=UTF-8", "--format=%x00%H%x00%cI%x00%B",
-         f"--max-count={limit}", "HEAD", "--"],
-        cwd=repo_path, stderr=subprocess.PIPE,
-    )
-    # NUL cannot occur in a path. An empty field introduces each commit header,
-    # and Git inserts one newline between the message and the first filename.
-    fields = iter(log.decode().split("\0")[1:])
     commits = []
     skipped = 0
-    for sha in fields:
-        timestamp, message = next(fields), next(fields)
-        files = []
-        for name in fields:
-            if not name:
-                break
-            files.append(name if files else name.removeprefix("\n"))
+    for commit in _git_commits(repo_path, limit, "--no-merges"):
+        files = commit["files"]
         # The board's own committed store is not project code; its files always
         # change together and would drown the co-change report.
         project_files = [f for f in files if not f.startswith(".agentboard/")]
@@ -187,7 +184,7 @@ def import_git_history(board: Board, repo_path: Path, limit: int, max_files: int
         if len(files) > max_files:
             skipped += 1
         else:
-            commits.append((sha, timestamp, message.rstrip("\n"), files))
+            commits.append((commit["sha"], commit["timestamp"], commit["message"], files))
 
     known = board.read_query(
         "MATCH (c:Commit) WHERE c.sha IN $shas RETURN collect(c.sha) AS shas",
@@ -315,25 +312,53 @@ def _build_mcp_http_client(mcp_url: str) -> Any:
     )
 
 
-async def _record_commit_via_mcp_async(
-    mcp_url: str,
-    sha: str,
-    message: str,
-    files: list[str],
-) -> dict[str, Any]:
+def _missing_commit_args(
+    history: list[dict[str, Any]],
+    snapshot: dict[str, Any],
+    known: dict[str, Any],
+    *,
+    queued: bool = False,
+) -> list[dict[str, Any]]:
+    """Stop at the first stored SHA, then write parents before children for safe retries."""
+    missing = []
+    for commit in history:
+        if commit["sha"] in known:
+            break
+        missing.append(commit)
+
+    # Keep changed-file inference for a single live commit from a shared Git
+    # identity. During catch-up or replay, claims alone cannot identify its author.
+    allow_file_only = len(missing) == 1 and not queued
+    args = []
+    for commit in reversed(missing):
+        message = commit.get("message", "")
+        files = commit.get("files", [])
+        # Legacy queue entries have no author to credit in the activity feed.
+        author = commit.get("author", "")
+        task_id = infer_task_id_from_snapshot(
+            snapshot, message, files, author=author,
+            allow_file_only=allow_file_only,
+        )
+        args.append({
+            "sha": commit["sha"],
+            "message": message,
+            "files": files,
+            "task_id": task_id,
+            "agent": author,
+        })
+    return args
+
+
+async def _record_commit_via_mcp_async(mcp_url: str, history: list[dict[str, Any]]) -> dict[str, Any]:
     http_client = _build_mcp_http_client(mcp_url)
     if http_client is not None:
         async with http_client:
-            return await _run_mcp_record_commit(mcp_url, http_client, sha, message, files)
-    return await _run_mcp_record_commit(mcp_url, None, sha, message, files)
+            return await _run_mcp_record_commit(mcp_url, http_client, history)
+    return await _run_mcp_record_commit(mcp_url, None, history)
 
 
 async def _run_mcp_record_commit(
-    mcp_url: str,
-    http_client: Any,
-    sha: str,
-    message: str,
-    files: list[str],
+    mcp_url: str, http_client: Any, history: list[dict[str, Any]],
 ) -> dict[str, Any]:
     async with streamable_http_client(mcp_url, http_client=http_client) as streams:
         read_stream, write_stream = streams[0], streams[1]
@@ -343,25 +368,13 @@ async def _run_mcp_record_commit(
             if getattr(snap_res, "isError", False):
                 raise RuntimeError(f"MCP board_snapshot failed: {snap_res}")
             snapshot = _extract_tool_json(snap_res) or {}
-            task_id = infer_task_id_from_snapshot(snapshot, message, files)
-            args: dict[str, Any] = {
-                "sha": sha,
-                "message": message,
-                "files": files,
-                "task_id": task_id,
-            }
-            rec_res = await session.call_tool("record_commit", args)
-            if getattr(rec_res, "isError", False):
-                raise RuntimeError(f"MCP record_commit failed: {rec_res}")
-            recorded = _extract_tool_json(rec_res)
-            if not isinstance(recorded, dict):
-                recorded = {
-                    "sha": sha,
-                    "message": message,
-                    "files": files,
-                    "task_id": task_id,
-                }
-            return {**recorded, "via": "mcp", "server_url": mcp_url}
+            known = {c["sha"]: c for c in snapshot["commits"]}
+            for args in _missing_commit_args(history, snapshot, known):
+                rec_res = await session.call_tool("record_commit", args)
+                if getattr(rec_res, "isError", False):
+                    raise RuntimeError(f"MCP record_commit failed: {rec_res}")
+                known[args["sha"]] = _extract_tool_json(rec_res)
+            return {**known[history[0]["sha"]], "via": "mcp", "server_url": mcp_url}
 
 
 def _is_connection_error(exc: BaseException) -> bool:
@@ -500,10 +513,14 @@ class _QueueLock:
 
 def queue_pending_commit(store_path: str | Path, sha: str, message: str, files: list[str]) -> Path:
     """Durably append a commit the hook could not record; the server ingests it later."""
+    return _append_pending(store_path, {"sha": sha, "message": message, "files": files})
+
+
+def _append_pending(store_path: str | Path, entry: dict[str, Any]) -> Path:
     pending = pending_queue_path(store_path)
     with _QueueLock(store_path):
         with pending.open("a", encoding="utf-8") as fh:
-            fh.write(json.dumps({"sha": sha, "message": message, "files": files}) + "\n")
+            fh.write(json.dumps(entry) + "\n")
             fh.flush()
             os.fsync(fh.fileno())
     return pending
@@ -514,6 +531,7 @@ def _valid_entry(entry: Any) -> bool:
         isinstance(entry, dict)
         and isinstance(entry.get("sha"), str)
         and bool(entry["sha"].strip())
+        and isinstance(entry.get("author", ""), str)
         and isinstance(entry.get("message", ""), str)
         and isinstance(entry.get("files", []), list)
         and all(isinstance(f, str) for f in entry.get("files", []))
@@ -542,7 +560,7 @@ def drain_pending_commits(board: Board, store_path: str | Path) -> list[dict[str
             return []
         lines = draining.read_text(encoding="utf-8").splitlines()
 
-    entries: list[dict[str, Any]] = []
+    histories: list[list[dict[str, Any]]] = []
     bad: list[str] = []
     for line in lines:
         if not line.strip():
@@ -552,23 +570,23 @@ def drain_pending_commits(board: Board, store_path: str | Path) -> list[dict[str
         except ValueError:
             bad.append(line)
             continue
-        if _valid_entry(entry):
-            entries.append(entry)
+        # Older hooks queued one commit per line. New hooks queue a whole
+        # walk so the writer can apply the stored-SHA boundary when it drains.
+        history = entry.get("history", [entry]) if isinstance(entry, dict) else None
+        if isinstance(history, list) and history and all(_valid_entry(c) for c in history):
+            histories.append(history)
         else:
             bad.append(line)
 
     recorded: list[dict[str, Any]] = []
-    if entries:
+    if histories:
         snapshot = board.board_snapshot()
-        known = {c.get("sha") for c in snapshot.get("commits", []) if isinstance(c, dict)}
-        for entry in entries:
-            if entry["sha"] in known:
-                continue
-            message = entry.get("message", "")
-            files = list(entry.get("files", []))
-            task_id = infer_task_id_from_snapshot(snapshot, message, files)
-            recorded.append(board.record_commit(sha=entry["sha"], message=message, files=files, task_id=task_id))
-            known.add(entry["sha"])
+        known = {c["sha"]: c for c in snapshot["commits"]}
+        for history in histories:
+            for args in _missing_commit_args(history, snapshot, known, queued=True):
+                commit = board.record_commit(**args)
+                recorded.append(commit)
+                known[commit["sha"]] = commit
         board.flush()
     with _QueueLock(store_path):
         if bad:
@@ -588,7 +606,7 @@ def run_post_commit(
     store_path: str | Path | None = None,
     server_url: str | None = None,
 ) -> dict[str, Any]:
-    """Record HEAD commit via the running MCP server, else directly, else queue it.
+    """Record missing first-parent commits via MCP, the direct store, or the queue.
 
     The server URL comes from, in order: the explicit argument, AGENTBOARD_URL,
     the `.agentboard/<store>.server.json` file the server writes at startup
@@ -596,7 +614,8 @@ def run_post_commit(
     Agent shells often drop environment variables, so the discovery file keeps
     commits from silently missing the board.
     """
-    sha, message, files = read_git_head_commit(repo_path=repo_path)
+    history = _git_commits(repo_path, HOOK_HISTORY_LIMIT, "--first-parent", "--diff-merges=first-parent")
+    head = history[0]
 
     if store_path is not None:
         db_path = Path(store_path)
@@ -634,7 +653,7 @@ def run_post_commit(
         if not trusted and not _server_owns_store(mcp_url, db_path):
             continue
         try:
-            return asyncio.run(_record_commit_via_mcp_async(mcp_url, sha, message, files))
+            return asyncio.run(_record_commit_via_mcp_async(mcp_url, history))
         except BaseException as exc:
             if not _is_connection_error(exc):
                 raise
@@ -644,19 +663,18 @@ def run_post_commit(
         with Board.open(db_path) as board:
             drain_pending_commits(board, db_path)
             snapshot = board.board_snapshot()
-            task_id = infer_task_id_from_snapshot(snapshot, message, files)
-            recorded = board.record_commit(sha=sha, message=message, files=files, task_id=task_id)
+            known = {c["sha"]: c for c in snapshot["commits"]}
+            for args in _missing_commit_args(history, snapshot, known):
+                known[args["sha"]] = board.record_commit(**args)
+            recorded = known[head["sha"]]
             board.flush()
     except Exception as exc:
         if not _is_store_locked(exc):
             raise
-        queued = queue_pending_commit(db_path, sha, message, files)
-        task_id = parse_task_id_from_message(message)
+        queued = _append_pending(db_path, {"history": history})
         return {
-            "sha": sha,
-            "message": message,
-            "files": files,
-            "task_id": task_id,
+            **head,
+            "task_id": parse_task_id_from_message(head["message"]),
             "via": "queued",
             "queue_path": str(queued),
         }

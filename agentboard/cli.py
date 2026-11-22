@@ -487,8 +487,9 @@ def _cmd_hook_post_commit(args: argparse.Namespace) -> int:
         server_url=args.url,
     )
     task_str = f" task={result['task_id']}" if result.get("task_id") else ""
+    action = "Queued" if result["via"] == "queued" else "Synced"
     print(
-        f"Recorded commit {result['sha'][:8]}{task_str} "
+        f"{action} history through {result['sha'][:8]}{task_str} "
         f"({len(result.get('files', []))} files) via {result['via']}"
     )
     return 0
@@ -576,7 +577,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_hook_pc = hook_sub.add_parser(
         "post-commit",
-        help="Record HEAD commit to AgentBoard (via MCP server if reachable, else direct).",
+        help="Record HEAD and missing first-parent commits (up to 20, via MCP, direct store, or queue).",
     )
     p_hook_pc.add_argument("--repo", default=None, help="Path inside git repo (default cwd).")
     p_hook_pc.add_argument("--db", default=None, help="Path to directory store for direct fallback.")

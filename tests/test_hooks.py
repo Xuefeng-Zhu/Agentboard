@@ -7,6 +7,8 @@ import socket
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 import pytest
@@ -64,6 +66,9 @@ def test_parse_task_id_from_message() -> None:
     assert parse_task_id_from_message("refactor db layer\n\nTask: T-7") == "T-7"
     assert parse_task_id_from_message("wip\n\ntask: t-19\n") == "T-19"
     assert parse_task_id_from_message("feat: [T-abc123] custom id") == "T-abc123"
+    assert parse_task_id_from_message("T-3: implement API") == "T-3"
+    assert parse_task_id_from_message("Compare T-3 and T-4") is None
+    assert parse_task_id_from_message("[T-3] build CLI\n\nTask: T-4") is None
     assert parse_task_id_from_message("chore: format code without tag") is None
     assert parse_task_id_from_message("") is None
 
@@ -206,11 +211,8 @@ def test_post_commit_direct_path_in_temp_git_repo(tmp_path: Path) -> None:
     )
 
 
-def test_post_commit_via_running_mcp_server(tmp_path: Path) -> None:
-    repo = tmp_path / "repo"
-    _init_git_repo(repo)
-    store = tmp_path / "server_board"
-
+@contextmanager
+def _running_server(store: Path):
     mcp, worker = create_server(store)
     app = mcp.streamable_http_app(streamable_http_path="/mcp", json_response=True, host="127.0.0.1")
     port = _free_port()
@@ -225,6 +227,19 @@ def test_post_commit_via_running_mcp_server(tmp_path: Path) -> None:
             time.sleep(0.05)
         assert server.started, "uvicorn failed to start"
 
+        yield worker, f"http://127.0.0.1:{port}"
+    finally:
+        server.should_exit = True
+        t.join(timeout=5.0)
+        worker.close()
+
+
+def test_post_commit_via_running_mcp_server(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    store = tmp_path / "server_board"
+
+    with _running_server(store) as (worker, url):
         # Seed task and claim through the worker thread (server owns the store)
         worker.call(
             "plan_tasks",
@@ -237,7 +252,7 @@ def test_post_commit_via_running_mcp_server(tmp_path: Path) -> None:
         rec = run_post_commit(
             repo_path=repo,
             store_path=tmp_path / "should_not_be_opened",
-            server_url=f"http://127.0.0.1:{port}",
+            server_url=url,
         )
         assert rec["via"] == "mcp"
         assert rec["sha"] == sha
@@ -249,10 +264,6 @@ def test_post_commit_via_running_mcp_server(tmp_path: Path) -> None:
         assert len(snap["commits"]) == 1
         assert snap["commits"][0]["sha"] == sha
         assert snap["commits"][0]["task_id"] == "T-9"
-    finally:
-        server.should_exit = True
-        t.join(timeout=5.0)
-        worker.close()
 
 
 def test_post_commit_finds_server_via_server_json_and_queues_when_locked(
@@ -395,3 +406,107 @@ def test_default_port_server_for_another_store_is_not_used(tmp_path: Path, monke
         server.should_exit = True
         t.join(timeout=5)
         worker.close()
+
+
+@pytest.mark.parametrize("via", ["direct", "mcp", "queued"])
+def test_one_hook_recovers_two_same_second_commits(tmp_path, monkeypatch, via):
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    store = tmp_path / "board"
+    # The hook inherits the first agent's environment after the second commit.
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "opencode")
+    monkeypatch.setenv("GIT_AUTHOR_DATE", "2026-11-01T12:00:00Z")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2026-11-01T12:00:00Z")
+    url = f"http://127.0.0.1:{_free_port()}"
+    monkeypatch.setattr("agentboard.hooks.DEFAULT_AGENTBOARD_URL", url)
+
+    # A stored commit is a boundary, even if its own parent is missing.
+    _git_commit(repo, {"old": "old"}, "older than the hook")
+    boundary = _git_commit(repo, {"base": "base"}, "already imported")
+    with Board.open(store) as board:
+        board.record_commit(boundary, "already imported", ["base"], source="history")
+        board.plan_tasks([{"id": "T-3", "title": "API"}, {"id": "T-4", "title": "CLI"}])
+
+    first = _git_commit(repo, {"api.py": "api"}, "T-3 implement API")
+    second = _git_commit(repo, {"cli.py": "cli"}, "build CLI\n\nTask: T-4", {"GIT_AUTHOR_NAME": "codex"})
+    with ExitStack() as stack:
+        if via == "mcp":
+            _, url = stack.enter_context(_running_server(store))
+        elif via == "queued":
+            writer = stack.enter_context(Board.open(store))
+        for _ in range(2):
+            result = run_post_commit(repo, store_path=store, server_url=url)
+            assert (result["via"], result["sha"]) == (via, second)
+        if via == "queued":
+            writer.ingest_pending_commits(store)
+
+    with Board.open(store, read_only=True) as board:
+        commits = board.board_snapshot()["commits"]
+        assert {c["sha"]: (c["task_id"], c["files"], c["message"]) for c in commits} == {
+            boundary: (None, ["base"], "already imported"),
+            first: ("T-3", ["api.py"], "T-3 implement API"),
+            second: ("T-4", ["cli.py"], "build CLI\n\nTask: T-4"),
+        }
+        events = [e for e in board.list_events()["events"] if e["kind"] == "commit"]
+        assert [(e["details"]["sha"], e["agent"]) for e in events] == [(first, "opencode"), (second, "codex")]
+
+
+def test_first_hook_resumes_after_second_hook_finishes(tmp_path, monkeypatch):
+    import agentboard.hooks as hooks
+
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    store = tmp_path / "board"
+    with Board.open(store) as board:
+        board.plan_tasks([{"id": "T-4", "title": "CLI", "assigned_to": "codex", "status": "in_progress"}])
+        board.claim_files("codex", ["shared.py"], task_id="T-4")
+
+    # Both authors touch the same file. Only the second author holds its claim.
+    first = _git_commit(repo, {"shared.py": "api"}, "implement API", {"GIT_AUTHOR_NAME": "opencode"})
+    paused, resume = threading.Event(), threading.Event()
+    git_commits = hooks._git_commits
+
+    def delayed_read(*args):
+        if not paused.is_set():
+            paused.set()
+            assert resume.wait(10)
+        return git_commits(*args)
+
+    monkeypatch.setattr(hooks, "_git_commits", delayed_read)
+    monkeypatch.setattr(hooks, "_is_tcp_reachable", lambda url: False)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        late_hook = pool.submit(run_post_commit, repo, store_path=store)
+        try:
+            assert paused.wait(10)
+            second = _git_commit(repo, {"shared.py": "cli"}, "[T-4] implement CLI", {"GIT_AUTHOR_NAME": "codex"})
+            assert run_post_commit(repo, store_path=store)["sha"] == second
+        finally:
+            resume.set()
+        assert late_hook.result()["sha"] == second
+
+    with Board.open(store, read_only=True) as board:
+        commits = board.board_snapshot()["commits"]
+        assert [(c["sha"], c["task_id"]) for c in commits] == [(first, None), (second, "T-4")]
+        events = [e for e in board.list_events()["events"] if e["kind"] == "commit"]
+        assert [e["agent"] for e in events] == ["opencode", "codex"]
+
+
+def test_catchup_limit_and_first_parent_merge_diff(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    _init_git_repo(repo)
+    _git_commit(repo, {"base": "base"}, "base")
+    subprocess.run(["git", "checkout", "-qb", "side"], cwd=repo, check=True)
+    side = _git_commit(repo, {"feature": "side"}, "feature")
+    subprocess.run(["git", "checkout", "-q", "-"], cwd=repo, check=True)
+    main = _git_commit(repo, {"main": "main"}, "main")
+    subprocess.run(["git", "merge", "-qm", "merge feature", "side"], cwd=repo, check=True)
+
+    store = tmp_path / "board"
+    monkeypatch.setattr("agentboard.hooks.HOOK_HISTORY_LIMIT", 2)
+    monkeypatch.setattr("agentboard.hooks._is_tcp_reachable", lambda url: False)
+    result = run_post_commit(repo, store_path=store)
+    assert result["files"] == ["feature"]
+    with Board.open(store, read_only=True) as board:
+        commits = board.board_snapshot()["commits"]
+        assert {c["sha"] for c in commits} == {main, result["sha"]}
+        assert side != result["sha"]

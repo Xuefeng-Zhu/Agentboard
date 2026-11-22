@@ -1943,21 +1943,35 @@ class Board:
         files: list[str],
         task_id: str | None = None,
         *,
+        agent: str | None = None,
         source: str = "agent",
         created_at: str | None = None,
     ) -> dict[str, Any]:
-        """Record a git commit, the files it touched, and optionally the task that produced it."""
+        """Record a SHA once, preserving its original links and event on replay."""
         if not sha or not sha.strip():
             raise ValueError("Commit sha must be non-empty")
         now_iso = fmt_ts(utc_now())
-        unique_files = _file_paths(files)
 
         with self._tx(write=True):
+            existing = self._conn.execute(
+                """
+                MATCH (c:Commit {sha: $sha})
+                OPTIONAL MATCH (t:Task)-[:PRODUCED]->(c)
+                OPTIONAL MATCH (c)-[:TOUCHES]->(f:File)
+                RETURN c.sha AS sha, c.message AS message, c.created_at AS created_at,
+                       t.id AS task_id, collect(DISTINCT f.path) AS files
+                """,
+                {"sha": sha},
+            ).fetchall()
+            if existing:
+                stored = dict(existing[0])
+                stored["files"] = sorted(_clean_list(stored["files"]))
+                return stored
+
+            unique_files = _file_paths(files)
             row = self._conn.execute(
                 """
-                MERGE (c:Commit {sha: $sha})
-                ON CREATE SET c.message = $message, c.created_at = $created_at, c.source = $source
-                ON MATCH SET c.message = $message, c.source = $source
+                CREATE (c:Commit {sha: $sha, message: $message, created_at: $created_at, source: $source})
                 RETURN c.sha AS sha, c.message AS message, c.created_at AS created_at
                 """,
                 {"sha": sha, "message": message, "created_at": created_at or now_iso, "source": source},
@@ -1994,7 +2008,7 @@ class Board:
                 task_tag = f" [{task_id}]" if task_id else ""
                 self._record_event(
                     "commit",
-                    agent=commit_agent,
+                    agent=agent if agent is not None else commit_agent,
                     summary=f"commit {sha[:7]}{task_tag}: {message}",
                     details={
                         "sha": sha,

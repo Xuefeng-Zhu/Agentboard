@@ -241,8 +241,9 @@ def create_server(
         message: str,
         files: list[str],
         task_id: str | None = None,
+        agent: str | None = None,
     ) -> dict[str, Any]:
-        """Record a git commit, the files it touched, and optionally the task that produced it."""
+        """Record a SHA once with its changed files, optional task ID, and author (agent)."""
         await _ingest_pending()
         return await db_worker.acall(
             "record_commit",
@@ -250,6 +251,7 @@ def create_server(
             message,
             files,
             task_id=task_id,
+            agent=agent,
         )
 
     @mcp.tool()

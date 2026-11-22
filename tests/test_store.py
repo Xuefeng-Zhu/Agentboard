@@ -407,3 +407,19 @@ def test_plan_tasks_rolls_back_batch_closing_dependency_cycle() -> None:
         after = board.board_snapshot()
         for key in ("tasks", "agents", "files"):
             assert after[key] == before[key]
+
+
+@pytest.mark.parametrize("original_task", ["T-3", None])
+def test_record_commit_replay_preserves_original_record(tmp_path, original_task):
+    with Board.open(tmp_path / "board") as board:
+        board.plan_tasks([{"id": "T-3", "title": "API"}, {"id": "T-4", "title": "CLI"}])
+        original = board.record_commit("6693e33", "API", ["api.py"], original_task, agent="opencode")
+        before = board.board_snapshot()
+        replay = board.record_commit("6693e33", "CLI", ["cli.py"], "T-4", agent="codex", source="history")
+        assert replay == original
+        after = board.board_snapshot()
+        assert (after["commits"], after["files"], after["event_count"]) == (
+            before["commits"], before["files"], before["event_count"],
+        )
+        events = [e for e in board.list_events()["events"] if e["kind"] == "commit"]
+        assert [e["agent"] for e in events] == ["opencode"]

@@ -62,7 +62,7 @@ Read-only HTTP JSON endpoints (all serialized onto the single DB thread):
 
 [`demo/realrun/agentboard-realrun.mp4`](demo/realrun/agentboard-realrun.mp4) (1:51, 3x speed, voiceover) shows three different coding agent CLIs (Codex, Antigravity on Gemini 4 Neon, and opencode on GLM-5.3) building a small bookmark app, `linkshelf`, in one shared working tree, coordinated only through AgentBoard over MCP. Nothing is scripted: each agent got the same prompt ([`agent-prompt.md`](demo/realrun/agent-prompt.md)) and looped on `take_next`.
 
-- 7 tasks with dependencies, finished in about 5 minutes, with 7 commits split across all three agents ([`commits.txt`](demo/realrun/commits.txt)). The post-commit hook linked 6 of them; two agents committed within the same second and the hook read the other agent's `HEAD` (a known race in a shared working tree, being fixed).
+- 7 tasks with dependencies, finished in about 5 minutes, with 7 commits split across all three agents ([`commits.txt`](demo/realrun/commits.txt)). The committed run-8 store predates the race fix. Its hook linked 6 of the 7 commits after two agents committed in the same second. The hook now recovers missed commits from first-parent history.
 - 4 design decisions logged, 8 interface contracts declared, and one real contract conflict (opencode's CLI search) that was flagged and cleared.
 - Zero file collisions; all tests pass.
 - The resulting Relate store is committed at [`demo/realrun/board`](demo/realrun/board). Open it with `agentboard status --db demo/realrun/board` or point the dashboard at it.
@@ -95,7 +95,7 @@ python scripts/demo.py --dashboard --slow
 | `agentboard serve [--host HOST] [--port PORT] [--path PATH] [--db PATH]` | Run the MCP streamable-HTTP server and live browser dashboard owning the single writer connection. |
 | `agentboard dashboard [--host HOST] [--port PORT] [--db PATH] [--read-only] [--open]` | Serve the live browser dashboard at `http://127.0.0.1:8765/` alongside `/mcp` (or report if already running). |
 | `agentboard hook install [--repo PATH] [--db PATH]` | Idempotently install `.git/hooks/post-commit`, chaining any pre-existing hook (`post-commit.pre-agentboard`). |
-| `agentboard hook post-commit [--repo PATH] [--url URL] [--db PATH]` | Record `HEAD` commit sha, message, and `git diff-tree` files into AgentBoard. |
+| `agentboard hook post-commit [--repo PATH] [--url URL] [--db PATH]` | Record `HEAD` and catch up on missing first-parent commits. |
 
 ### Git post-commit hook
 
@@ -105,9 +105,9 @@ agentboard hook install
 
 On each `git commit`, the hook invokes `agentboard hook post-commit`:
 
-1. Reads `HEAD` sha, commit message, and changed files (`git diff-tree`).
-2. Resolves the producing task: first from `[T-<n>]` or `Task: T-<n>` in the commit message, otherwise the single `in_progress` task whose agent holds active `CLAIMS` on any changed file.
-3. Never opens the Relate store for writing while the server runs: if `AGENTBOARD_URL` (default `http://127.0.0.1:8765`) is reachable, it calls `record_commit` over MCP streamable HTTP using the `mcp` client; otherwise it falls back to opening `.agentboard/board` directly.
+1. Reads up to 20 commits on the first-parent history of `HEAD` in one Git invocation. It records missing commits oldest first, stopping the search at the first stored SHA. Replaying a SHA preserves its original links and activity event.
+2. Links each commit using its own message (`[T-3]`, `Task: T-3`, or a single plain ID such as `T-3`) and credits the Git author in the activity feed. For an untagged commit, a unique active task can be inferred from claims on the changed files. For catch-up or queued commits, the claim must also match the author. Unresolved commits have no task link.
+3. Sends records to the MCP server when reachable and otherwise opens the store directly. If another writer holds the store lock, the hook saves the history in `board.pending.jsonl` for the writer to ingest.
 
 ### MCP tools
 
