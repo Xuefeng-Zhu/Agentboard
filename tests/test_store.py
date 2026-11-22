@@ -389,3 +389,21 @@ def test_claims_in_older_stores_still_protect_file(tmp_path: Path) -> None:
         assert board.why("a.py")["current_claim"]["holder"] == "claude"
         assert board.claim_files("claude", ["a.py"])["granted"]
         assert [c["path"] for c in board.board_snapshot()["claims"]] == ["a.py"]
+
+
+def test_plan_tasks_rolls_back_batch_closing_dependency_cycle() -> None:
+    with Board.open(":memory:") as board:
+        board.plan_tasks([
+            {"id": "A", "title": "Original", "depends_on": ["B"]},
+            {"id": "B", "title": "Existing"},
+        ])
+        before = board.board_snapshot()
+        with pytest.raises(ValueError, match="Dependency cycle: A -> B -> C -> A"):
+            board.plan_tasks([
+                {"id": "A", "title": "Changed", "assigned_to": "new-agent", "touches": ["new.py"]},
+                {"id": "B", "title": "Changed", "depends_on": ["C"]},
+                {"id": "C", "title": "New", "depends_on": ["A"]},
+            ])
+        after = board.board_snapshot()
+        for key in ("tasks", "agents", "files"):
+            assert after[key] == before[key]

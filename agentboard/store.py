@@ -566,17 +566,29 @@ class Board:
             for item in prepared:
                 for dep_id in item["depends_on"]:
                     if dep_id == item["id"]:
-                        raise ValueError(f"Task {item['id']} cannot depend on itself")
-                    dep_rows = self._conn.execute(
+                        raise ValueError(f"Task cannot depend on itself (cycle: {dep_id} -> {dep_id})")
+                    endpoints = {"id": item["id"], "dep_id": dep_id}
+                    edge = self._conn.execute(
                         """
                         MATCH (t:Task {id: $id}), (dep:Task {id: $dep_id})
                         MERGE (t)-[:DEPENDS_ON]->(dep)
                         RETURN dep.id AS dep_id
                         """,
-                        {"id": item["id"], "dep_id": dep_id},
-                    ).fetchall()
-                    if not dep_rows:
+                        endpoints,
+                    )
+                    if not edge.fetchone():
                         raise ValueError(f"Dependency task not found: {dep_id}")
+                    if edge.stats["relationships_created"]:
+                        cycle = self._conn.execute(
+                            """
+                            MATCH (dep:Task {id: $dep_id}), (t:Task {id: $id})
+                            MATCH path = shortestPath((dep)-[:DEPENDS_ON*]->(t))
+                            RETURN [node IN nodes(path) | node.id] AS ids
+                            """,
+                            endpoints,
+                        ).fetchone()
+                        if cycle:
+                            raise ValueError("Dependency cycle: " + " -> ".join([*cycle["ids"], dep_id]))
 
         return results
 
