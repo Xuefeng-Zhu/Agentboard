@@ -23,5 +23,9 @@ ENV/
 .idea/
 .vscode/
 
+# Demo recordings & verification frames
+demo/*.webm
+demo/frames/
+
 # Note: .agentboard/ is intentionally NOT ignored so the Relate JSON
 # directory store (.agentboard/board) can be diffed and committed in git.

@@ -61,7 +61,7 @@ def _req(agent: str, tool: str, args: dict[str, Any]) -> None:
     print(f"  {_badge(agent)} {DIM}MCP →{RESET} {BOLD}{tool}{RESET}({compact})")
 
 
-def _free_port(preferred: int | None = None) -> int:
+def free_port(preferred: int | None = None) -> int:
     if preferred is not None:
         with socket.socket() as sock:
             try:
@@ -74,7 +74,7 @@ def _free_port(preferred: int | None = None) -> int:
         return int(sock.getsockname()[1])
 
 
-def _wait_for_port(host: str, port: int, timeout: float = 10.0) -> None:
+def wait_for_port(host: str, port: int, timeout: float = 10.0) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -83,6 +83,66 @@ def _wait_for_port(host: str, port: int, timeout: float = 10.0) -> None:
         except OSError:
             time.sleep(0.05)
     raise RuntimeError(f"AgentBoard server did not become ready on {host}:{port} within {timeout}s")
+
+
+def prepare_temp_board(source_board: Path, target_board: Path) -> Path:
+    """Copy `.agentboard/board` into a temp directory and ensure demo claims are fresh."""
+    if source_board.exists():
+        shutil.copytree(source_board, target_board)
+        with Board.open(target_board) as board:
+            if not board.board_snapshot()["claims"]:
+                seed_demo_board(board)
+                board.flush()
+    else:
+        with Board.open(target_board) as board:
+            seed_demo_board(board)
+            board.flush()
+    return target_board
+
+
+def start_demo_server(
+    board_path: Path,
+    *,
+    host: str = "127.0.0.1",
+    port: int,
+    timeout: float = 10.0,
+) -> subprocess.Popen[str]:
+    """Spawn `agentboard serve` against `board_path` and wait until it listens."""
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "agentboard.cli",
+            "serve",
+            "--db",
+            str(board_path),
+            "--host",
+            host,
+            "--port",
+            str(port),
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        wait_for_port(host, port, timeout=timeout)
+    except Exception:
+        stop_demo_server(proc)
+        raise
+    return proc
+
+
+def stop_demo_server(proc: subprocess.Popen[str]) -> None:
+    """Gracefully terminate a spawned demo server subprocess."""
+    if proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=5.0)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=2.0)
 
 
 def _extract_json(result: Any) -> Any:
@@ -101,7 +161,7 @@ def _extract_json(result: Any) -> Any:
     return None
 
 
-async def _connect_agent(
+async def connect_agent(
     stack: AsyncExitStack,
     mcp_url: str,
 ) -> ClientSession:
@@ -119,7 +179,7 @@ async def _connect_agent(
     return session
 
 
-async def _call(session: ClientSession, tool: str, args: dict[str, Any]) -> Any:
+async def call_mcp(session: ClientSession, tool: str, args: dict[str, Any]) -> Any:
     res = await session.call_tool(tool, args)
     if getattr(res, "isError", False):
         raise RuntimeError(f"Tool {tool} returned error: {res}")
@@ -131,123 +191,133 @@ async def _pause(seconds: float) -> None:
         await asyncio.sleep(seconds)
 
 
-async def run_demo_scenario(mcp_url: str, *, step_delay: float = 0.0) -> None:
-    async with AsyncExitStack() as shared_stack:
-        codex = await _connect_agent(shared_stack, mcp_url)
-        gemini = await _connect_agent(shared_stack, mcp_url)
+# ---- Importable scenario steps ----
 
-        async with AsyncExitStack() as claude_stack:
-            claude = await _connect_agent(claude_stack, mcp_url)
 
+async def step_claim_conflict(codex: ClientSession, *, verbose: bool = True) -> dict[str, Any]:
+    """Step 1: Codex tries to claim a file Claude holds -> conflict + unblocked alternatives."""
+    claim_args = {
+        "agent": "codex",
+        "paths": ["backend/api/todos.py"],
+        "task_id": "T-4",
+    }
+    if verbose:
+        _header(1, "File claim conflict + alternative task suggestions")
+        _req("codex", "claim_files", claim_args)
+    claim_res = await call_mcp(codex, "claim_files", claim_args)
+    assert claim_res["conflict"] is True and claim_res["granted"] is False
+    if verbose:
+        print(
+            f"  {RED}{BOLD}✗ CONFLICT:{RESET} {BOLD}backend/api/todos.py{RESET} "
+            f"is held by {_badge(claim_res['holder'])} on {BOLD}{claim_res['task_id']}{RESET} "
+            f"({claim_res['task_title']})",
+            flush=True,
+        )
+        alts = claim_res.get("alternatives", [])
+        alt_summary = ", ".join(f"{a['id']} ({a['title']})" for a in alts)
+        print(f"  {GREEN}↳ Unblocked alternatives:{RESET} {alt_summary}", flush=True)
+    return claim_res
+
+
+async def step_whats_blocking_me(gemini: ClientSession, *, verbose: bool = True) -> dict[str, Any]:
+    """Step 2: Gemini asks whats_blocking_me (multi-hop DEPENDS_ON traversal)."""
+    block_args = {"agent": "gemini"}
+    if verbose:
+        _header(2, "Dependency traversal: whats_blocking_me")
+        _req("gemini", "whats_blocking_me", block_args)
+    block_res = await call_mcp(gemini, "whats_blocking_me", block_args)
+    if verbose:
+        for b in block_res.get("deepest_blockers", []):
+            owner = b["assigned_to"] or f"{YELLOW}unassigned{RESET}"
             print(
-                f"  {GREEN}✓{RESET} Connected 3 MCP HTTP clients: "
-                f"{_badge('claude')}, {_badge('codex')}, {_badge('gemini')} → {DIM}{mcp_url}{RESET}",
+                f"  {YELLOW}⛔ Blocker {BOLD}{b['id']}{RESET}: {b['title']} "
+                f"{DIM}[status={b['status']}, owner={owner}, depth={b['depth']}, blocks={b['blocks']}]{RESET}",
                 flush=True,
             )
-            await _pause(step_delay)
+    return block_res
 
-            # Step 1: Codex tries to claim a file Claude holds -> conflict + alternatives
-            _header(1, "File claim conflict + alternative task suggestions")
-            claim_args = {
-                "agent": "codex",
-                "paths": ["backend/api/todos.py"],
-                "task_id": "T-4",
-            }
-            _req("codex", "claim_files", claim_args)
-            claim_res = await _call(codex, "claim_files", claim_args)
-            assert claim_res["conflict"] is True and claim_res["granted"] is False
-            print(
-                f"  {RED}{BOLD}✗ CONFLICT:{RESET} {BOLD}backend/api/todos.py{RESET} "
-                f"is held by {_badge(claim_res['holder'])} on {BOLD}{claim_res['task_id']}{RESET} "
-                f"({claim_res['task_title']})",
-                flush=True,
-            )
-            alts = claim_res.get("alternatives", [])
-            alt_summary = ", ".join(f"{a['id']} ({a['title']})" for a in alts)
-            print(f"  {GREEN}↳ Unblocked alternatives:{RESET} {alt_summary}", flush=True)
-            await _pause(step_delay)
 
-            # Step 2: Gemini asks whats_blocking_me
-            _header(2, "Dependency traversal: whats_blocking_me")
-            block_args = {"agent": "gemini"}
-            _req("gemini", "whats_blocking_me", block_args)
-            block_res = await _call(gemini, "whats_blocking_me", block_args)
-            deepest = block_res.get("deepest_blockers", [])
-            for b in deepest:
-                owner = b["assigned_to"] or f"{YELLOW}unassigned{RESET}"
-                print(
-                    f"  {YELLOW}⛔ Blocker {BOLD}{b['id']}{RESET}: {b['title']} "
-                    f"{DIM}[status={b['status']}, owner={owner}, depth={b['depth']}, blocks={b['blocks']}]{RESET}",
-                    flush=True,
-                )
-            await _pause(step_delay)
-
-            # Step 3: Claude logs an architectural decision (embedded in Relate vector index)
-            _header(3, "Log architectural decision (auto-embedded in Relate vector index)")
-            dec_args = {
-                "agent": "claude",
-                "summary": "Do not cache todos in process memory; use Redis or DB query cache",
-                "rationale": (
-                    "In-memory caching drifts across uvicorn workers and breaks optimistic UI "
-                    "consistency after writes; use Redis with TTL invalidation if caching is needed."
-                ),
-                "about_paths": ["backend/api/todos.py", "backend/db.py"],
-                "about_task": "T-3",
-            }
-            _req("claude", "log_decision", {
+async def step_log_decision(claude: ClientSession, *, verbose: bool = True) -> dict[str, Any]:
+    """Step 3: Claude logs an architectural decision (auto-embedded in Relate vector index)."""
+    dec_args = {
+        "agent": "claude",
+        "summary": "Do not cache todos in process memory; use Redis or DB query cache",
+        "rationale": (
+            "In-memory caching drifts across uvicorn workers and breaks optimistic UI "
+            "consistency after writes; use Redis with TTL invalidation if caching is needed."
+        ),
+        "about_paths": ["backend/api/todos.py", "backend/db.py"],
+        "about_task": "T-3",
+    }
+    if verbose:
+        _header(3, "Log architectural decision (auto-embedded in Relate vector index)")
+        _req(
+            "claude",
+            "log_decision",
+            {
                 "agent": dec_args["agent"],
                 "summary": dec_args["summary"],
                 "about_paths": dec_args["about_paths"],
                 "about_task": dec_args["about_task"],
-            })
-            dec_res = await _call(claude, "log_decision", dec_args)
+            },
+        )
+    dec_res = await call_mcp(claude, "log_decision", dec_args)
+    if verbose:
+        print(
+            f"  {GREEN}✓ Recorded {BOLD}{dec_res['id']}{RESET} by {_badge('claude')} "
+            f"{DIM}about={dec_res['about_paths']} task={dec_res['about_task']}{RESET}",
+            flush=True,
+        )
+    return dec_res
+
+
+async def step_recall_decisions(codex: ClientSession, *, verbose: bool = True) -> dict[str, Any]:
+    """Step 4: Codex calls recall_decisions('should we cache in memory?')."""
+    recall_args = {"query": "should we cache in memory?", "k": 3}
+    if verbose:
+        _header(4, "Semantic recall + 1-hop graph expansion (native Relate SEARCH)")
+        _req("codex", "recall_decisions", recall_args)
+    recall_res = await call_mcp(codex, "recall_decisions", recall_args)
+    if verbose:
+        print(
+            f"  {DIM}backend={recall_res['backend']} embedder={recall_res['embedder']}{RESET}",
+            flush=True,
+        )
+        for rank, item in enumerate(recall_res.get("results", []), start=1):
+            status_tag = (
+                f"{GREEN}ACTIVE{RESET}"
+                if item["active"]
+                else f"{RED}SUPERSEDED by {','.join(item['superseded_by'])}{RESET}"
+            )
+            shas = [c["sha"][:7] for c in item.get("commits", [])]
             print(
-                f"  {GREEN}✓ Recorded {BOLD}{dec_res['id']}{RESET} by {_badge('claude')} "
-                f"{DIM}about={dec_res['about_paths']} task={dec_res['about_task']}{RESET}",
+                f"  {BOLD}#{rank}{RESET} {CYAN}score={item['score']:.4f}{RESET} "
+                f"{BOLD}{item['id']}{RESET} [{status_tag}] ({item['agent']}): {item['summary']}",
                 flush=True,
             )
-            await _pause(step_delay)
-
-            # Step 4: Codex calls recall_decisions("should we cache in memory?")
-            _header(4, "Semantic recall + 1-hop graph expansion (native Relate SEARCH)")
-            recall_args = {"query": "should we cache in memory?", "k": 3}
-            _req("codex", "recall_decisions", recall_args)
-            recall_res = await _call(codex, "recall_decisions", recall_args)
             print(
-                f"  {DIM}backend={recall_res['backend']} embedder={recall_res['embedder']}{RESET}",
+                f"      {DIM}files={item['about_paths']} tasks={item['about_tasks']} commits={shas}{RESET}",
                 flush=True,
             )
-            for rank, item in enumerate(recall_res.get("results", []), start=1):
-                status_tag = (
-                    f"{GREEN}ACTIVE{RESET}"
-                    if item["active"]
-                    else f"{RED}SUPERSEDED by {','.join(item['superseded_by'])}{RESET}"
-                )
-                shas = [c["sha"][:7] for c in item.get("commits", [])]
-                print(
-                    f"  {BOLD}#{rank}{RESET} {CYAN}score={item['score']:.4f}{RESET} "
-                    f"{BOLD}{item['id']}{RESET} [{status_tag}] ({item['agent']}): {item['summary']}",
-                    flush=True,
-                )
-                print(
-                    f"      {DIM}files={item['about_paths']} tasks={item['about_tasks']} commits={shas}{RESET}",
-                    flush=True,
-                )
-            await _pause(step_delay)
+    return recall_res
 
-        # Step 5: Claude dies (inner stack exited) -> Codex calls handoff to take over
+
+async def step_handoff(codex: ClientSession, *, verbose: bool = True) -> dict[str, Any]:
+    """Step 5: Claude disconnects -> Codex calls handoff to take over with full context."""
+    handoff_args = {
+        "from_agent": "claude",
+        "to_agent": "codex",
+        "note": "Claude disconnected mid-task; Codex taking over T-3 endpoints",
+    }
+    if verbose:
         _header(5, "Agent failure & handoff context transfer")
         print(
             f"  {RED}✖ {_badge('claude')} {RED}session disconnected (context limit / crash){RESET}",
             flush=True,
         )
-        handoff_args = {
-            "from_agent": "claude",
-            "to_agent": "codex",
-            "note": "Claude disconnected mid-task; Codex taking over T-3 endpoints",
-        }
         _req("codex", "handoff", handoff_args)
-        handoff_res = await _call(codex, "handoff", handoff_args)
+    handoff_res = await call_mcp(codex, "handoff", handoff_args)
+    if verbose:
         tasks_str = ", ".join(f"{t['id']} ({t['title']})" for t in handoff_res["open_tasks"])
         claims_str = ", ".join(c["path"] for c in handoff_res["claimed_files"])
         active_decs = [d["id"] for d in handoff_res["recent_decisions"]]
@@ -259,6 +329,38 @@ async def run_demo_scenario(mcp_url: str, *, step_delay: float = 0.0) -> None:
         print(f"  {GREEN}✓ Transferred claims:{RESET} {claims_str}", flush=True)
         print(f"  {GREEN}✓ Active decisions:{RESET}   {active_decs}", flush=True)
         print(f"  {YELLOW}↳ Rejected history:{RESET}  {rejected_decs}", flush=True)
+    return handoff_res
+
+
+async def run_demo_scenario(mcp_url: str, *, step_delay: float = 0.0) -> None:
+    async with AsyncExitStack() as shared_stack:
+        codex = await connect_agent(shared_stack, mcp_url)
+        gemini = await connect_agent(shared_stack, mcp_url)
+
+        async with AsyncExitStack() as claude_stack:
+            claude = await connect_agent(claude_stack, mcp_url)
+
+            print(
+                f"  {GREEN}✓{RESET} Connected 3 MCP HTTP clients: "
+                f"{_badge('claude')}, {_badge('codex')}, {_badge('gemini')} → {DIM}{mcp_url}{RESET}",
+                flush=True,
+            )
+            await _pause(step_delay)
+
+            await step_claim_conflict(codex)
+            await _pause(step_delay)
+
+            await step_whats_blocking_me(gemini)
+            await _pause(step_delay)
+
+            await step_log_decision(claude)
+            await _pause(step_delay)
+
+            await step_recall_decisions(codex)
+            await _pause(step_delay)
+
+        # Inner stack exited: Claude disconnected -> Codex takes over via handoff
+        await step_handoff(codex)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -296,43 +398,14 @@ def main(argv: list[str] | None = None) -> int:
     print(f"{BOLD}{BLUE}╚══════════════════════════════════════════════════════════════╝{RESET}")
 
     with tempfile.TemporaryDirectory(prefix="agentboard-demo-") as tmp_dir:
-        tmp_board = Path(tmp_dir) / "board"
-        if source_board.exists():
-            shutil.copytree(source_board, tmp_board)
-            # Ensure claims in the temp copy are fresh if running against an older board
-            with Board.open(tmp_board) as board:
-                if not board.board_snapshot()["claims"]:
-                    seed_demo_board(board)
-                    board.flush()
-        else:
-            with Board.open(tmp_board) as board:
-                seed_demo_board(board)
-                board.flush()
-
+        tmp_board = prepare_temp_board(source_board, Path(tmp_dir) / "board")
         preferred_port = args.port if args.port is not None else (8765 if args.dashboard else None)
-        port = _free_port(preferred=preferred_port)
+        port = free_port(preferred=preferred_port)
         dashboard_url = f"http://127.0.0.1:{port}/"
         mcp_url = f"http://127.0.0.1:{port}/mcp"
 
-        proc = subprocess.Popen(
-            [
-                sys.executable,
-                "-m",
-                "agentboard.cli",
-                "serve",
-                "--db",
-                str(tmp_board),
-                "--host",
-                "127.0.0.1",
-                "--port",
-                str(port),
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
+        proc = start_demo_server(tmp_board, host="127.0.0.1", port=port)
         try:
-            _wait_for_port("127.0.0.1", port, timeout=10.0)
             if args.dashboard:
                 print(
                     f"\n  {BOLD}{CYAN}Dashboard URL:{RESET} {BOLD}{dashboard_url}{RESET}"
@@ -364,12 +437,7 @@ def main(argv: list[str] | None = None) -> int:
                 finally:
                     signal.signal(signal.SIGTERM, prev_sigterm)
         finally:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5.0)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=2.0)
+            stop_demo_server(proc)
 
     print()
     return 0
