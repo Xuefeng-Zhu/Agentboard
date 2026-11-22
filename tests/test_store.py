@@ -358,3 +358,34 @@ def test_replan_preserves_status_unless_explicitly_changed() -> None:
         revised = board.plan_tasks([{**spec, "title": "Revised"}])[0]
         assert (revised["title"], revised["status"]) == ("Revised", "in_progress")
         assert board.plan_tasks([{**spec, "status": "blocked"}])[0]["status"] == "blocked"
+
+
+def test_claims_and_declarations_use_canonical_paths() -> None:
+    with Board.open(":memory:") as board:
+        task = board.plan_tasks([{"id": "T", "title": "Edit", "files": ["./src//a.py"]}])[0]
+        assert task["touches"] == ["src/a.py"]
+        win = board.claim_files("claude", ["src/a.py", "./src/sub/../a.py"], task_id="T")
+        assert win["paths"] == ["src/a.py"]
+        assert board.claim_files("codex", ["./src//a.py"])["holder"] == "claude"
+        assert board.why("src//a.py")["current_claim"]["holder"] == "claude"
+        assert board.release("claude", "./src/a.py")["released"] == ["src/a.py"]
+        for bad in ("/src/a.py", "src/../../a.py", "../a.py"):
+            with pytest.raises(ValueError, match="repository-relative"):
+                board.claim_files("codex", [bad])
+            with pytest.raises(ValueError, match="repository-relative"):
+                board.plan_tasks([{"title": "Bad path", "touches": [bad]}])
+
+
+def test_claims_in_older_stores_still_protect_file(tmp_path: Path) -> None:
+    store = tmp_path / "board"
+    with Board.open(store) as board, board._tx():
+        board._conn.execute("""
+            CREATE (:Agent {name: 'claude'})-[:CLAIMS {
+                file_path: './a.py', expires_at: '2099', since: '2020'
+            }]->(:File {path: './a.py'})
+        """)
+    with Board.open(store) as board:
+        assert board.claim_files("codex", ["a.py"])["holder"] == "claude"
+        assert board.why("a.py")["current_claim"]["holder"] == "claude"
+        assert board.claim_files("claude", ["a.py"])["granted"]
+        assert [c["path"] for c in board.board_snapshot()["claims"]] == ["a.py"]

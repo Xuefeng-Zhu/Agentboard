@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
 import uuid
+from collections import defaultdict
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Iterator
 
 import relate
@@ -64,6 +66,22 @@ def _dedupe_preserve_order(items: list[str]) -> list[str]:
     return out
 
 
+def _file_path(path: str) -> str:
+    normalized = posixpath.normpath(path)
+    if (
+        posixpath.isabs(normalized)
+        or PureWindowsPath(path).is_absolute()
+        or normalized in (".", "..")
+        or normalized.startswith("../")
+    ):
+        raise ValueError(f"Expected a repository-relative file path, got {path!r}")
+    return normalized
+
+
+def _file_paths(paths: list[str]) -> list[str]:
+    return _dedupe_preserve_order([_file_path(path) for path in paths if path])
+
+
 def _strip_cypher_literals(cypher: str) -> str:
     return _STRING_OR_COMMENT_RE.sub(" ", cypher)
 
@@ -104,6 +122,22 @@ class Board:
             self._conn.autocommit = False
             self.backfill_embeddings()
             self._event_seq = self._load_max_event_seq()
+
+        # Older stores may link claims and history to noncanonical File nodes.
+        # New writes use canonical paths, so these aliases only need loading once.
+        self._path_aliases: dict[str, list[str]] = defaultdict(list)
+        with self._tx(write=False):
+            for row in self._conn.execute("MATCH (f:File) RETURN f.path AS path").fetchall():
+                raw = row["path"]
+                try:
+                    path = _file_path(raw)
+                except ValueError:
+                    continue
+                if path != raw:
+                    self._path_aliases[path].append(raw)
+
+    def _stored_paths(self, paths: list[str]) -> list[str]:
+        return paths + [alias for path in paths for alias in self._path_aliases.get(path, ())]
 
     @classmethod
     def open(
@@ -441,7 +475,7 @@ class Board:
                 )
             task_id = spec.get("id") or f"T-{uuid.uuid4().hex[:8]}"
             depends_on = _dedupe_preserve_order(list(spec.get("depends_on") or []))
-            touches = _dedupe_preserve_order(
+            touches = _file_paths(
                 list(spec.get("touches") or spec.get("files") or [])
             )
             assigned_to = spec.get("assigned_to")
@@ -621,7 +655,7 @@ class Board:
         ttl_minutes: float = 30.0,
     ) -> dict[str, Any]:
         """Atomically claim files for an agent, or return a conflict with alternatives."""
-        unique_paths = _dedupe_preserve_order([p for p in paths if p])
+        unique_paths = _file_paths(paths)
         now_dt = utc_now()
         now_iso = fmt_ts(now_dt)
         expires_iso = fmt_ts(now_dt + timedelta(minutes=ttl_minutes))
@@ -676,13 +710,13 @@ class Board:
                        t.title AS task_title, r.since AS since, r.expires_at AS expires_at
                 ORDER BY f.path ASC
                 """,
-                {"paths": unique_paths, "agent": agent, "now": now_iso},
+                {"paths": self._stored_paths(unique_paths), "agent": agent, "now": now_iso},
             ).fetchall()
 
             if conflict_rows:
                 conflicts = [
                     {
-                        "path": r["path"],
+                        "path": _file_path(r["path"]),
                         "holder": r["holder"],
                         "task_id": r["task_id"],
                         "task_title": r["task_title"],
@@ -753,6 +787,14 @@ class Board:
                     "conflicts": conflicts,
                     "alternatives": alternatives,
                 }
+
+            aliases = [alias for path in unique_paths for alias in self._path_aliases.get(path, ())]
+            if aliases:
+                self._conn.execute(
+                    "MATCH (:Agent {name: $agent})-[c:CLAIMS]->(f:File) "
+                    "WHERE f.path IN $aliases DELETE c",
+                    {"agent": agent, "aliases": aliases},
+                )
 
             for path in unique_paths:
                 existing = self._conn.execute(
@@ -868,7 +910,7 @@ class Board:
                     RETURN path
                     ORDER BY path ASC
                     """,
-                    {"agent": agent, "paths": path_list},
+                    {"agent": agent, "paths": self._stored_paths(_file_paths(path_list))},
                 ).fetchall()
 
             released_paths = [r["path"] for r in rows]
@@ -900,7 +942,7 @@ class Board:
             raise ValueError("Decision summary must be non-empty")
         dec_id = decision_id or f"D-{uuid.uuid4().hex[:8]}"
         now_iso = fmt_ts(utc_now())
-        paths = _dedupe_preserve_order(list(about_paths or []))
+        paths = _file_paths(about_paths or [])
         dim = int(self._embedder.dimensions)
         embedding = self._embedder.embed(decision_embedding_text(summary, rationale))
 
@@ -990,11 +1032,14 @@ class Board:
 
     def why(self, path: str) -> dict[str, Any]:
         """Explain why a file is the way it is: decisions (with agents), commits, claim, and tasks."""
+        path = _file_path(path)
+        stored_paths = self._stored_paths([path])
         now_iso = fmt_ts(utc_now())
         with self._tx(write=False):
             dec_rows = self._conn.execute(
                 """
-                MATCH (a:Agent)-[:DECIDED]->(d:Decision)-[:ABOUT]->(f:File {path: $path})
+                MATCH (a:Agent)-[:DECIDED]->(d:Decision)-[:ABOUT]->(f:File)
+                WHERE f.path IN $paths
                 OPTIONAL MATCH (d)-[:SUPERSEDES]->(older:Decision)
                 OPTIONAL MATCH (newer:Decision)-[:SUPERSEDES]->(d)
                 RETURN d.id AS id, d.summary AS summary, d.rationale AS rationale,
@@ -1003,7 +1048,7 @@ class Board:
                        collect(DISTINCT newer.id) AS superseded_by
                 ORDER BY d.created_at ASC, d.id ASC
                 """,
-                {"path": path},
+                {"paths": stored_paths},
             ).fetchall()
 
             decisions = []
@@ -1024,14 +1069,16 @@ class Board:
 
             commit_rows = self._conn.execute(
                 """
-                MATCH (c:Commit)-[:TOUCHES]->(f:File {path: $path})
+                MATCH (c:Commit)-[:TOUCHES]->(f:File)
+                WHERE f.path IN $paths
+                WITH DISTINCT c
                 OPTIONAL MATCH (t:Task)-[:PRODUCED]->(c)
                 OPTIONAL MATCH (t)-[:ASSIGNED_TO]->(a:Agent)
                 RETURN c.sha AS sha, c.message AS message, c.created_at AS created_at,
                        t.id AS task_id, t.title AS task_title, a.name AS agent
                 ORDER BY c.created_at ASC, c.sha ASC
                 """,
-                {"path": path},
+                {"paths": stored_paths},
             ).fetchall()
 
             commits = [
@@ -1048,13 +1095,13 @@ class Board:
 
             claim_rows = self._conn.execute(
                 """
-                MATCH (a:Agent)-[r:CLAIMS]->(f:File {path: $path})
-                WHERE r.expires_at > $now
+                MATCH (a:Agent)-[r:CLAIMS]->(f:File)
+                WHERE f.path IN $paths AND r.expires_at > $now
                 OPTIONAL MATCH (t:Task {id: r.task_id})
                 RETURN a.name AS holder, r.task_id AS task_id, t.title AS task_title,
                        r.since AS since, r.expires_at AS expires_at
                 """,
-                {"path": path, "now": now_iso},
+                {"paths": stored_paths, "now": now_iso},
             ).fetchall()
 
             current_claim = (
@@ -1071,12 +1118,14 @@ class Board:
 
             task_rows = self._conn.execute(
                 """
-                MATCH (t:Task)-[:TOUCHES]->(f:File {path: $path})
+                MATCH (t:Task)-[:TOUCHES]->(f:File)
+                WHERE f.path IN $paths
+                WITH DISTINCT t
                 OPTIONAL MATCH (t)-[:ASSIGNED_TO]->(a:Agent)
                 RETURN t.id AS id, t.title AS title, t.status AS status, a.name AS assigned_to
                 ORDER BY t.created_at ASC, t.id ASC
                 """,
-                {"path": path},
+                {"paths": stored_paths},
             ).fetchall()
 
             tasks = [
@@ -1589,7 +1638,7 @@ class Board:
         if not sha or not sha.strip():
             raise ValueError("Commit sha must be non-empty")
         now_iso = fmt_ts(utc_now())
-        unique_files = _dedupe_preserve_order([f for f in files if f])
+        unique_files = _file_paths(files)
 
         with self._tx(write=True):
             row = self._conn.execute(
