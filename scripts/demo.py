@@ -3,7 +3,7 @@
 
 Starts `agentboard serve` in a subprocess on a temporary copy of `.agentboard/board`,
 connects three independent MCP streamable-HTTP clients (claude, codex, gemini),
-and walks through 5 real coordination scenarios with compact, colored output.
+and walks through six scripted coordination scenarios with compact, colored output.
 """
 
 from __future__ import annotations
@@ -302,15 +302,38 @@ async def step_recall_decisions(codex: ClientSession, *, verbose: bool = True) -
     return recall_res
 
 
+async def step_contract_conflict(claude: ClientSession, codex: ClientSession, hold: float) -> None:
+    """Show the mismatch on the dashboard until the provider redeclares its fields."""
+    _header(5, "Scripted contract mismatch and resolution")
+    api = {"agent": "claude", "task_id": "T-3", "interface": "GET /api/todos"}
+    ui = {"agent": "codex", "task_id": "T-4", "interface": "GET /api/todos"}
+    provider = {**api, "provides": ["todos[]", "count"]}
+    consumer = {**ui, "requires": ["items[]", "count"]}
+    _req("claude", "declare_interface", provider)
+    await call_mcp(claude, "declare_interface", provider)
+    _req("codex", "declare_interface", consumer)
+    declared = await call_mcp(codex, "declare_interface", consumer)
+    conflict, = declared["conflicts"]
+    assert conflict["status"] == "mismatch" and conflict["missing"] == ["items[]"]
+    print(f"  {RED}T-4 requires items[] from T-3. Click the red dashed edge to inspect.{RESET}", flush=True)
+    await _pause(hold)
+
+    provider["provides"] = ["items[]", "count"]
+    _req("claude", "declare_interface", provider)
+    fixed = await call_mcp(claude, "declare_interface", provider)
+    assert fixed["conflicts"] == [] and fixed["resolved_conflicts"] == [conflict]
+    print(f"  {GREEN}T-3 now provides items[]. The conflict is cleared.{RESET}", flush=True)
+
+
 async def step_handoff(codex: ClientSession, *, verbose: bool = True) -> dict[str, Any]:
-    """Step 5: Claude disconnects -> Codex calls handoff to take over with full context."""
+    """Step 6: Claude disconnects -> Codex calls handoff to take over with full context."""
     handoff_args = {
         "from_agent": "claude",
         "to_agent": "codex",
         "note": "Claude disconnected mid-task; Codex taking over T-3 endpoints",
     }
     if verbose:
-        _header(5, "Agent failure & handoff context transfer")
+        _header(6, "Agent failure & handoff context transfer")
         print(
             f"  {RED}✖ {_badge('claude')} {RED}session disconnected (context limit / crash){RESET}",
             flush=True,
@@ -332,7 +355,7 @@ async def step_handoff(codex: ClientSession, *, verbose: bool = True) -> dict[st
     return handoff_res
 
 
-async def run_demo_scenario(mcp_url: str, *, step_delay: float = 0.0) -> None:
+async def run_demo_scenario(mcp_url: str, *, step_delay: float = 0.0, dashboard: bool = False) -> None:
     async with AsyncExitStack() as shared_stack:
         codex = await connect_agent(shared_stack, mcp_url)
         gemini = await connect_agent(shared_stack, mcp_url)
@@ -357,6 +380,10 @@ async def run_demo_scenario(mcp_url: str, *, step_delay: float = 0.0) -> None:
             await _pause(step_delay)
 
             await step_recall_decisions(codex)
+            await _pause(step_delay)
+
+            # Allow at least two dashboard polls to render the mismatch before fixing it.
+            await step_contract_conflict(claude, codex, max(step_delay, 2.5 if dashboard else 0))
             await _pause(step_delay)
 
         # Inner stack exited: Claude disconnected -> Codex takes over via handoff
@@ -412,7 +439,7 @@ def main(argv: list[str] | None = None) -> int:
                     f"  {DIM}(MCP: {mcp_url}){RESET}\n",
                     flush=True,
                 )
-            asyncio.run(run_demo_scenario(mcp_url, step_delay=step_delay))
+            asyncio.run(run_demo_scenario(mcp_url, step_delay=step_delay, dashboard=args.dashboard))
             elapsed = time.monotonic() - started
             print(f"\n{GREEN}{BOLD}✓ Demo completed cleanly in {elapsed:.2f}s{RESET}", flush=True)
 
