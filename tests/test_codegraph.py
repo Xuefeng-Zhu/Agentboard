@@ -393,3 +393,15 @@ def test_log_decision_keeps_unindexed_symbol(tmp_path):
     assert out["about_symbols"] == []
     assert out["unresolved_symbols"] == [{"symbol": "BookmarkStore", "matches": 0}]
     board.close()
+
+
+def test_record_commit_merges_abbreviated_sha(tmp_path):
+    from agentboard.store import Board
+    board = Board.open(str(tmp_path / "board"))
+    full = "d4a5078bc1427691a8ffd9dd23fb944e6380205e"
+    board.record_commit("d4a5078", "[T-1] store", ["a.py"])
+    board.record_commit(full, "[T-1] store", ["a.py"], source="hook")
+    board.record_commit("d4a5078b", "[T-1] store", ["a.py"])
+    shas = [r["sha"] for r in board._conn.execute("MATCH (c:Commit) RETURN c.sha AS sha").fetchall()]
+    assert shas == [full]
+    board.close()

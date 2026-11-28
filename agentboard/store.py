@@ -2057,7 +2057,29 @@ class Board:
             raise ValueError("Commit sha must be non-empty")
         now_iso = fmt_ts(utc_now())
 
+        sha = sha.strip()
         with self._tx(write=True):
+            # Agents often report abbreviated SHAs while the hook records full
+            # ones. Treat a unique prefix match (>= 7 hex chars) as the same commit
+            # and keep the longest SHA on the node.
+            if len(sha) >= 7:
+                prefix_rows = self._conn.execute(
+                    """
+                    MATCH (c:Commit)
+                    WHERE size(c.sha) >= 7 AND (c.sha STARTS WITH $sha OR $sha STARTS WITH c.sha)
+                    RETURN c.sha AS sha
+                    """,
+                    {"sha": sha},
+                ).fetchall()
+                if len(prefix_rows) == 1:
+                    known = prefix_rows[0]["sha"]
+                    if len(sha) > len(known):
+                        self._conn.execute(
+                            "MATCH (c:Commit {sha: $old}) SET c.sha = $new",
+                            {"old": known, "new": sha},
+                        )
+                    else:
+                        sha = known
             existing = self._conn.execute(
                 """
                 MATCH (c:Commit {sha: $sha})
