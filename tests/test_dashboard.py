@@ -332,3 +332,23 @@ def test_api_caption_endpoint_in_memory_and_read_only_safe(tmp_path: Path) -> No
     # Verify Relate store was untouched (caption is in-memory only)
     with Board.open(store, read_only=True) as check_board:
         assert check_board.list_events()["count"] == initial_event_count
+
+
+def test_auto_search_recognizes_known_file_with_spaces(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    with playwright.sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch()
+        except playwright.Error as exc:
+            if "Executable doesn't exist" in str(exc):
+                pytest.skip("Playwright Chromium is not installed")
+            raise
+        with browser, _running_server(tmp_path / "board") as (port, worker):
+            worker.call("claim_files", "qa", ["café space.py"])
+            page = browser.new_page()
+            page.goto(f"http://127.0.0.1:{port}/", timeout=90000, wait_until="domcontentloaded")
+            playwright.expect(page.locator("#stat-claims")).to_have_text("1")
+            for text, endpoint in (("café space.py", "/api/why"), ("why use a cache?", "/api/recall")):
+                page.locator("#search-input").fill(text)
+                with page.expect_response(lambda r: urllib.parse.urlsplit(r.url).path == endpoint):
+                    page.get_by_role("button", name="Ask", exact=True).click()

@@ -1664,10 +1664,11 @@
   // ---- Why? & Semantic Recall Search ----
   function looksLikeFilePath(text) {
     const trimmed = text.trim();
-    if (!trimmed || /\s/.test(trimmed)) return false;
+    if (!trimmed) return false;
     if (state.snapshot && Array.isArray(state.snapshot.files)) {
       if (state.snapshot.files.includes(trimmed)) return true;
     }
+    if (/\s/.test(trimmed)) return false;
     if (trimmed.includes("/")) return true;
     return /\.(py|ts|tsx|js|jsx|md|json|toml|yml|yaml|cypher|sql|css|html|go|rs|sh)$/i.test(trimmed);
   }
