@@ -10,8 +10,6 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -31,6 +29,7 @@ from agentboard.hooks import (
     read_server_url,
     resolve_git_root,
     run_post_commit,
+    server_store,
 )
 from agentboard.server import DEFAULT_HOST, DEFAULT_MCP_PATH, DEFAULT_PORT, serve
 from agentboard.store import Board, DEFAULT_STORE_PATH
@@ -292,6 +291,8 @@ def _cmd_quickstart(args: argparse.Namespace) -> int:
     serve_command = "agentboard serve"
     if store != DEFAULT_STORE_PATH.resolve():
         serve_command += " --db " + shlex.quote(str(store))
+    if args.db and store.parent != repo / ".agentboard":
+        serve_command += " --repo " + shlex.quote(str(repo))
     url = f"http://{DEFAULT_HOST}:{DEFAULT_PORT}{DEFAULT_MCP_PATH}"
     codex = f'[mcp_servers.agentboard]\nurl = "{url}"'
     generic = {"mcpServers": {"agentboard": {"url": url}}}
@@ -336,24 +337,19 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         f"  Store:     Relate directory store: {store_path}",
         flush=True,
     )
-    serve(store_path, host=args.host, port=args.port, path=args.path)
+    serve(store_path, host=args.host, port=args.port, path=args.path,
+          repo=resolve_git_root(args.repo) if args.repo else None)
     return 0
-
-
-def _server_is_reachable(host: str, port: int, timeout: float = 0.5) -> bool:
-    url = f"http://{host}:{port}/api/snapshot"
-    try:
-        with urllib.request.urlopen(url, timeout=timeout) as resp:
-            return int(getattr(resp, "status", 0)) == 200
-    except (urllib.error.URLError, OSError, ValueError):
-        return False
 
 
 def _cmd_dashboard(args: argparse.Namespace) -> int:
     store_path = Path(args.db)
     url = f"http://{args.host}:{args.port}/"
 
-    if not args.read_only and _server_is_reachable(args.host, args.port):
+    live_store = server_store(url, timeout=0.5) if not args.read_only else {}
+    if live_store:
+        if live_store.get("abs_path") != str(store_path.resolve()):
+            raise ValueError(f"{url} serves a different store. Choose another port for {store_path}.")
         print(f"AgentBoard dashboard is already live at {url}", flush=True)
         if args.open:
             webbrowser.open(url)
@@ -431,7 +427,11 @@ def _cmd_index(args: argparse.Namespace) -> int:
         raise ValueError(f"Could not open Git repository at {args.repo}.") from exc
     store = args.db or root / DEFAULT_STORE_PATH
     url = read_server_url(store)
-    if url and _server_owns_store(url, store):
+    live_store = server_store(url) if url else {}
+    if url and live_store.get("abs_path") == str(store.resolve()) and not live_store.get("read_only"):
+        if live_store.get("repo") != str(root):
+            raise ValueError(f"The writer at {url} must serve {root} to index that repository. "
+                             "Restart it from the requested repository or use a separate store.")
         result = asyncio.run(_call_via_mcp(url, "index_code", {}))
     else:
         with Board.open(store) as board:
@@ -599,6 +599,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.set_defaults(func=_cmd_init)
 
     p_serve = sub.add_parser("serve", help="Run the MCP streamable HTTP + dashboard server.")
+    p_serve.add_argument("--repo", type=Path, help="Git repository to index for a custom store.")
     p_serve.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")
     p_serve.add_argument("--host", default=DEFAULT_HOST, help="Bind host (default 127.0.0.1).")
     p_serve.add_argument("--port", type=int, default=DEFAULT_PORT, help="Bind port (default 8765).")

@@ -215,3 +215,13 @@ def test_seed_reset_respects_existing_writer(tmp_path, capsys):
         writer.register_agent("after-reset-attempt")
     with Board.open(store, read_only=True) as board:
         assert [a["name"] for a in board.board_snapshot()["agents"]] == ["after-reset-attempt", "sentinel"]
+
+
+def test_quickstart_custom_store_command_selects_repository(repo, tmp_path, capsys):
+    import shlex
+
+    store = tmp_path / "outside store"
+    assert cli.main(["quickstart", str(repo), "--db", str(store), "--json"]) == 0
+    cmd = shlex.split(json.loads(capsys.readouterr().out)["serve"])
+    args = cli.build_parser().parse_args(cmd[1:])
+    assert args.repo == repo and Path(args.db) == store

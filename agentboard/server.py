@@ -338,6 +338,7 @@ def create_server(
             effective_store_path,
             read_only=effective_read_only,
         )
+        payload["store"]["repo"] = str(repo_root) if repo_root else None
         return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
     @mcp.custom_route("/api/impact", methods=["GET"])
@@ -440,11 +441,13 @@ def serve(
     port: int = DEFAULT_PORT,
     path: str = DEFAULT_MCP_PATH,
     read_only: bool = False,
+    repo: Path | None = None,
 ) -> None:
     """Start the AgentBoard MCP + Dashboard server over streamable HTTP."""
     from agentboard.hooks import format_server_url
 
-    repo = None if Path(store_path).parent.name == ".agentboard" else Path.cwd()
+    if repo is None and Path(store_path).parent.name != ".agentboard":
+        repo = Path.cwd()
     mcp, _worker = create_server(
         store_path,
         repo=repo,

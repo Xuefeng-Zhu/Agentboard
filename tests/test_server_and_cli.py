@@ -256,3 +256,19 @@ def test_cli_reports_missing_inputs(tmp_path, capsys):
         assert json.loads(capsys.readouterr().out)["error"]
     assert cli_main(["hook", "install", "--repo", str(tmp_path)]) == 1
     assert "git" in capsys.readouterr().err
+
+
+def test_cli_rejects_mismatched_live_store_and_repo(tmp_path, monkeypatch, capsys):
+    import subprocess
+    from agentboard import cli
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    store = tmp_path / "store"
+    monkeypatch.setattr(cli, "read_server_url", lambda _: "http://127.0.0.1:8790/mcp")
+    monkeypatch.setattr(cli, "server_store", lambda *args, **kw: {
+        "abs_path": str(store), "repo": str(tmp_path / "elsewhere"), "read_only": False,
+    })
+    assert cli_main(["index", "--repo", str(tmp_path), "--db", str(store), "--json"]) == 1
+    assert str(tmp_path) in json.loads(capsys.readouterr().out)["error"]
+    assert cli_main(["dashboard", "--db", str(tmp_path / "other")]) == 1
+    assert "different store" in capsys.readouterr().err

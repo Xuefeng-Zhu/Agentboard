@@ -475,8 +475,8 @@ def read_server_url(store_path: str | Path) -> str | None:
     return str(url) if host in _LOOPBACK_HOSTS else None
 
 
-def _server_owns_store(mcp_url: str, store_path: str | Path, timeout: float = 1.5) -> bool:
-    """Ask a fallback server which store it owns before sending it a commit."""
+def server_store(mcp_url: str, timeout: float = 1.5) -> dict[str, Any]:
+    """Read the live server's store and repository identity."""
     import urllib.request
 
     parts = urlsplit(mcp_url)
@@ -486,8 +486,13 @@ def _server_owns_store(mcp_url: str, store_path: str | Path, timeout: float = 1.
         with opener.open(snap_url, timeout=timeout) as resp:
             data = json.loads(resp.read().decode("utf-8"))
     except Exception:
-        return False
-    store = data.get("store") or {}
+        return {}
+    store = data.get("store") if isinstance(data, dict) else None
+    return store if isinstance(store, dict) else {}
+
+
+def _server_owns_store(mcp_url: str, store_path: str | Path, timeout: float = 1.5) -> bool:
+    store = server_store(mcp_url, timeout)
     return store.get("abs_path") == _canonical(store_path) and not store.get("read_only")
 
 
