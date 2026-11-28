@@ -91,7 +91,7 @@ python scripts/demo.py --dashboard --slow
 | --- | --- |
 | `agentboard quickstart [REPO] [--limit N] [--max-files N] [--db PATH] [--json]` | Import Git history, install the hook, and see which files change together. |
 | `agentboard init [--db PATH]` | Initialize a Relate JSON directory store at `.agentboard/board`. |
-| `agentboard seed-demo --db /tmp/agentboard-demo [--reset]` | Seed a separate 3-agent demo board with 30-day claims. `--reset` wipes and recreates the specified store. |
+| `agentboard seed-demo --db /tmp/agentboard-demo [--reset]` | Seed a separate 3-agent demo board with 30-day claims. `--reset` clears the graph before seeding. |
 | `agentboard status [--json] [--db PATH]` | Read-only board summary (safe to run alongside `agentboard serve`). |
 | `agentboard next --agent NAME [--db PATH]` | Take a ready task and claim its files. Prints the scheduler result as JSON and uses the local MCP server when it owns the store. |
 | `agentboard serve [--host HOST] [--port PORT] [--path PATH] [--db PATH]` | Run the MCP streamable-HTTP server and live browser dashboard owning the single writer connection. |

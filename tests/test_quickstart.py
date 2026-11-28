@@ -203,3 +203,15 @@ def test_history_import_ignores_the_committed_board_store(tmp_path: Path) -> Non
     with Board.open(tmp_path / "db") as board:
         counts = import_git_history(board, repo, 100, 30)
         assert counts == {"imported": 2, "files": 1, "skipped_bulk": 0}
+
+
+def test_seed_reset_respects_existing_writer(tmp_path, capsys):
+    store = tmp_path / "board"
+    with Board.open(store) as writer:
+        writer.register_agent("sentinel")
+        writer.flush()
+        assert cli.main(["seed-demo", "--reset", "--db", str(store)]) == 1
+        assert "locked" in capsys.readouterr().err.lower()
+        writer.register_agent("after-reset-attempt")
+    with Board.open(store, read_only=True) as board:
+        assert [a["name"] for a in board.board_snapshot()["agents"]] == ["after-reset-attempt", "sentinel"]

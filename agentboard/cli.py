@@ -6,7 +6,6 @@ import argparse
 import asyncio
 import json
 import shlex
-import shutil
 import subprocess
 import sys
 import threading
@@ -513,8 +512,9 @@ def _cmd_seed_demo(args: argparse.Namespace) -> int:
             print(f"Refusing to reset {store_path}: expected a Relate store outside the repository root.",
                   file=sys.stderr)
             return 1
-        shutil.rmtree(store_path)
     with Board.open(store_path) as board:
+        if args.reset:
+            board.clear()
         snapshot = seed_demo_board(board)
         board.flush()
     print(
@@ -640,7 +640,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_seed.add_argument(
         "--reset",
         action="store_true",
-        help="Remove existing store directory before seeding.",
+        help="Clear existing graph data before seeding.",
     )
     p_seed.set_defaults(func=_cmd_seed_demo)
 

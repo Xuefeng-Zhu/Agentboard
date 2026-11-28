@@ -184,6 +184,13 @@ class Board:
     def closed(self) -> bool:
         return self._conn.closed
 
+    def clear(self) -> None:
+        """Remove all graph data under the store's writer lock."""
+        with self._tx():
+            self._conn.execute("MATCH (n) DETACH DELETE n")
+        self._event_seq = 0
+        self._path_aliases.clear()
+
     def flush(self) -> None:
         """Checkpoint the store to disk (no-op for :memory: or read-only)."""
         self._conn.flush()
