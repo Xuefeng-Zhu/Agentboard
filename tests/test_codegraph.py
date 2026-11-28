@@ -365,3 +365,21 @@ def test_filtered_impact_takes_longer_supported_route(repo):
             hits = board.impact("run", min_confidence=minimum)["dependents"]
             hit, = [h for h in hits if h["id"] == "routes.py::both"]
             assert (hit["depth"], hit["confidence"]) == (depth, minimum)
+
+
+def test_binary_source_blobs_cannot_create_or_keep_symbols(repo):
+    with Board.open(":memory:") as board:
+        board.index_code(repo=repo)
+        board.claim_files("owner", ["pkg/core.py"])
+        (repo / "pkg/core.py").write_bytes(b"\x00\x01\ndef phantom(): pass\n")
+        git(repo, "add", "pkg/core.py")
+        # Simulate the previous parser having cached this exact binary blob.
+        with board._tx():
+            board._conn.execute("MATCH (f:File {path:'pkg/core.py'}) SET f.sha=$sha REMOVE f.index_version",
+                                {"sha": git(repo, "rev-parse", ":pkg/core.py")})
+        assert board.code_index_needs_refresh()
+        assert board.index_code(repo=repo)["skipped"] == ["pkg/core.py"]
+        for name in ("Engine", "phantom", "pkg/core.py"):
+            assert board.impact(name)["status"] == "not_found"
+        assert board.why("pkg/core.py")["current_claim"]["holder"] == "owner"
+        assert not board.code_index_needs_refresh()

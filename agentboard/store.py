@@ -1075,8 +1075,9 @@ class Board:
         with self._tx(write=False):
             counts = self._conn.execute("""
                 MATCH (f:File) WHERE f.sha IS NOT NULL
-                RETURN count(f) AS indexed, count(f.parser) AS current
-            """).fetchone()
+                RETURN count(f) AS indexed,
+                       count(CASE WHEN f.index_version = $version THEN f.parser END) AS current
+            """, {"version": codegraph.INDEX_VERSION}).fetchone()
             return not counts["indexed"] or counts["indexed"] != counts["current"]
 
     def _claims_on_paths(self, paths, now):

@@ -22,6 +22,7 @@ LANGUAGES = {".py": "python", ".js": "javascript", ".jsx": "javascript",
              ".mjs": "javascript", ".cjs": "javascript", ".ts": "typescript", ".tsx": "tsx",
              ".mts": "typescript", ".cts": "typescript"}
 
+INDEX_VERSION = 2
 CONFIDENCE = ("INFERRED", "RESOLVED", "EXTRACTED")
 
 
@@ -129,6 +130,8 @@ def _parse_ast(source: Source, blob: bytes) -> None:
 
 
 def parse(path: str, lang: str, blob: bytes) -> Source | None:
+    if b"\x00" in blob:
+        return None
     source = Source(path)
     language = _language(lang)
     if language is None:
@@ -347,8 +350,8 @@ def _resolve_edges(conn):
 
 def index(conn: relate.Connection, repo: Path, paths: list[str] | None) -> dict[str, list[str]]:
     tracked = _tracked(repo)
-    old = {r["path"]: r["sha"] if r["parser"] else None for r in conn.execute(
-        "MATCH (f:File) WHERE f.sha IS NOT NULL RETURN f.path AS path, f.sha AS sha, f.parser AS parser"
+    old = {r["path"]: r["sha"] if r["parser"] and r["version"] == INDEX_VERSION else None for r in conn.execute(
+        "MATCH (f:File) WHERE f.sha IS NOT NULL RETURN f.path AS path, f.sha AS sha, f.parser AS parser, f.index_version AS version"
     )}
     legacy = {path for path, sha in old.items() if sha is None}
     scope = set(paths) | legacy if paths is not None else tracked.keys() | old.keys()
@@ -364,9 +367,9 @@ def index(conn: relate.Connection, repo: Path, paths: list[str] | None) -> dict[
             continue
         indexed.append(path)
         conn.execute("MERGE (f:File {path: $path}) SET f.sha=$sha, f.lang=$lang, f.import_specs=$imports, "
-                     "f.parser=$parser, f.bindings=$bindings",
+                     "f.parser=$parser, f.bindings=$bindings, f.index_version=$version",
                      {"path": path, "sha": tracked[path], "lang": lang, "imports": sorted(source.imports),
-                      "parser": source.parser, "bindings": json.dumps(sorted(source.bindings))})
+                      "version": INDEX_VERSION, "parser": source.parser, "bindings": json.dumps(sorted(source.bindings))})
         conn.execute("MATCH (s:Symbol {path: $path}) WHERE NOT s.id IN $ids DETACH DELETE s",
                      {"path": path, "ids": sorted(source.symbols)})
         definitions = [dict(id=s.id, name=s.name, kind=s.kind, line=s.line, calls=sorted(s.calls))
@@ -381,7 +384,7 @@ def index(conn: relate.Connection, repo: Path, paths: list[str] | None) -> dict[
     stale = removed + [p for p in skipped if p in old]
     for path in stale:
         conn.execute("MATCH (s:Symbol {path: $path}) DETACH DELETE s", {"path": path})
-        conn.execute("MATCH (f:File {path: $path}) REMOVE f.sha, f.lang, f.import_specs, f.parser, f.bindings", {"path": path})
+        conn.execute("MATCH (f:File {path: $path}) REMOVE f.sha, f.lang, f.import_specs, f.parser, f.bindings, f.index_version", {"path": path})
     if indexed or stale:
         _resolve_edges(conn)
         # Keep any File still referenced by claims, tasks, decisions or commits.
