@@ -1147,3 +1147,20 @@ code {
     transform: translateY(0);
   }
 }
+
+.search-section .panel-header {
+  flex-wrap: wrap;
+}
+
+.path-result {
+  display: block;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.path-result[aria-pressed="true"] {
+  border-color: var(--accent-blue);
+}

@@ -1064,22 +1064,42 @@ class Board:
         with self._tx(write=False):
             return not self._conn.execute("MATCH (f:File) WHERE f.sha IS NOT NULL RETURN f.path LIMIT 1").fetchall()
 
-    def impact(self, path_or_symbol: str, agent: str | None = None) -> dict[str, Any]:
+    def code_index_needs_refresh(self) -> bool:
+        with self._tx(write=False):
+            counts = self._conn.execute("""
+                MATCH (f:File) WHERE f.sha IS NOT NULL
+                RETURN count(f) AS indexed, count(f.parser) AS current
+            """).fetchone()
+            return not counts["indexed"] or counts["indexed"] != counts["current"]
+
+    def _claims_on_paths(self, paths, now):
+        return self._conn.execute("""
+            MATCH (a:Agent)-[c:CLAIMS]->(f:File)
+            WHERE f.path IN $paths AND c.expires_at > $now
+            RETURN f.path AS path, a.name AS agent, c.task_id AS task_id ORDER BY path, agent
+        """, {"paths": paths, "now": now}).data()
+
+    def code_path(self, source: str, target: str, max_hops: int = 6) -> dict[str, Any]:
+        """Return all shortest directed code paths within the bound and active claims on their files."""
+        source, target = _file_path(source), _file_path(target)
+        with self._tx(write=False):
+            result = codegraph.shortest_paths(self._conn, source, target, max_hops)
+            files = sorted({node["path"] for route in result["paths"] for node in route["nodes"]})
+            claims = self._claims_on_paths(self._stored_paths(files), fmt_ts(utc_now())) if files else []
+            return {"source": source, "target": target, "max_hops": max_hops, **result, "claims": claims}
+
+    def impact(self, path_or_symbol: str, agent: str | None = None, min_confidence: str = "INFERRED") -> dict[str, Any]:
         """Find importers/callers within three hops and their live work and decisions."""
         target = _file_path(path_or_symbol)
         with self._tx(write=False):
-            result = {"target": target, **codegraph.dependents(self._conn, target)}
+            result = {"target": target, **codegraph.dependents(self._conn, target, min_confidence)}
             if result["status"] != "ok":
                 return result
             hits = result["dependents"]
             paths = self._stored_paths(sorted({result["path"], *(h["path"] for h in hits)}))
             symbols = result["symbols"] + [h["id"] for h in hits if h["kind"] == "symbol"]
             params = {"paths": paths, "symbols": symbols, "now": fmt_ts(utc_now())}
-            result["claims"] = self._conn.execute("""
-                MATCH (a:Agent)-[c:CLAIMS]->(f:File)
-                WHERE f.path IN $paths AND c.expires_at > $now
-                RETURN f.path AS path, a.name AS agent, c.task_id AS task_id ORDER BY path
-            """, params).data()
+            result["claims"] = self._claims_on_paths(paths, params["now"])
             result["tasks"] = self._conn.execute("""
                 MATCH (a:Agent)<-[:ASSIGNED_TO]-(t:Task)-[:TOUCHES]->(f:File)
                 WHERE f.path IN $paths AND t.status = 'in_progress'

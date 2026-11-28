@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import importlib
+import json
 import posixpath
 import subprocess
 import tokenize
@@ -21,6 +22,8 @@ LANGUAGES = {".py": "python", ".js": "javascript", ".jsx": "javascript",
              ".mjs": "javascript", ".cjs": "javascript", ".ts": "typescript", ".tsx": "tsx",
              ".mts": "typescript", ".cts": "typescript"}
 
+CONFIDENCE = ("INFERRED", "RESOLVED", "EXTRACTED")
+
 
 @dataclass
 class Definition:
@@ -34,7 +37,10 @@ class Definition:
 @dataclass
 class Source:
     path: str
+    parser: str = "tree-sitter"
     imports: set[str] = field(default_factory=set)
+    # (scope, local name, module specifier, qualified name within module)
+    bindings: set[tuple[str, str, str, str]] = field(default_factory=set)
     symbols: dict[str, Definition] = field(default_factory=dict)
 
     def define(self, parent: Definition | None, name: str, kind: str, line: int) -> Definition:
@@ -60,13 +66,48 @@ def _language(lang):
         return None
 
 
-def _python_imports(node: ast.Import | ast.ImportFrom) -> list[str]:
+def _python_imports(source, node, owner):
+    scope = owner.id if owner else ""
     if isinstance(node, ast.Import):
-        return [alias.name for alias in node.names]
+        for alias in node.names:
+            source.imports.add(alias.name)
+            source.bindings.add((scope, alias.asname or alias.name, alias.name, ""))
+        return
     base = "." * node.level + (node.module or "")
     # A from-import may also load a named submodule (from . import models).
     prefix = base if base.endswith(".") else base + "."
-    return [base, *(prefix + alias.name for alias in node.names if alias.name != "*")]
+    source.imports.add(base)
+    for alias in node.names:
+        if alias.name != "*":
+            local = alias.asname or alias.name
+            source.imports.add(prefix + alias.name)
+            source.bindings.add((scope, local, base, alias.name))
+            source.bindings.add((scope, local, prefix + alias.name, ""))
+
+
+def _ast_reference(node):
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Call):
+        return f"{_ast_reference(node.func)}()"
+    if isinstance(node, ast.Attribute):
+        return f"{_ast_reference(node.value)}.{node.attr}"
+    return "?"
+
+
+def _ts_reference(node):
+    if node.type in ("identifier", "property_identifier", "import"):
+        return node.text.decode()
+    if node.type in ("call", "call_expression", "new_expression"):
+        callee = node.child_by_field_name("function") or node.child_by_field_name("constructor")
+        if callee:
+            return f"{_ts_reference(callee)}()"
+    if node.type in ("attribute", "member_expression"):
+        prop = node.child_by_field_name("attribute") or node.child_by_field_name("property")
+        obj = node.child_by_field_name("object")
+        if prop and obj:
+            return f"{_ts_reference(obj)}.{prop.text.decode()}"
+    return "?"
 
 
 def _parse_ast(source: Source, blob: bytes) -> None:
@@ -75,12 +116,9 @@ def _parse_ast(source: Source, blob: bytes) -> None:
             kind = "class" if isinstance(node, ast.ClassDef) else "function"
             owner = source.define(owner, node.name, kind, node.lineno)
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
-            source.imports.update(_python_imports(node))
+            _python_imports(source, node, owner)
         elif isinstance(node, ast.Call) and owner:
-            if isinstance(node.func, ast.Name):
-                owner.calls.add(node.func.id)
-            elif isinstance(node.func, ast.Attribute):
-                owner.calls.add(node.func.attr)
+            owner.calls.add(_ast_reference(node.func))
         for child in ast.iter_child_nodes(node):
             visit(child, owner)
 
@@ -96,6 +134,7 @@ def parse(path: str, lang: str, blob: bytes) -> Source | None:
     if language is None:
         if lang != "python":
             return None
+        source.parser = "ast"
         _parse_ast(source, blob)
         return source
 
@@ -134,19 +173,26 @@ def parse(path: str, lang: str, blob: bytes) -> Source | None:
 
         if lang == "python" and typ in ("import_statement", "import_from_statement"):
             try:
-                source.imports.update(_python_imports(ast.parse(node.text.decode()).body[0]))
+                _python_imports(source, ast.parse(node.text.decode()).body[0], owner)
             except (SyntaxError, ValueError):
                 pass
         elif typ in ("import_statement", "export_statement"):
             spec = node.child_by_field_name("source")
             if spec:
                 source.imports.add(spec.text[1:-1].decode())
+        elif typ in ("import_specifier", "namespace_import"):
+            statement = node.parent
+            while statement and statement.type != "import_statement":
+                statement = statement.parent
+            spec = statement.child_by_field_name("source") if statement else None
+            if spec and node.named_children:
+                local = node.child_by_field_name("alias") or name or node.named_children[-1]
+                source.bindings.add(("", local.text.decode(), spec.text[1:-1].decode(),
+                                     name.text.decode() if name else ""))
         elif typ in ("call", "call_expression", "new_expression"):
             callee = node.child_by_field_name("function") or node.child_by_field_name("constructor")
-            if callee and callee.type in ("attribute", "member_expression"):
-                callee = callee.child_by_field_name("attribute") or callee.child_by_field_name("property")
-            if callee and callee.type in ("identifier", "property_identifier", "import"):
-                called = callee.text.decode()
+            if callee:
+                called = _ts_reference(callee)
                 if owner:
                     owner.calls.add(called)
                 if lang != "python" and called in ("require", "import"):
@@ -204,57 +250,108 @@ def _tracked(repo: Path) -> dict[str, str]:
 
 
 def _sync_edges(conn, label, key, rel, wanted):
-    existing = {(r["src"], r["dst"]) for r in conn.execute(
-        f"MATCH (a:{label})-[:{rel}]->(b:{label}) RETURN a.{key} AS src, b.{key} AS dst"
+    existing = {(r["src"], r["dst"]): (r["confidence"], r["via"]) for r in conn.execute(
+        f"MATCH (a:{label})-[r:{rel}]->(b:{label}) "
+        f"RETURN a.{key} AS src, b.{key} AS dst, r.confidence AS confidence, r.via AS via"
     )}
-    for edges, action in ((existing - wanted, "delete"), (wanted - existing, "create")):
-        if not edges:
-            continue
-        match = f"(a:{label} {{{key}: pair[0]}})"
-        target = f"(b:{label} {{{key}: pair[1]}})"
-        query = (f"MATCH {match}-[r:{rel}]->{target} DELETE r" if action == "delete" else
-                 f"MATCH {match}, {target} CREATE (a)-[:{rel}]->(b)")
-        conn.execute("UNWIND $pairs AS pair " + query, {"pairs": sorted(edges)})
+    source = f"(a:{label} {{{key}: pair[0]}})"
+    target = f"(b:{label} {{{key}: pair[1]}})"
+    removed = existing.keys() - wanted.keys()
+    if removed:
+        conn.execute(f"UNWIND $pairs AS pair MATCH {source}-[r:{rel}]->{target} DELETE r",
+                     {"pairs": sorted(removed)})
+    updates = [(src, dst, *tag) for (src, dst), tag in sorted(wanted.items())
+               if existing.get((src, dst)) != tag]
+    if updates:
+        conn.execute(f"UNWIND $pairs AS pair MATCH {source}, {target} MERGE (a)-[r:{rel}]->(b) "
+                     "SET r.confidence=pair[2], r.via=pair[3]", {"pairs": updates})
+
+
+def _call_target(caller, ref, bindings, qualified, names):
+    path = caller["path"]
+    # Prefer the nearest enclosing import binding and longest module prefix.
+    parts = ref.split(".")
+    scope = caller["id"]
+    while True:
+        for size in range(len(parts), 0, -1):
+            prefix = ".".join(parts[:size]).removesuffix("()")
+            key = (scope, prefix)
+            if key in bindings:
+                matches = set()
+                for module, member in bindings[key]:
+                    name = (member + ref[len(prefix):]).lstrip(".")
+                    matches.update(qualified.get((module, name), ()))
+                if len(matches) == 1:
+                    return matches.pop(), ("RESOLVED", "import-path")
+                return None
+        if not scope:
+            break
+        parent, dot, _ = scope[len(path) + 2:].rpartition(".")
+        scope = path + "::" + parent if dot else ""
+
+    matches = qualified.get((path, ref), ())
+    if len(matches) == 1:
+        return matches[0], ("RESOLVED", "import-path")
+    matches = names.get((path.endswith(".py"), parts[-1]), ())
+    if len(matches) == 1:
+        return matches[0], ("INFERRED", "unique-name")
+    return None
 
 
 def _resolve_edges(conn):
-    # Keep unresolved names so adding/removing a definition repairs old callers
-    # without reparsing or rewriting unchanged source files.
-    files = {r["path"]: r["imports"] for r in conn.execute(
-        "MATCH (f:File) WHERE f.sha IS NOT NULL RETURN f.path AS path, f.import_specs AS imports"
-    )}
-    paths = set(files)
-    imports = set()
-    for path, specs in files.items():
-        for spec in specs:
-            target = _import_target(path, spec, paths)
+    # Retain source facts so a partial index can repair unchanged callers.
+    files = conn.execute("""
+        MATCH (f:File) WHERE f.sha IS NOT NULL
+        RETURN f.path AS path, f.import_specs AS imports, f.parser AS parser, f.bindings AS bindings
+    """).data()
+    paths = {f["path"] for f in files}
+    imports = {}
+    bindings = defaultdict(lambda: defaultdict(list))
+    for f in files:
+        path = f["path"]
+        targets = {spec: _import_target(path, spec, paths) for spec in f["imports"]}
+        for spec, target in targets.items():
             if target and target != path:
-                imports.add((path, target))
+                if spec.startswith("."):
+                    imports[path, target] = ("EXTRACTED", f["parser"])
+                else:
+                    imports.setdefault((path, target), ("RESOLVED", "import-path"))
+        for scope, local, spec, member in json.loads(f["bindings"]):
+            bindings[path][scope, local].append((targets.get(spec), member))
     _sync_edges(conn, "File", "path", "IMPORTS", imports)
 
     symbols = conn.execute("""
-        MATCH (s:Symbol) RETURN s.id AS id, s.name AS name, s.path AS path, s.call_names AS calls
+        MATCH (s:Symbol) RETURN s.id AS id, s.name AS name, s.path AS path, s.kind AS kind, s.call_names AS calls
     """).data()
-    names = defaultdict(list)
+    names, qualified = defaultdict(list), defaultdict(list)
     for symbol in symbols:
-        names[symbol["name"]].append(symbol)
-    calls = set()
+        path, sid = symbol["path"], symbol["id"]
+        names[path.endswith(".py"), symbol["name"]].append(sid)
+        qualname = sid[len(path) + 2:]
+        qualname = ".".join(part.split("@")[0] for part in qualname.split("."))
+        qualified[path, qualname].append(sid)
+        if symbol["kind"] == "method":
+            owner, _, method = qualname.rpartition(".")
+            qualified[path, f"{owner}().{method}"].append(sid)
+    calls = {}
     for caller in symbols:
-        for name in caller["calls"]:
-            matches = names.get(name, ())
-            if len(matches) == 1:
-                callee = matches[0]
-                if caller["path"].endswith(".py") == callee["path"].endswith(".py"):
-                    calls.add((caller["id"], callee["id"]))
+        for ref in caller["calls"]:
+            match = _call_target(caller, ref, bindings[caller["path"]], qualified, names)
+            if match:
+                callee, tag = match
+                key = (caller["id"], callee)
+                if key not in calls or tag[0] == "RESOLVED":
+                    calls[key] = tag
     _sync_edges(conn, "Symbol", "id", "CALLS", calls)
 
 
 def index(conn: relate.Connection, repo: Path, paths: list[str] | None) -> dict[str, list[str]]:
     tracked = _tracked(repo)
-    old = {r["path"]: r["sha"] for r in conn.execute(
-        "MATCH (f:File) WHERE f.sha IS NOT NULL RETURN f.path AS path, f.sha AS sha"
+    old = {r["path"]: r["sha"] if r["parser"] else None for r in conn.execute(
+        "MATCH (f:File) WHERE f.sha IS NOT NULL RETURN f.path AS path, f.sha AS sha, f.parser AS parser"
     )}
-    scope = set(paths) if paths is not None else tracked.keys() | old.keys()
+    legacy = {path for path, sha in old.items() if sha is None}
+    scope = set(paths) | legacy if paths is not None else tracked.keys() | old.keys()
     removed = sorted((old.keys() - tracked.keys()) & scope)
     changed = sorted(p for p in tracked.keys() & scope if tracked[p] != old.get(p))
     indexed, skipped = [], []
@@ -266,8 +363,10 @@ def index(conn: relate.Connection, repo: Path, paths: list[str] | None) -> dict[
             skipped.append(path)
             continue
         indexed.append(path)
-        conn.execute("MERGE (f:File {path: $path}) SET f.sha=$sha, f.lang=$lang, f.import_specs=$imports",
-                     {"path": path, "sha": tracked[path], "lang": lang, "imports": sorted(source.imports)})
+        conn.execute("MERGE (f:File {path: $path}) SET f.sha=$sha, f.lang=$lang, f.import_specs=$imports, "
+                     "f.parser=$parser, f.bindings=$bindings",
+                     {"path": path, "sha": tracked[path], "lang": lang, "imports": sorted(source.imports),
+                      "parser": source.parser, "bindings": json.dumps(sorted(source.bindings))})
         conn.execute("MATCH (s:Symbol {path: $path}) WHERE NOT s.id IN $ids DETACH DELETE s",
                      {"path": path, "ids": sorted(source.symbols)})
         definitions = [dict(id=s.id, name=s.name, kind=s.kind, line=s.line, calls=sorted(s.calls))
@@ -276,13 +375,13 @@ def index(conn: relate.Connection, repo: Path, paths: list[str] | None) -> dict[
             MATCH (f:File {path: $path}) UNWIND $defs AS def
             MERGE (s:Symbol {id: def.id})
             SET s.path=$path, s.name=def.name, s.kind=def.kind, s.line=def.line, s.call_names=def.calls
-            MERGE (f)-[:DEFINES]->(s)
-        """, {"path": path, "defs": definitions})
+            MERGE (f)-[r:DEFINES]->(s) SET r.confidence='EXTRACTED', r.via=$parser
+        """, {"path": path, "defs": definitions, "parser": source.parser})
 
     stale = removed + [p for p in skipped if p in old]
     for path in stale:
         conn.execute("MATCH (s:Symbol {path: $path}) DETACH DELETE s", {"path": path})
-        conn.execute("MATCH (f:File {path: $path}) REMOVE f.sha, f.lang, f.import_specs", {"path": path})
+        conn.execute("MATCH (f:File {path: $path}) REMOVE f.sha, f.lang, f.import_specs, f.parser, f.bindings", {"path": path})
     if indexed or stale:
         _resolve_edges(conn)
         # Keep any File still referenced by claims, tasks, decisions or commits.
@@ -292,75 +391,126 @@ def index(conn: relate.Connection, repo: Path, paths: list[str] | None) -> dict[
 
 
 def resolve_symbol(conn: relate.Connection, target: str) -> list[dict[str, str]]:
-    rows = conn.execute("MATCH (s:Symbol {id: $target}) RETURN s.id AS id, s.path AS path",
-                        {"target": target}).data()
-    if rows:
-        return rows
-    return conn.execute("MATCH (s:Symbol {name: $target}) RETURN s.id AS id, s.path AS path ORDER BY id",
-                        {"target": target}).data()
+    for key in ("id", "name"):
+        rows = conn.execute(
+            f"MATCH (s:Symbol {{{key}: $target}})<-[:DEFINES]-(f:File) "
+            "RETURN s.id AS id, f.path AS path, f.parser AS parser ORDER BY id",
+            {"target": target},
+        ).data()
+        if rows:
+            return rows
+    return []
 
 
-def _neighbors(conn, frontier, *, callers=False):
-    label, key, rel = ("Symbol", "id", "CALLS") if callers else ("File", "path", "IMPORTS")
+def _endpoint(conn, target):
+    candidates = conn.execute("""
+        MATCH (f:File {path:$target}) WHERE f.sha IS NOT NULL
+        RETURN f.path AS id, f.path AS path, f.parser AS parser
+    """, {"target": target}).data()
+    kind = "file" if candidates else "symbol"
+    if not candidates:
+        candidates = resolve_symbol(conn, target)
+    if len(candidates) != 1:
+        return None, {"status": "ambiguous" if candidates else "not_found",
+                      "candidates": [r["id"] for r in candidates]}
+    node = candidates[0]
+    if not node["parser"]:
+        raise ValueError("Code index predates edge confidence. Run agentboard index to refresh it.")
+    return {"kind": kind, "id": node["id"], "path": node["path"]}, None
+
+
+def _neighbors(conn, frontier, rel, minimum):
     if not frontier:
         return []
+    label, key = ("File", "path") if rel == "IMPORTS" else ("Symbol", "id")
     return conn.execute(
-        f"MATCH (a:{label})<-[:{rel}]-(b:{label}) WHERE a.{key} IN $frontier "
-        f"RETURN DISTINCT b.{key} AS id, b.path AS path",
-        {"frontier": sorted(frontier)},
+        f"MATCH (a:{label})<-[r:{rel}]-(b:{label}) WHERE a.{key} IN $frontier "
+        f"AND r.confidence IN $allowed RETURN a.{key} AS src, b.{key} AS id, b.path AS path, "
+        "r.confidence AS confidence",
+        {"frontier": sorted(frontier), "allowed": list(CONFIDENCE[minimum:])},
     ).data()
 
 
-def dependents(conn: relate.Connection, target: str) -> dict[str, Any]:
-    found_file = conn.execute("MATCH (f:File {path:$p}) WHERE f.sha IS NOT NULL RETURN f.path",
-                              {"p": target}).fetchall()
-    if found_file:
-        path = target
-        roots = {r["id"] for r in conn.execute("MATCH (:File {path:$p})-[:DEFINES]->(s) RETURN s.id AS id",
-                                               {"p": path})}
+def dependents(conn: relate.Connection, target: str, min_confidence: str) -> dict[str, Any]:
+    if min_confidence not in CONFIDENCE:
+        raise ValueError(f"min_confidence must be one of {', '.join(CONFIDENCE)}")
+    minimum = CONFIDENCE.index(min_confidence)
+    node, error = _endpoint(conn, target)
+    if error:
+        return error
+    path = node["path"]
+    is_file = node["kind"] == "file"
+    if is_file:
+        roots = {r["id"] for r in conn.execute(
+            "MATCH (:File {path:$p})-[:DEFINES]->(s) RETURN s.id AS id", {"p": path}
+        )}
     else:
-        candidates = resolve_symbol(conn, target)
-        if len(candidates) != 1:
-            return {"status": "ambiguous" if candidates else "not_found", "candidates": [r["id"] for r in candidates]}
-        path = candidates[0]["path"]
-        roots = {candidates[0]["id"]}
+        roots = {node["id"]}
 
-    files = {path} if found_file else set()
-    symbols = set(roots)
-    reported_files, reported_symbols = {path}, set(roots)
-    expanded_files, expanded_symbols = set(), set()
-    hits = []
+    # At each depth keep the strongest route to each node, scored by its weakest edge.
+    strongest = CONFIDENCE.index("EXTRACTED")
+    files = {path: strongest} if is_file else {}
+    symbols = dict.fromkeys(roots, strongest)
+    hits = {}
     for depth in range(1, 4):
-        expanded_files.update(files)
-        expanded_symbols.update(symbols)
-        imported = {r["path"] for r in _neighbors(conn, files)} - reported_files
-        callers = _neighbors(conn, symbols, callers=True)
-        files = set(imported)
-        symbols = set()
-        for row in callers:
-            if row["id"] not in reported_symbols:
-                hits.append(dict(kind="symbol", depth=depth, **row))
-                reported_symbols.add(row["id"])
-            symbols.add(row["id"])
-            if found_file:
-                files.add(row["path"])
-        for importer in imported:
-            hits.append(dict(kind="file", depth=depth, id=importer, path=importer))
-        reported_files.update(imported)
+        next_files, next_symbols, imported = {}, {}, {}
+        for frontier, rel, kind in ((files, "IMPORTS", "file"), (symbols, "CALLS", "symbol")):
+            for row in _neighbors(conn, frontier, rel, minimum):
+                sid, owner = row["id"], row["path"]
+                score = min(frontier[row["src"]], CONFIDENCE.index(row["confidence"]))
+                if is_file:
+                    next_files[owner] = max(score, next_files.get(owner, -1))
+                dest = imported if kind == "file" else next_symbols
+                dest[sid] = max(score, dest.get(sid, -1))
+                if (kind == "file" and sid == path) or (kind == "symbol" and sid in roots):
+                    continue
+                key = (kind, sid)
+                prev = hits.get(key)
+                if not prev or (prev["depth"] == depth and CONFIDENCE.index(prev["confidence"]) < score):
+                    hits[key] = dict(kind=kind, id=sid, path=owner, depth=depth, confidence=CONFIDENCE[score])
 
-        # A module import can affect any of the importer's definitions.
-        # A symbol lookup stays on CALLS edges throughout its traversal.
         if imported and depth < 3:
-            symbols.update(r["id"] for r in conn.execute(
-                "MATCH (f:File)-[:DEFINES]->(s:Symbol) WHERE f.path IN $paths RETURN s.id AS id",
+            for row in conn.execute(
+                "MATCH (f:File)-[:DEFINES]->(s:Symbol) WHERE f.path IN $paths RETURN f.path AS path, s.id AS id",
                 {"paths": sorted(imported)},
-            ))
-        files -= expanded_files
-        symbols -= expanded_symbols
+            ):
+                sid = row["id"]
+                next_symbols[sid] = max(imported[row["path"]], next_symbols.get(sid, -1))
+        files, symbols = next_files, next_symbols
         if not (files or symbols):
             break
     return {"status": "ok", "path": path, "symbols": sorted(roots),
-            "dependents": sorted(hits, key=lambda r: (r["depth"], r["kind"], r["id"]))}
+            "dependents": sorted(hits.values(), key=lambda r: (r["depth"], r["kind"], r["id"]))}
+
+
+def shortest_paths(conn, source, target, max_hops):
+    if type(max_hops) is not int or not 0 <= max_hops <= 500:
+        raise ValueError("max_hops must be an integer between 0 and 500 (Relate's traversal limit)")
+    params, patterns, endpoints = {}, [], []
+    for role, value in (("source", source), ("target", target)):
+        node, error = _endpoint(conn, value)
+        if error:
+            return {**error, "endpoint": role, "paths": []}
+        endpoints.append(node)
+        label, key = ("File", "path") if node["kind"] == "file" else ("Symbol", "id")
+        patterns.append(f"({role}:{label} {{{key}: ${role}}})")
+        params[role] = node["id"]
+    paths = []
+    if endpoints[0] == endpoints[1]:
+        paths.append({"nodes": endpoints[:1], "hops": []})
+    elif max_hops:
+        paths = conn.execute(f"""
+            MATCH {', '.join(patterns)}
+            MATCH p = allShortestPaths((source)-[:CALLS|IMPORTS|DEFINES*1..{max_hops}]->(target))
+            RETURN [n IN nodes(p) | {{id: coalesce(n.id, n.path), path: n.path,
+                    kind: CASE WHEN n:File THEN 'file' ELSE 'symbol' END}}] AS nodes,
+                   [r IN relationships(p) | {{type: type(r), confidence: r.confidence, via: r.via}}] AS hops
+        """, params).data()
+        for route in paths:
+            for hop, start, end in zip(route["hops"], route["nodes"], route["nodes"][1:]):
+                hop.update(source=start["id"], target=end["id"])
+        paths.sort(key=lambda route: [n["id"] for n in route["nodes"]])
+    return {"status": "ok" if paths else "no_path", "paths": paths}
 
 
 def dependency_warnings(conn, agent, paths, now):

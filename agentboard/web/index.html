@@ -94,6 +94,7 @@
               <div class="mode-toggle" id="search-mode-toggle" role="group" aria-label="Search mode">
                 <button type="button" class="mode-btn active" data-mode="auto">Auto</button>
                 <button type="button" class="mode-btn" data-mode="impact">Impact</button>
+                <button type="button" class="mode-btn" data-mode="path">Path</button>
                 <button type="button" class="mode-btn" data-mode="why">Why</button>
                 <button type="button" class="mode-btn" data-mode="recall">Recall</button>
               </div>
@@ -104,10 +105,13 @@
                 type="text"
                 id="search-input"
                 class="search-input"
+                aria-label="File path, symbol, or question"
                 placeholder="File path, symbol, or question"
                 autocomplete="off"
                 spellcheck="false"
               />
+              <input type="text" id="path-target" class="search-input" placeholder="Target file or symbol"
+                     aria-label="Target file or symbol" autocomplete="off" spellcheck="false" hidden />
               <button type="submit" class="btn-primary">Ask</button>
             </form>
 

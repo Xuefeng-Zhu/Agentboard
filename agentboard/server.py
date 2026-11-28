@@ -89,7 +89,7 @@ def create_server(
     async def lifespan(_server: MCPServer) -> AsyncIterator[None]:
         if not db_worker.is_running:
             db_worker.start()
-        if repo_root and not effective_read_only and await db_worker.acall("code_index_empty"):
+        if repo_root and not effective_read_only and await db_worker.acall("code_index_needs_refresh"):
             await db_worker.acall("index_code", repo=repo_root)
         await _ingest_pending()
         # Publish discovery only once this process holds the store's writer lock,
@@ -214,9 +214,14 @@ def create_server(
         return await db_worker.acall("index_code", paths, repo=repo_root or Path.cwd())
 
     @mcp.tool()
-    async def impact(path_or_symbol: str, agent: str | None = None) -> dict[str, Any]:
-        """Find dependents to depth three, decisions and live work. Pass your agent name to exclude your work."""
-        return await db_worker.acall("impact", path_or_symbol, agent)
+    async def impact(path_or_symbol: str, agent: str | None = None, min_confidence: str = "INFERRED") -> dict[str, Any]:
+        """Find dependents to depth three and live work. Filter edges by INFERRED, RESOLVED or EXTRACTED."""
+        return await db_worker.acall("impact", path_or_symbol, agent, min_confidence)
+
+    @mcp.tool()
+    async def code_path(source: str, target: str, max_hops: int = 6) -> dict[str, Any]:
+        """Find shortest directed dependency paths between files or symbols, with edge evidence and active claims."""
+        return await db_worker.acall("code_path", source, target, max_hops)
 
     @mcp.tool()
     async def why(path: str) -> dict[str, Any]:
@@ -341,7 +346,18 @@ def create_server(
         if not target:
             return JSONResponse({"error": "Missing required query parameter 'target'"}, status_code=400)
         try:
-            result = await db_worker.acall("impact", target, request.query_params.get("agent"))
+            result = await db_worker.acall("impact", target, request.query_params.get("agent"),
+                                           request.query_params.get("min_confidence", "INFERRED"))
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
+    @mcp.custom_route("/api/path", methods=["GET"])
+    async def api_path(request: Request) -> Response:
+        params = request.query_params
+        try:
+            result = await db_worker.acall("code_path", params.get("source", "").strip(),
+                                           params.get("target", "").strip(), int(params.get("max_hops", 6)))
         except ValueError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
         return JSONResponse(result, headers={"Cache-Control": "no-store"})

@@ -70,6 +70,8 @@
     latestSeq: 0,
     initialEventsLoaded: false,
     searchMode: "auto",
+    searchSequence: 0,
+    codePath: null,
     showEdgeLabels: false,
     selectedNodeId: null,
     selectedContractEdgeId: null,
@@ -100,6 +102,7 @@
 
   const elSearchForm = document.getElementById("search-form");
   const elSearchInput = document.getElementById("search-input");
+  const elPathTarget = document.getElementById("path-target");
   const elSearchResults = document.getElementById("search-results");
   const elModeToggle = document.getElementById("search-mode-toggle");
   const elQuickChips = document.getElementById("quick-chips");
@@ -192,6 +195,7 @@
         y: -45 + centered * Math.min(430, Math.max(200, (total - 1) * 62)),
       };
     }
+    if (kind === "symbol") return { x: 65, y: centered * 360 };
     if (kind === "interface") return { x: centered * 460, y: -290 };
     // Decisions along the bottom row
     return {
@@ -218,6 +222,11 @@
     for (const c of claims) fileSet.add(c.path);
     for (const t of tasks) (t.touches || []).forEach((p) => fileSet.add(p));
     for (const d of decisions) (d.about_paths || []).forEach((p) => fileSet.add(p));
+    const pathNodes = state.codePath?.nodes || [];
+    const pathIds = new Set(pathNodes.map(n => `${n.kind}:${n.id}`));
+    for (const n of pathNodes) {
+      if (n.kind === "file") fileSet.add(n.path);
+    }
     const files = Array.from(fileSet).sort();
 
     let addedNodes = 0;
@@ -267,6 +276,12 @@
       upsertNode(`file:${p}`, "file", shortPath(p), p, 17, { path: p, claim }, i, files.length);
     });
 
+    const symbols = pathNodes.filter(n => n.kind === "symbol");
+    symbols.forEach((n, i) => {
+      upsertNode(`symbol:${n.id}`, "symbol", n.id.slice(n.path.length + 2), n.id, 17, n, i, symbols.length);
+    });
+    for (const n of nextNodes.values()) n.onPath = pathIds.has(n.id);
+
     decisions.forEach((d, i) => {
       upsertNode(`decision:${d.id}`, "decision", d.id, d.summary, 18, d, i, decisions.length);
     });
@@ -299,6 +314,18 @@
         weight: 0.6,
         data: link,
       });
+    }
+
+    for (const [i, hop] of (state.codePath?.hops || []).entries()) {
+      const source = `${pathNodes[i].kind}:${hop.source}`;
+      const target = `${pathNodes[i + 1].kind}:${hop.target}`;
+      let edge = nextEdges.find(e => e.type === hop.type && e.source === source && e.target === target);
+      if (!edge) {
+        edge = { id: JSON.stringify([hop.type, source, target]), type: hop.type, source, target, data: hop };
+        nextEdges.push(edge);
+      }
+      edge.onPath = true;
+      edge.color = "#38bdf8";
     }
 
     // Edges: ASSIGNED_TO (Task -> Agent) and DEPENDS_ON (Task -> Task)
@@ -458,7 +485,7 @@
 
   function nodeHalfExtents(node) {
     if (node.kind === "interface") return { hx: 85, hy: 16 };
-    if (node.kind === "file") return { hx: 72, hy: 18 };
+    if (node.kind === "file" || node.kind === "symbol") return { hx: 72, hy: 18 };
     if (node.kind === "task") return { hx: 42, hy: 20 };
     if (node.kind === "decision") return { hx: 26, hy: 26 };
     return { hx: node.radius + 8, hy: node.radius + 8 };
@@ -742,7 +769,7 @@
         state.hoveredNodeId &&
           (edge.source === state.hoveredNodeId || edge.target === state.hoveredNodeId)
       );
-      const isHighlighted = isEdgeHovered || isNodeHoverIncident || Boolean(edge.conflict);
+      const isHighlighted = edge.onPath || isEdgeHovered || isNodeHoverIncident || Boolean(edge.conflict);
       const flashMix = isConflictHeldEdge ? 0.5 + 0.5 * Math.sin(nowMs / 100) : 0;
 
       ctx.save();
@@ -785,7 +812,7 @@
       }
 
       const shouldShowLabel =
-        edge.conflict || (state.showEdgeLabels && !edge.subtle) || isEdgeHovered || (isNodeHoverIncident && !edge.subtle);
+        edge.onPath || edge.conflict || (state.showEdgeLabels && !edge.subtle) || isEdgeHovered || (isNodeHoverIncident && !edge.subtle);
       if (shouldShowLabel) {
         labelsToDraw.push({
           edge,
@@ -947,7 +974,7 @@
         const name = node.label.length > 24 ? node.label.slice(0, 23) + "…" : node.label;
         ctx.fillText(name, node.x, node.y);
         ctx.restore();
-      } else if (node.kind === "file") {
+      } else if (node.kind === "file" || node.kind === "symbol") {
         const claim = node.data.claim;
         const conflictFlash = isConflictFile ? 0.5 + 0.5 * Math.sin(nowMs / 95) : 0;
         const border = isConflictFile
@@ -967,13 +994,14 @@
 
         ctx.save();
         ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
-        const labelText = node.label;
+        const labelText = node.label.length > 23 ? node.label.slice(0, 22) + "…" : node.label;
         const w = Math.max(66, Math.min(144, ctx.measureText(labelText).width + 18));
         const h = 24;
 
         ctx.fillStyle = bg;
         ctx.strokeStyle = isSelected || isHovered ? "#ffffff" : border;
-        ctx.lineWidth = isConflictFile ? 2.6 + conflictFlash * 1.2 : claim ? 2 : 1.3;
+        if (node.onPath) ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = node.onPath ? 3 : isConflictFile ? 2.6 + conflictFlash * 1.2 : claim ? 2 : 1.3;
         if (isConflictFile) {
           ctx.shadowColor = "#ef4444";
           ctx.shadowBlur = 14 + conflictFlash * 14;
@@ -1239,6 +1267,8 @@
           ? `Claimed by <strong>${escapeHtml(claim.agent)}</strong> (${escapeHtml(claim.task_id || "no task")})`
           : "Unclaimed — click to run why()"
       }`;
+    } else if (node.kind === "symbol") {
+      html = `<strong>Symbol</strong><br/><code>${escapeHtml(node.data.id)}</code>`;
     } else if (node.kind === "interface") {
       html = `<strong>Interface</strong><br/><code>${escapeHtml(node.label)}</code>`;
     } else if (node.kind === "decision") {
@@ -1277,7 +1307,9 @@
         <p>${c ? `Claimed by <strong>${escapeHtml(c.agent)}</strong> (task ${escapeHtml(c.task_id || "n/a")}, expires in ${escapeHtml(formatRemaining(c.expires_at))})` : "Currently unclaimed"}</p>
       `;
       // Automatically run why(path) in the right panel when clicking a file node!
-      runSearch(node.data.path, "why");
+      if (!node.onPath) runSearch(node.data.path, "why");
+    } else if (node.kind === "symbol") {
+      body = `<code>${escapeHtml(node.data.id)}</code>`;
     } else if (node.kind === "interface") {
       body = node.data.declarations.map((d) => `
         <p><strong>${escapeHtml(d.kind)}</strong> ${escapeHtml(d.task_id)} (${escapeHtml(d.agent)})<br/>
@@ -1648,28 +1680,65 @@
     const mode = forcedMode || state.searchMode;
     const useWhy = mode === "why" || (mode === "auto" && looksLikeFilePath(q));
 
+    const sequence = ++state.searchSequence;
+    highlightPath(null);
     elSearchResults.textContent = "Searching…";
 
     try {
-      if (mode === "impact") {
-        const res = await fetch(`/api/impact?target=${encodeURIComponent(q)}`);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-        renderImpact(data);
+      let url, render;
+      if (mode === "path") {
+        url = "/api/path?" + new URLSearchParams({ source: q, target: elPathTarget.value.trim() });
+        render = renderPaths;
+      } else if (mode === "impact") {
+        url = `/api/impact?target=${encodeURIComponent(q)}`;
+        render = renderImpact;
       } else if (useWhy) {
-        const res = await fetch(`/api/why?path=${encodeURIComponent(q)}`);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-        renderWhyResults(data);
+        url = `/api/why?path=${encodeURIComponent(q)}`;
+        render = renderWhyResults;
       } else {
-        const res = await fetch(`/api/recall?q=${encodeURIComponent(q)}&k=5`);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-        renderRecallResults(data);
+        url = `/api/recall?q=${encodeURIComponent(q)}&k=5`;
+        render = renderRecallResults;
       }
+      const res = await fetch(url);
+      const data = await res.json();
+      if (sequence !== state.searchSequence) return;
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      render(data);
     } catch (err) {
-      elSearchResults.innerHTML = `<div class="empty-state small" style="color:#fca5a5">Error: ${escapeHtml(err.message)}</div>`;
+      if (sequence === state.searchSequence) elSearchResults.textContent = `Error: ${err.message}`;
     }
+  }
+
+  function highlightPath(route) {
+    if (route === state.codePath) return;
+    state.codePath = route;
+    if (state.snapshot) syncGraphFromSnapshot(state.snapshot);
+    if (route) fitGraphToView();
+  }
+
+  function renderPaths(data) {
+    if (data.status !== "ok") {
+      elSearchResults.textContent = data.status === "no_path"
+        ? `No directed path within ${data.max_hops} hops.`
+        : data.status === "ambiguous" ? `Choose a full ID: ${data.candidates.join(", ")}`
+        : `No indexed match for ${data[data.endpoint]}.`;
+      return;
+    }
+    const cards = data.paths.map((route, index) => {
+      const start = escapeHtml(route.nodes[0].id);
+      const hops = route.hops.map(h => `<div>${escapeHtml(h.type)} · ${escapeHtml(h.confidence)} · ${escapeHtml(h.via)} → <code>${escapeHtml(h.target)}</code></div>`);
+      return `<button type="button" class="result-card path-result" aria-pressed="false" data-route="${index}"><code>${start}</code>${hops.join("")}</button>`;
+    });
+    const claims = data.claims.map(c => `<div class="result-card">${escapeHtml(c.path)} — ${escapeHtml(c.agent)} ${escapeHtml(c.task_id || "")}</div>`);
+    elSearchResults.innerHTML = `<div class="why-subheading">Shortest paths (${cards.length})</div>${cards.join("")}
+      <div class="why-subheading">Active claims (${claims.length})</div>${claims.join("")}`;
+    const buttons = elSearchResults.querySelectorAll("[data-route]");
+    function select(index) {
+      buttons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === index)));
+      highlightPath(data.paths[index]);
+    }
+    buttons.forEach((b, i) => b.addEventListener("click", () => select(i)));
+    select(0);
   }
 
   function renderImpact(data) {
@@ -1682,7 +1751,7 @@
     const sections = [
       ["Active claims", data.claims.map(c => `${c.path} — ${c.agent}${c.task_id ? " · " + c.task_id : ""}`)],
       ["In progress", data.tasks.map(t => `${t.path} — ${t.agent} · ${t.task_id}`)],
-      ["Dependents", data.dependents.map(h => `${h.depth} hop${h.depth === 1 ? "" : "s"} · ${h.id}`)],
+      ["Dependents", data.dependents.map(h => `${h.depth} hop${h.depth === 1 ? "" : "s"} · ${h.id} · ${h.confidence}`)],
       ["Decisions", data.decisions.map(d => `${d.id} · ${d.about} — ${d.summary}`)],
     ];
     elSearchResults.innerHTML = sections.map(([label, rows]) =>
@@ -1935,6 +2004,15 @@
       elModeToggle.querySelectorAll(".mode-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       state.searchMode = btn.getAttribute("data-mode") || "auto";
+      ++state.searchSequence;
+      highlightPath(null);
+      elSearchResults.replaceChildren();
+      const isPath = state.searchMode === "path";
+      elPathTarget.hidden = !isPath;
+      elPathTarget.required = isPath;
+      elSearchInput.placeholder = isPath ? "Source file or symbol" : "File path, symbol, or question";
+      elSearchInput.setAttribute("aria-label", elSearchInput.placeholder);
+      elSearchInput.focus();
     });
   });
 

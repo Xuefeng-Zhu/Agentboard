@@ -119,14 +119,16 @@ On each `git commit`, the hook invokes `agentboard hook post-commit`:
 | Inspect frequent co-changes and claim files | `co_changes`, `claim_files`, `release` |
 | Check shared interfaces | `declare_interface`, `contract_conflicts` |
 | Record and recall context | `log_decision`, `recall_decisions`, `record_commit`, `why` |
-| Index code and inspect dependents | `index_code`, `impact` |
+| Index code and trace dependencies | `index_code`, `impact`, `code_path` |
 | Inspect the graph | `whats_blocking_me`, `board_snapshot`, `query` |
 
 ### Code graph + impact
 
-Run `agentboard index --repo .` to index tracked Python, JavaScript and TypeScript files. A writable `serve` indexes an empty graph on startup. The post-commit hook refreshes changed paths. AgentBoard parses the blobs in the Git index, so stage an edit before re-indexing it. Unchanged blobs keep their definitions. When a file disappears, coordination history can still refer to its path.
+Run `agentboard index --repo .` to index tracked Python, JavaScript and TypeScript files. A writable `serve` indexes an empty graph on startup and refreshes older indexes that lack edge provenance. The post-commit hook refreshes changed paths. AgentBoard parses the blobs in the Git index, so stage an edit before re-indexing it. Unchanged blobs keep their definitions. When a file disappears, coordination history can still refer to its path.
 
-`agentboard impact pkg/core.py --agent alice` lists dependent files and symbols up to three hops away, active claims, in-progress assignments, and decisions. Add `--json` for scripts. A symbol lookup follows callers. Use a unique name or a full ID such as `pkg/core.py::Engine.tick`. The same lookup is available through the `impact` MCP tool and the dashboard’s **Impact** search at `/api/impact?target=…`. Supplying an agent excludes that agent’s work. By default, a unique active claimant on the target file is excluded.
+`agentboard impact pkg/core.py --agent alice` lists dependent files and symbols up to three hops away, active claims, in-progress assignments, and decisions. Add `--min-confidence RESOLVED` to traverse only resolved or extracted edges. Each dependent shows the weakest edge on its strongest shortest impact route. Add `--json` for scripts. A symbol lookup follows callers. Use a unique name or a full ID such as `pkg/core.py::Engine.tick`. The same lookup is available through the `impact` MCP tool and the dashboard’s **Impact** search at `/api/impact?target=…`. Supplying an agent excludes that agent’s work. By default, a unique active claimant on the target file is excluded.
+
+`agentboard path <source> <target> [--max-hops 6] [--json]` returns all tied shortest paths within the hop limit. It follows edges in their stored direction, from importer to module, file to definition, or caller to callee. Each hop includes its evidence, and active claims include the files that own symbols along the route. Use the same file paths or symbol IDs with the `code_path` MCP tool or the dashboard’s **Path** search. Select a result to highlight that route.
 
 Files share their identity with existing claims, task declarations and decisions. A single Cypher query can therefore find active claims on transitive importers. Bind `$path` to a repo-relative path and `$now` to the current UTC timestamp in AgentBoard’s format.
 
@@ -136,7 +138,7 @@ WHERE c.expires_at > $now
 RETURN DISTINCT f.path AS dependent, a.name AS agent, c.task_id AS task
 ```
 
-Tree-sitter extracts definitions and static imports, with a Python AST fallback. Imports need one matching repo file, and a call needs one indexed definition with that callee name. These edges identify potential dependents. Dynamic dispatch, import aliases and runtime breakage require further inspection. Use `log_decision(..., about_symbols=[...])` to attach rationale to a symbol. Dependency warnings on claims are advisory. Exact-path conflicts still block acquisition.
+Definitions and explicit relative imports are `EXTRACTED` via `tree-sitter` or the Python `ast` fallback. Absolute imports and calls matched to a single definition through a module or import binding are `RESOLVED` via `import-path`. Import binding resolution covers Python imports and named or namespace ES imports. A call matched only by its unique name in the same language family is `INFERRED` via `unique-name`. Ambiguous targets are skipped. Dynamic dispatch, shadowing and re-exports can limit static resolution. Use `log_decision(..., about_symbols=[...])` to attach rationale to a symbol. Dependency warnings on claims are advisory. Exact-path conflicts still block acquisition.
 
 ### Contract conflicts
 

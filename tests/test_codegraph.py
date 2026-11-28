@@ -82,7 +82,8 @@ def test_incremental_reresolves_unchanged_references_and_preserves_history(repo,
         board.index_code(["duplicate.py"], repo=repo)
         assert parsed == ["duplicate.py"]
         assert board.impact("run")["candidates"] == ["duplicate.py::run", "pkg/use.py::run"]
-        assert all(dst != "pkg/use.py::run" for _, dst in edges(board, "CALLS"))
+        assert ("app.py::main", "pkg/use.py::run") in edges(board, "CALLS")
+        assert all(dst != "duplicate.py::run" for _, dst in edges(board, "CALLS"))
 
         git(repo, "rm", "--cached", "duplicate.py", "pkg/core.py")
         result = board.index_code(repo=repo)
@@ -151,7 +152,15 @@ def test_cli_index_and_impact(repo, capsys):
     assert main(args + ["--json"]) == 0
     assert any(h["id"] == "ui/app.js::show" for h in json.loads(capsys.readouterr().out)["dependents"])
     assert main(args) == 0
-    assert "ui/app.js::show" in capsys.readouterr().out
+    text = capsys.readouterr().out
+    assert "ui/app.js::show" in text and "[RESOLVED]" in text
+    assert main(args + ["--min-confidence", "RESOLVED", "--json"]) == 0
+    assert [h["id"] for h in json.loads(capsys.readouterr().out)["dependents"]] == ["ui/app.js::show"]
+    route = ["path", "app.py", "run", "--db", str(repo / ".agentboard/board")]
+    assert main(route) == 0
+    assert "CALLS [RESOLVED · import-path]→ pkg/use.py::run" in capsys.readouterr().out
+    assert main(route + ["--json", "--max-hops", "1"]) == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "no_path"
 
 
 def test_changed_definitions_keep_symbol_decisions_and_drop_stale_calls(repo):
@@ -192,6 +201,16 @@ def test_server_indexes_empty_board_and_exposes_impact(repo):
         assert res.json()["excluded_agent"] == "alice"
         assert res.json()["claims"] == [dict(agent="bob", path="pkg/use.py", task_id=None)]
         assert client.get("/api/impact").status_code == 400
+        assert client.get("/api/impact", params={"target": "run", "min_confidence": "bad"}).status_code == 400
+        path = client.get("/api/path", params={"source": "main", "target": "Engine"}).json()
+        assert path["paths"][0]["hops"][0]["via"] == "import-path"
+        assert {c["agent"] for c in path["claims"]} == {"alice", "bob"}
+        assert client.get("/api/path", params={"source": "main"}).status_code == 400
+        assert client.get("/api/path", params={"source": "main", "target": "run", "max_hops": -1}).status_code == 400
+        result = client.portal.call(mcp.call_tool, "code_path", {"source": "main", "target": "Engine"})
+        assert result.structured_content == path
+        result = client.portal.call(mcp.call_tool, "impact", {"path_or_symbol": "show", "min_confidence": "RESOLVED"})
+        assert result.structured_content["dependents"] == []
 
 
 def test_partial_index_resolves_new_module_and_invalidates_ambiguous_import(repo):
@@ -209,3 +228,140 @@ def test_partial_index_resolves_new_module_and_invalidates_ambiguous_import(repo
         board.index_code(["ui/lib.js"], repo=repo)
         assert board.impact("render")["status"] == "not_found"
         assert not edges(board, "CALLS")
+
+
+@pytest.mark.parametrize("parser", ["tree-sitter", "ast"])
+def test_edge_evidence_and_confidence_filter(repo, monkeypatch, parser):
+    if parser == "ast":
+        monkeypatch.setattr(codegraph, "_language", lambda lang: None)
+    (repo / "extra.py").write_text(
+        "from pkg.use import run as entry\n"
+        "def run(): pass\n"
+        "def via_alias(): entry()\n"
+        "def speculative(): exercise()\n"
+        "def downstream(): speculative()\n"
+    )
+    (repo / "unknown.py").write_text("def unresolved(obj): obj.run()\n")
+    git(repo, "add", "extra.py", "unknown.py")
+    with Board.open(":memory:") as board:
+        board.index_code(repo=repo)
+        rows = board.read_query("""
+            MATCH (a)-[r:IMPORTS|DEFINES|CALLS]->(b)
+            RETURN coalesce(a.id, a.path) AS src, coalesce(b.id, b.path) AS dst,
+                   r.confidence AS confidence, r.via AS via
+        """)["rows"]
+        tags = {(r["src"], r["dst"]): (r["confidence"], r["via"]) for r in rows}
+        assert all(c in codegraph.CONFIDENCE and v in (parser, "import-path", "unique-name")
+                   for c, v in tags.values())
+        assert tags["pkg/core.py", "pkg/core.py::Engine.tick"] == ("EXTRACTED", parser)
+        assert tags["pkg/use.py", "pkg/core.py"] == ("EXTRACTED", parser)
+        assert tags["app.py", "pkg/use.py"] == ("RESOLVED", "import-path")
+        assert tags["extra.py::via_alias", "pkg/use.py::run"] == ("RESOLVED", "import-path")
+        assert tags["pkg/use.py::run", "pkg/core.py::Engine.tick"] == ("RESOLVED", "import-path")
+        assert tags["extra.py::speculative", "test_app.py::exercise"] == ("INFERRED", "unique-name")
+        assert not any(src == "unknown.py::unresolved" for src, dst in tags)
+        if parser == "tree-sitter":
+            assert tags["ui/app.js::show", "ui/lib.js::render"] == ("RESOLVED", "import-path")
+            assert tags["ui/view.ts::View.open", "ui/app.js::show"] == ("INFERRED", "unique-name")
+        board.claim_files("dev", ["extra.py"])
+        hits = {r["id"]: r["confidence"] for r in board.impact("exercise")["dependents"]}
+        assert hits == {"extra.py::speculative": "INFERRED", "extra.py::downstream": "INFERRED",
+                        "four.py::beyond": "RESOLVED"}
+        filtered = board.impact("exercise", min_confidence="RESOLVED")
+        assert [r["id"] for r in filtered["dependents"]] == ["four.py::beyond"]
+        assert not filtered["claims"]
+        assert not board.impact("exercise", min_confidence="EXTRACTED")["dependents"]
+        with pytest.raises(ValueError, match="min_confidence"):
+            board.impact("exercise", min_confidence="unknown")
+
+
+def test_edge_retag_and_remove_on_partial_index(repo):
+    (repo / "consumer.py").write_text("def consume(): run()\n")
+    git(repo, "add", "consumer.py")
+    with Board.open(":memory:") as board:
+        board.index_code(repo=repo)
+
+        def confidence():
+            route, = board.code_path("consume", "pkg/use.py::run")["paths"]
+            return route["hops"][0]["confidence"]
+
+        assert confidence() == "INFERRED"
+        (repo / "consumer.py").write_text("from pkg.use import run\ndef consume(): run()\n")
+        git(repo, "add", "consumer.py")
+        board.index_code(["consumer.py"], repo=repo)
+        assert confidence() == "RESOLVED"
+        (repo / "consumer.py").write_text("def consume(): run()\n")
+        (repo / "another.py").write_text("def run(): pass\n")
+        git(repo, "add", "consumer.py", "another.py")
+        board.index_code(["consumer.py", "another.py"], repo=repo)
+        assert board.code_path("consume", "pkg/use.py::run")["status"] == "no_path"
+        ambiguous = board.code_path("consume", "run")
+        assert ambiguous["status"] == "ambiguous" and ambiguous["endpoint"] == "target"
+        git(repo, "rm", "--cached", "another.py")
+        board.index_code(["another.py"], repo=repo)
+        assert confidence() == "INFERRED"
+
+
+def test_code_paths_ties_bound_and_active_claims(repo):
+    with Board.open(":memory:") as board:
+        board.index_code(repo=repo)
+        board.plan_tasks([{"id": "build", "title": "Update the engine"}])
+        board.claim_files("builder", ["pkg/use.py"], "build")
+        board.claim_files("expired", ["pkg/core.py"], ttl_minutes=-1)
+        board.claim_files("unrelated", ["ui/app.js"])
+        result = board.code_path("app.py", "Engine", max_hops=3)
+        assert result["status"] == "ok"
+        assert {tuple(h["type"] for h in p["hops"]) for p in result["paths"]} == {
+            ("IMPORTS", "IMPORTS", "DEFINES"), ("IMPORTS", "DEFINES", "CALLS"),
+            ("DEFINES", "CALLS", "CALLS"),
+        }
+        assert result["claims"] == [dict(agent="builder", path="pkg/use.py", task_id="build")]
+        symbols = board.code_path("main", "Engine")
+        assert symbols["claims"] == result["claims"]  # The claimed file occurs only as a symbol owner.
+        route, = symbols["paths"]
+        assert [n["id"] for n in route["nodes"]] == ["app.py::main", "pkg/use.py::run", "pkg/core.py::Engine"]
+        for hop, src, dst in zip(route["hops"], route["nodes"], route["nodes"][1:]):
+            assert hop == dict(source=src["id"], target=dst["id"], type="CALLS",
+                               confidence="RESOLVED", via="import-path")
+        for a, b, bound in [("Engine", "app.py", 6), ("main", "render", 6), ("app.py", "Engine", 2),
+                            ("app.py", "main", 0)]:
+            result = board.code_path(a, b, bound)
+            assert result["status"] == "no_path" and result["paths"] == result["claims"] == []
+        same = board.code_path("run", "pkg/use.py::run", 0)
+        assert same["paths"] == [dict(nodes=[dict(id="pkg/use.py::run", path="pkg/use.py", kind="symbol")], hops=[])]
+        assert same["claims"] == symbols["claims"]
+        missing = board.code_path("absent", "main")
+        assert missing["status"] == "not_found" and missing["endpoint"] == "source"
+        with pytest.raises(ValueError, match="max_hops"):
+            board.code_path("main", "run", -1)
+
+
+def test_refresh_legacy_code_index_without_blob_changes(repo):
+    with Board.open(":memory:") as board:
+        board.index_code(repo=repo)
+        board.log_decision("agent", "Preserve entry point", "", about_symbols=["main"])
+        with board._tx():
+            board._conn.execute("MATCH (f:File) REMOVE f.parser, f.bindings")
+            board._conn.execute("MATCH ()-[r:IMPORTS|DEFINES|CALLS]->() REMOVE r.confidence, r.via")
+        assert board.code_index_needs_refresh()
+        with pytest.raises(ValueError, match="agentboard index"):
+            board.impact("main")
+        assert len(board.index_code(["app.py"], repo=repo)["indexed"]) == 9
+        assert not board.code_index_needs_refresh()
+        assert board.impact("main")["decisions"][0]["summary"] == "Preserve entry point"
+        assert board.code_path("main", "run")["paths"][0]["hops"][0]["confidence"] == "RESOLVED"
+
+
+def test_filtered_impact_takes_longer_supported_route(repo):
+    (repo / "routes.py").write_text(
+        "from pkg.use import run as entry\n"
+        "def bridge(): entry()\n"
+        "def both(obj): obj.run(); bridge()\n"
+    )
+    git(repo, "add", "routes.py")
+    with Board.open(":memory:") as board:
+        board.index_code(repo=repo)
+        for minimum, depth in (("INFERRED", 1), ("RESOLVED", 2)):
+            hits = board.impact("run", min_confidence=minimum)["dependents"]
+            hit, = [h for h in hits if h["id"] == "routes.py::both"]
+            assert (hit["depth"], hit["confidence"]) == (depth, minimum)

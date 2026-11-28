@@ -22,6 +22,7 @@ import relate
 from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
+from agentboard.codegraph import CONFIDENCE
 from agentboard.hooks import (
     _extract_tool_json,
     _is_store_locked,
@@ -457,8 +458,12 @@ def _cmd_impact(args: argparse.Namespace) -> int:
     if not args.db.exists():
         print(f"No board at {args.db}. Run agentboard index first.", file=sys.stderr)
         return 1
-    with Board.open(args.db, read_only=True) as board:
-        result = board.impact(args.target, args.agent)
+    try:
+        with Board.open(args.db, read_only=True) as board:
+            result = board.impact(args.target, args.agent, args.min_confidence)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     if args.json:
         print(json.dumps(result, indent=2))
     elif result["status"] != "ok":
@@ -469,7 +474,7 @@ def _cmd_impact(args: argparse.Namespace) -> int:
         print(f"Impact of {args.target}")
         for hit in result["dependents"]:
             unit = "hop" if hit["depth"] == 1 else "hops"
-            print(f"  {hit['depth']} {unit:4}  {hit['kind']:6}  {hit['id']}")
+            print(f"  {hit['depth']} {unit:4}  {hit['kind']:6}  {hit['id']}  [{hit['confidence']}]")
         print(f"Dependents {len(result['dependents'])} · Claims {len(result['claims'])} · "
               f"In progress {len(result['tasks'])} · Decision links {len(result['decisions'])}")
         for key, label in (("claims", "Claim"), ("tasks", "Task")):
@@ -477,6 +482,34 @@ def _cmd_impact(args: argparse.Namespace) -> int:
                 print(f"  {label}  {row['path']} — {row['agent']} ({row['task_id'] or 'no task'})")
         for row in result["decisions"]:
             print(f"  {row['id']} on {row['about']} — {row['summary']}")
+    return 0 if result["status"] == "ok" else 1
+
+
+def _cmd_path(args: argparse.Namespace) -> int:
+    if not args.db.exists():
+        print(f"No board at {args.db}. Run agentboard index first.", file=sys.stderr)
+        return 1
+    try:
+        with Board.open(args.db, read_only=True) as board:
+            result = board.code_path(args.source, args.target, args.max_hops)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps(result, indent=2))
+    elif result["status"] == "no_path":
+        print(f"No directed path from {args.source} to {args.target} within {args.max_hops} hops.")
+    elif result["status"] != "ok":
+        print(f"{result[result['endpoint']]} — {result['status'].replace('_', ' ')}")
+        for candidate in result["candidates"]:
+            print(f"  {candidate}")
+    else:
+        for route in result["paths"]:
+            print(route["nodes"][0]["id"])
+            for hop in route["hops"]:
+                print(f"  —{hop['type']} [{hop['confidence']} · {hop['via']}]→ {hop['target']}")
+        for claim in result["claims"]:
+            print(f"  Claim  {claim['path']} — {claim['agent']} ({claim['task_id'] or 'no task'})")
     return 0 if result["status"] == "ok" else 1
 
 
@@ -568,8 +601,17 @@ def build_parser() -> argparse.ArgumentParser:
     impact.add_argument("target", help="Repository path, unique symbol name, or path::qualified.name.")
     impact.add_argument("--db", type=Path, default=DEFAULT_STORE_PATH)
     impact.add_argument("--agent", help="Exclude this agent's claims and assignments.")
+    impact.add_argument("--min-confidence", choices=CONFIDENCE, default="INFERRED")
     impact.add_argument("--json", action="store_true")
     impact.set_defaults(func=_cmd_impact)
+
+    path = sub.add_parser("path", help="Find shortest directed dependency paths between files or symbols.")
+    path.add_argument("source")
+    path.add_argument("target")
+    path.add_argument("--max-hops", type=_nonnegative, default=6)
+    path.add_argument("--db", type=Path, default=DEFAULT_STORE_PATH)
+    path.add_argument("--json", action="store_true")
+    path.set_defaults(func=_cmd_path)
 
     p_init = sub.add_parser("init", help="Initialize the .agentboard/board directory store.")
     p_init.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")
