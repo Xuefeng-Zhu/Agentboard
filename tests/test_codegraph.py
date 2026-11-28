@@ -383,3 +383,13 @@ def test_binary_source_blobs_cannot_create_or_keep_symbols(repo):
             assert board.impact(name)["status"] == "not_found"
         assert board.why("pkg/core.py")["current_claim"]["holder"] == "owner"
         assert not board.code_index_needs_refresh()
+
+
+def test_log_decision_keeps_unindexed_symbol(tmp_path):
+    from agentboard.store import Board
+    board = Board.open(str(tmp_path / "board"))
+    board.register_agent("a")
+    out = board.log_decision("a", "Store API", "why", about_paths=["pkg/store.py"], about_symbols=["BookmarkStore"])
+    assert out["about_symbols"] == []
+    assert out["unresolved_symbols"] == [{"symbol": "BookmarkStore", "matches": 0}]
+    board.close()

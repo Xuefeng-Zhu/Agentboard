@@ -1362,10 +1362,14 @@ class Board:
                 )
 
             symbol_ids = []
+            unresolved_symbols = []
             for target in dict.fromkeys(about_symbols or []):
                 matches = codegraph.resolve_symbol(self._conn, target)
                 if len(matches) != 1:
-                    raise ValueError(f"Expected one indexed symbol for {target!r}, found {len(matches)}")
+                    # The code may not be committed/indexed yet, or the name is
+                    # ambiguous. Keep the decision and report the symbol.
+                    unresolved_symbols.append({"symbol": target, "matches": len(matches)})
+                    continue
                 symbol_ids.append(matches[0]["id"])
             if symbol_ids:
                 self._conn.execute("""
@@ -1416,6 +1420,7 @@ class Board:
         return {
             "id": dec_id,
             "about_symbols": symbol_ids,
+            "unresolved_symbols": unresolved_symbols,
             "agent": agent,
             "summary": summary,
             "rationale": rationale,
