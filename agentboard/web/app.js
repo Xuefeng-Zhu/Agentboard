@@ -214,7 +214,7 @@
       claimByPath.set(c.path, c);
     }
 
-    const fileSet = new Set(snap.files || []);
+    const fileSet = new Set();
     for (const c of claims) fileSet.add(c.path);
     for (const t of tasks) (t.touches || []).forEach((p) => fileSet.add(p));
     for (const d of decisions) (d.about_paths || []).forEach((p) => fileSet.add(p));
@@ -287,6 +287,18 @@
           data: c,
         });
       }
+    }
+
+    for (const link of snap.imports || []) {
+      nextEdges.push({
+        id: `imports:${link.source}->${link.target}`,
+        type: "IMPORTS",
+        source: `file:${link.source}`,
+        target: `file:${link.target}`,
+        color: "#65c9bd",
+        weight: 0.6,
+        data: link,
+      });
     }
 
     // Edges: ASSIGNED_TO (Task -> Agent) and DEPENDS_ON (Task -> Task)
@@ -1636,10 +1648,15 @@
     const mode = forcedMode || state.searchMode;
     const useWhy = mode === "why" || (mode === "auto" && looksLikeFilePath(q));
 
-    elSearchResults.innerHTML = `<div class="empty-state small">Querying ${useWhy ? "why()" : "recall_decisions()"}...</div>`;
+    elSearchResults.textContent = "Searching…";
 
     try {
-      if (useWhy) {
+      if (mode === "impact") {
+        const res = await fetch(`/api/impact?target=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        renderImpact(data);
+      } else if (useWhy) {
         const res = await fetch(`/api/why?path=${encodeURIComponent(q)}`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -1653,6 +1670,25 @@
     } catch (err) {
       elSearchResults.innerHTML = `<div class="empty-state small" style="color:#fca5a5">Error: ${escapeHtml(err.message)}</div>`;
     }
+  }
+
+  function renderImpact(data) {
+    if (data.status !== "ok") {
+      elSearchResults.textContent = data.status === "ambiguous"
+        ? `Choose a symbol by its full ID: ${data.candidates.join(", ")}`
+        : `No indexed file or symbol matches ${data.target}.`;
+      return;
+    }
+    const sections = [
+      ["Active claims", data.claims.map(c => `${c.path} — ${c.agent}${c.task_id ? " · " + c.task_id : ""}`)],
+      ["In progress", data.tasks.map(t => `${t.path} — ${t.agent} · ${t.task_id}`)],
+      ["Dependents", data.dependents.map(h => `${h.depth} hop${h.depth === 1 ? "" : "s"} · ${h.id}`)],
+      ["Decisions", data.decisions.map(d => `${d.id} · ${d.about} — ${d.summary}`)],
+    ];
+    elSearchResults.innerHTML = sections.map(([label, rows]) =>
+      `<div class="why-subheading">${label} (${rows.length})</div>` +
+      rows.map(row => `<div class="result-card">${escapeHtml(row)}</div>`).join("")
+    ).join("");
   }
 
   function renderDecisionCard(d, opts) {

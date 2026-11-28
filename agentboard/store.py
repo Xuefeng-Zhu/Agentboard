@@ -15,6 +15,7 @@ from typing import Any, Iterator
 
 import relate
 
+from agentboard import codegraph
 from agentboard.embeddings import (
     Embedder,
     cosine_similarity_01,
@@ -821,6 +822,7 @@ class Board:
                             expires = fmt_ts(now + timedelta(minutes=DEFAULT_CLAIM_MINUTES))
                             self._write_claims(agent, task_id, paths, since, expires)
                             result.update(self._co_change_hints(paths))
+                            result["warnings"] = codegraph.dependency_warnings(self._conn, agent, paths, since)
                     self._record_event(
                         "take_next", agent=agent, summary=result["reason"],
                         details={"task_id": task_id, "paths": result.get("claimed_files", [])},
@@ -913,6 +915,7 @@ class Board:
                     return {
                         "granted": False,
                         "conflict": False,
+                        "warnings": [],
                         "reason": "task_not_found",
                         "task_id": task_id,
                         "agent": agent,
@@ -924,6 +927,7 @@ class Board:
                     "conflict": False,
                     "agent": agent,
                     "paths": [],
+                    "warnings": [],
                     "task_id": task_id,
                     "since": now_iso,
                     "expires_at": expires_iso,
@@ -942,6 +946,7 @@ class Board:
                 {"paths": self._stored_paths(unique_paths), "agent": agent, "now": now_iso},
             ).fetchall()
 
+            warnings = codegraph.dependency_warnings(self._conn, agent, unique_paths, now_iso)
             if conflict_rows:
                 conflicts = [
                     {
@@ -1009,6 +1014,7 @@ class Board:
                 return {
                     "granted": False,
                     "conflict": True,
+                    "warnings": warnings,
                     "agent": agent,
                     "holder": conflicts[0]["holder"],
                     "task_id": conflicts[0]["task_id"],
@@ -1042,8 +1048,59 @@ class Board:
                 "task_id": task_id,
                 "since": now_iso,
                 "expires_at": expires_iso,
+                "warnings": warnings,
                 **self._co_change_hints(unique_paths),
             }
+
+    def index_code(self, paths: list[str] | None = None, *, repo: str | Path = ".") -> dict[str, Any]:
+        """Index tracked source blobs from the Git index, optionally for specific paths."""
+        from agentboard.hooks import resolve_git_root
+
+        root = resolve_git_root(Path(repo))
+        with self._tx():
+            return codegraph.index(self._conn, root, _file_paths(paths) if paths is not None else None)
+
+    def code_index_empty(self) -> bool:
+        with self._tx(write=False):
+            return not self._conn.execute("MATCH (f:File) WHERE f.sha IS NOT NULL RETURN f.path LIMIT 1").fetchall()
+
+    def impact(self, path_or_symbol: str, agent: str | None = None) -> dict[str, Any]:
+        """Find importers/callers within three hops and their live work and decisions."""
+        target = _file_path(path_or_symbol)
+        with self._tx(write=False):
+            result = {"target": target, **codegraph.dependents(self._conn, target)}
+            if result["status"] != "ok":
+                return result
+            hits = result["dependents"]
+            paths = self._stored_paths(sorted({result["path"], *(h["path"] for h in hits)}))
+            symbols = result["symbols"] + [h["id"] for h in hits if h["kind"] == "symbol"]
+            params = {"paths": paths, "symbols": symbols, "now": fmt_ts(utc_now())}
+            result["claims"] = self._conn.execute("""
+                MATCH (a:Agent)-[c:CLAIMS]->(f:File)
+                WHERE f.path IN $paths AND c.expires_at > $now
+                RETURN f.path AS path, a.name AS agent, c.task_id AS task_id ORDER BY path
+            """, params).data()
+            result["tasks"] = self._conn.execute("""
+                MATCH (a:Agent)<-[:ASSIGNED_TO]-(t:Task)-[:TOUCHES]->(f:File)
+                WHERE f.path IN $paths AND t.status = 'in_progress'
+                RETURN f.path AS path, a.name AS agent, t.id AS task_id ORDER BY path, task_id
+            """, params).data()
+            result["decisions"] = self._conn.execute("""
+                MATCH (d:Decision)-[:ABOUT]->(n)
+                WHERE (n:File AND n.path IN $paths) OR (n:Symbol AND n.id IN $symbols)
+                   OR (n:Task AND EXISTS { MATCH (n)-[:TOUCHES]->(f:File) WHERE f.path IN $paths })
+                RETURN DISTINCT d.id AS id, d.summary AS summary,
+                       coalesce(n.id, n.path) AS about ORDER BY id, about
+            """, params).data()
+            if agent is None:
+                target_claims = {r["agent"] for r in result["claims"] if _file_path(r["path"]) == result["path"]}
+                if len(target_claims) == 1:
+                    agent = target_claims.pop()
+            if agent is not None:
+                for key in ("claims", "tasks"):
+                    result[key] = [r for r in result[key] if r["agent"] != agent]
+            result["excluded_agent"] = agent
+            return result
 
     def co_changes(
         self, path: str | None = None, limit: int = 10, min_shared: int = 2,
@@ -1231,6 +1288,7 @@ class Board:
         about_task: str | None = None,
         supersedes: str | None = None,
         decision_id: str | None = None,
+        about_symbols: list[str] | None = None,
     ) -> dict[str, Any]:
         """Record a design/implementation decision linked to files, tasks, and prior decisions."""
         if not summary or not summary.strip():
@@ -1275,6 +1333,18 @@ class Board:
                     {"id": dec_id, "paths": paths},
                 )
 
+            symbol_ids = []
+            for target in dict.fromkeys(about_symbols or []):
+                matches = codegraph.resolve_symbol(self._conn, target)
+                if len(matches) != 1:
+                    raise ValueError(f"Expected one indexed symbol for {target!r}, found {len(matches)}")
+                symbol_ids.append(matches[0]["id"])
+            if symbol_ids:
+                self._conn.execute("""
+                    MATCH (d:Decision {id: $id}), (s:Symbol) WHERE s.id IN $symbols
+                    MERGE (d)-[:ABOUT]->(s)
+                """, {"id": dec_id, "symbols": symbol_ids})
+
             if about_task is not None:
                 task_rows = self._conn.execute(
                     """
@@ -1308,6 +1378,7 @@ class Board:
                     "decision_id": dec_id,
                     "summary": summary,
                     "about_paths": paths,
+                    "about_symbols": symbol_ids,
                     "about_task": about_task,
                     "supersedes": supersedes,
                 },
@@ -1316,6 +1387,7 @@ class Board:
 
         return {
             "id": dec_id,
+            "about_symbols": symbol_ids,
             "agent": agent,
             "summary": summary,
             "rationale": rationale,
@@ -2115,6 +2187,7 @@ class Board:
                 """
                 MATCH (a:Agent)-[:DECIDED]->(d:Decision)
                 OPTIONAL MATCH (d)-[:ABOUT]->(f:File)
+                OPTIONAL MATCH (d)-[:ABOUT]->(s:Symbol)
                 OPTIONAL MATCH (d)-[:ABOUT]->(t:Task)
                 OPTIONAL MATCH (d)-[:SUPERSEDES]->(older:Decision)
                 OPTIONAL MATCH (newer:Decision)-[:SUPERSEDES]->(d)
@@ -2122,6 +2195,7 @@ class Board:
                        d.created_at AS created_at, a.name AS agent,
                        collect(DISTINCT f.path) AS about_paths,
                        collect(DISTINCT t.id) AS about_tasks,
+                       collect(DISTINCT s.id) AS about_symbols,
                        collect(DISTINCT older.id) AS supersedes,
                        collect(DISTINCT newer.id) AS superseded_by
                 ORDER BY d.created_at ASC, d.id ASC
@@ -2140,6 +2214,7 @@ class Board:
                         "agent": r["agent"],
                         "about_paths": sorted(_clean_list(r["about_paths"])),
                         "about_tasks": sorted(_clean_list(r["about_tasks"])),
+                        "about_symbols": sorted(_clean_list(r["about_symbols"])),
                         "supersedes": sorted(_clean_list(r["supersedes"])),
                         "superseded_by": superseded_by,
                         "active": len(superseded_by) == 0,
@@ -2188,6 +2263,13 @@ class Board:
                 for r in handoff_rows
             ]
 
+            claimed_paths = [c["path"] for c in claims]
+            imports = self._conn.execute("""
+                MATCH (a:File)-[:IMPORTS]->(b:File)
+                WHERE a.path IN $paths AND b.path IN $paths
+                RETURN a.path AS source, b.path AS target ORDER BY source, target
+            """, {"paths": claimed_paths}).data()
+
             file_rows = self._conn.execute(
                 """
                 MATCH (f:File)
@@ -2220,6 +2302,7 @@ class Board:
                 "commits": commits,
                 "handoffs": handoffs,
                 "files": files,
+                "imports": imports,
                 "interfaces": interfaces,
                 "contract_conflicts": self._contract_conflicts_in_tx(),
                 "event_count": int(event_count_row["n"] or 0),

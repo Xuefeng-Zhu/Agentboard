@@ -18,8 +18,8 @@ When multiple coding agents (Codex, Claude Code, Antigravity, opencode) work in 
   - **Transactional constraints:** Every operation runs in a single explicit Cypher transaction (`autocommit = False`) with uniqueness constraints (`agentboard/schema.cypher`), including a unique constraint on `(:CLAIMS).file_path` so two agents can never hold overlapping claims on the same file.
   - **Native vector index + 1-hop Cypher expansion:** AgentBoard uses **Relate's native `VECTOR INDEX` (`decision_embedding_idx`, cosine similarity) and Cypher 25 `SEARCH` clause** over typed `VECTOR<FLOAT32>` embeddings stored on `Decision.embedding`. `recall_decisions(query, k=5)` runs vector similarity search and expands 1 hop in the **same Cypher statement** to return each decision's deciding agent, `ABOUT` files/tasks, supersession status (`superseded_by`), and commits touching those files. Existing decisions without embeddings are automatically backfilled on startup. (A Python cosine fallback is only used if querying a legacy read-only store without the vector index.)
 - **Graph model:**
-  - **Nodes:** `Interface{name}`, `Agent{name}`, `Task{id, title, status, created_at}`, `File{path}`, `Decision{id, summary, rationale, created_at, embedding}`, `Commit{sha, message, created_at}`, `Event{id, seq, ts, kind, agent, summary, details_json}`
-  - **Relationships:** `(Task)-[:PROVIDES|REQUIRES {fields, agent, at}]->(Interface)`, `(Agent)-[:CLAIMS {file_path, since, expires_at, task_id}]->(File)`, `(Task)-[:ASSIGNED_TO]->(Agent)`, `(Task)-[:DEPENDS_ON]->(Task)`, `(Task)-[:TOUCHES]->(File)`, `(Agent)-[:DECIDED]->(Decision)-[:ABOUT]->(File|Task)`, `(Decision)-[:SUPERSEDES]->(Decision)`, `(Task)-[:PRODUCED]->(Commit)-[:TOUCHES]->(File)`, `(Agent)-[:HANDED_OFF {at, note}]->(Agent)`
+  - **Nodes:** `Interface{name}`, `Agent{name}`, `Task{id, title, status, created_at}`, `File{path, lang, sha}`, `Symbol{id, name, kind, path, line}`, `Decision{id, summary, rationale, created_at, embedding}`, `Commit{sha, message, created_at}`, `Event{id, seq, ts, kind, agent, summary, details_json}`
+  - **Relationships:** `(Task)-[:PROVIDES|REQUIRES {fields, agent, at}]->(Interface)`, `(Agent)-[:CLAIMS {file_path, since, expires_at, task_id}]->(File)`, `(Task)-[:ASSIGNED_TO]->(Agent)`, `(Task)-[:DEPENDS_ON]->(Task)`, `(Task)-[:TOUCHES]->(File)`, `(Agent)-[:DECIDED]->(Decision)-[:ABOUT]->(File|Task|Symbol)`, `(Decision)-[:SUPERSEDES]->(Decision)`, `(Task)-[:PRODUCED]->(Commit)-[:TOUCHES]->(File)`, `(Agent)-[:HANDED_OFF {at, note}]->(Agent)`
 
 ## Quickstart in your own repository
 
@@ -119,7 +119,24 @@ On each `git commit`, the hook invokes `agentboard hook post-commit`:
 | Inspect frequent co-changes and claim files | `co_changes`, `claim_files`, `release` |
 | Check shared interfaces | `declare_interface`, `contract_conflicts` |
 | Record and recall context | `log_decision`, `recall_decisions`, `record_commit`, `why` |
+| Index code and inspect dependents | `index_code`, `impact` |
 | Inspect the graph | `whats_blocking_me`, `board_snapshot`, `query` |
+
+### Code graph + impact
+
+Run `agentboard index --repo .` to index tracked Python, JavaScript and TypeScript files. A writable `serve` indexes an empty graph on startup. The post-commit hook refreshes changed paths. AgentBoard parses the blobs in the Git index, so stage an edit before re-indexing it. Unchanged blobs keep their definitions. When a file disappears, coordination history can still refer to its path.
+
+`agentboard impact pkg/core.py --agent alice` lists dependent files and symbols up to three hops away, active claims, in-progress assignments, and decisions. Add `--json` for scripts. A symbol lookup follows callers. Use a unique name or a full ID such as `pkg/core.py::Engine.tick`. The same lookup is available through the `impact` MCP tool and the dashboard’s **Impact** search at `/api/impact?target=…`. Supplying an agent excludes that agent’s work. By default, a unique active claimant on the target file is excluded.
+
+Files share their identity with existing claims, task declarations and decisions. A single Cypher query can therefore find active claims on transitive importers. Bind `$path` to a repo-relative path and `$now` to the current UTC timestamp in AgentBoard’s format.
+
+```cypher
+MATCH (:File {path: $path})<-[:IMPORTS*1..3]-(f:File)<-[c:CLAIMS]-(a:Agent)
+WHERE c.expires_at > $now
+RETURN DISTINCT f.path AS dependent, a.name AS agent, c.task_id AS task
+```
+
+Tree-sitter extracts definitions and static imports, with a Python AST fallback. Imports need one matching repo file, and a call needs one indexed definition with that callee name. These edges identify potential dependents. Dynamic dispatch, import aliases and runtime breakage require further inspection. Use `log_decision(..., about_symbols=[...])` to attach rationale to a symbol. Dependency warnings on claims are advisory. Exact-path conflicts still block acquisition.
 
 ### Contract conflicts
 

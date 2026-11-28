@@ -203,6 +203,8 @@ def test_post_commit_direct_path_in_temp_git_repo(tmp_path: Path) -> None:
     assert rec2["sha"] == sha2
     assert rec2["task_id"] == "T-2"
     assert rec2["files"] == ["api.py"]
+    with Board.open(board_path, read_only=True) as board:
+        assert board.impact("get")["path"] == "api.py"
 
     # Verify CLI subcommand `hook install` and `hook post-commit`
     assert cli_main(["hook", "install", "--repo", str(repo)]) == 0
@@ -212,8 +214,8 @@ def test_post_commit_direct_path_in_temp_git_repo(tmp_path: Path) -> None:
 
 
 @contextmanager
-def _running_server(store: Path):
-    mcp, worker = create_server(store)
+def _running_server(store: Path, repo: Path | None = None):
+    mcp, worker = create_server(store, repo=repo)
     app = mcp.streamable_http_app(streamable_http_path="/mcp", json_response=True, host="127.0.0.1")
     port = _free_port()
     config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error")
@@ -239,7 +241,7 @@ def test_post_commit_via_running_mcp_server(tmp_path: Path) -> None:
     _init_git_repo(repo)
     store = tmp_path / "server_board"
 
-    with _running_server(store) as (worker, url):
+    with _running_server(store, repo) as (worker, url):
         # Seed task and claim through the worker thread (server owns the store)
         worker.call(
             "plan_tasks",
@@ -258,6 +260,7 @@ def test_post_commit_via_running_mcp_server(tmp_path: Path) -> None:
         assert rec["sha"] == sha
         assert rec["task_id"] == "T-9"
         assert rec["files"] == ["worker.py"]
+        assert worker.call("impact", "worker.py")["status"] == "ok"
         assert not (tmp_path / "should_not_be_opened").exists()
 
         snap = worker.call("board_snapshot")
@@ -315,6 +318,7 @@ def test_post_commit_finds_server_via_server_json_and_queues_when_locked(
         # The server ingests the queue on its next snapshot/record call.
         worker.call("ingest_pending_commits", store)
         shas = {c["sha"] for c in worker.call("board_snapshot")["commits"]}
+        assert worker.call("impact", "tests/test_more.py")["status"] == "ok"
         assert sha2 in shas
         assert not pending_queue_path(store).exists()
         shas = {c["sha"] for c in worker.call("board_snapshot")["commits"]}

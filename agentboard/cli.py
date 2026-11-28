@@ -409,14 +409,14 @@ def _cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
-async def _take_next_via_mcp(url: str, agent: str) -> dict[str, Any]:
+async def _call_via_mcp(url: str, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
     async with httpx2.AsyncClient(trust_env=False) as client:
         async with streamable_http_client(url, http_client=client) as streams:
             async with ClientSession(streams[0], streams[1]) as session:
                 await session.initialize()
-                response = await session.call_tool("take_next", {"agent": agent})
+                response = await session.call_tool(tool, arguments)
                 if response.model_dump(by_alias=True).get("isError"):
-                    raise RuntimeError(f"take_next failed: {response.content}")
+                    raise RuntimeError(f"{tool} failed: {response.content}")
                 return _extract_tool_json(response)
 
 
@@ -424,12 +424,60 @@ def _cmd_next(args: argparse.Namespace) -> int:
     store_path = Path(args.db)
     url = read_server_url(store_path)
     if url and _server_owns_store(url, store_path):
-        result = asyncio.run(_take_next_via_mcp(url, args.agent))
+        result = asyncio.run(_call_via_mcp(url, "take_next", {"agent": args.agent}))
     else:
         with Board.open(store_path) as board:
             result = board.take_next(args.agent)
     print(json.dumps(result, indent=2))
     return 0
+
+
+def _cmd_index(args: argparse.Namespace) -> int:
+    try:
+        root = resolve_git_root(args.repo)
+    except (OSError, subprocess.CalledProcessError):
+        print(f"Could not open Git repository at {args.repo}.", file=sys.stderr)
+        return 1
+    store = args.db or root / DEFAULT_STORE_PATH
+    url = read_server_url(store)
+    if url and _server_owns_store(url, store):
+        result = asyncio.run(_call_via_mcp(url, "index_code", {}))
+    else:
+        with Board.open(store) as board:
+            result = board.index_code(repo=root)
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(f"Indexed {len(result['indexed'])} changed files, removed {len(result['removed'])}, "
+              f"skipped {len(result['skipped'])}.")
+    return 0
+
+
+def _cmd_impact(args: argparse.Namespace) -> int:
+    if not args.db.exists():
+        print(f"No board at {args.db}. Run agentboard index first.", file=sys.stderr)
+        return 1
+    with Board.open(args.db, read_only=True) as board:
+        result = board.impact(args.target, args.agent)
+    if args.json:
+        print(json.dumps(result, indent=2))
+    elif result["status"] != "ok":
+        print(f"{args.target} — {result['status'].replace('_', ' ')}")
+        for candidate in result["candidates"]:
+            print(f"  {candidate}")
+    else:
+        print(f"Impact of {args.target}")
+        for hit in result["dependents"]:
+            unit = "hop" if hit["depth"] == 1 else "hops"
+            print(f"  {hit['depth']} {unit:4}  {hit['kind']:6}  {hit['id']}")
+        print(f"Dependents {len(result['dependents'])} · Claims {len(result['claims'])} · "
+              f"In progress {len(result['tasks'])} · Decision links {len(result['decisions'])}")
+        for key, label in (("claims", "Claim"), ("tasks", "Task")):
+            for row in result[key]:
+                print(f"  {label}  {row['path']} — {row['agent']} ({row['task_id'] or 'no task'})")
+        for row in result["decisions"]:
+            print(f"  {row['id']} on {row['about']} — {row['summary']}")
+    return 0 if result["status"] == "ok" else 1
 
 
 def _cmd_seed_demo(args: argparse.Namespace) -> int:
@@ -509,6 +557,19 @@ def build_parser() -> argparse.ArgumentParser:
     quick.add_argument("--max-files", type=_nonnegative, default=30, help="Skip larger commits (default 30 files).")
     quick.add_argument("--json", action="store_true", help="Print the report and client settings as JSON.")
     quick.set_defaults(func=_cmd_quickstart)
+
+    index = sub.add_parser("index", help="Index tracked Python, JavaScript and TypeScript code.")
+    index.add_argument("--repo", type=Path, default=Path("."))
+    index.add_argument("--db", type=Path, help="Store path (default REPO/.agentboard/board).")
+    index.add_argument("--json", action="store_true")
+    index.set_defaults(func=_cmd_index)
+
+    impact = sub.add_parser("impact", help="Inspect dependent code, active work and decisions.")
+    impact.add_argument("target", help="Repository path, unique symbol name, or path::qualified.name.")
+    impact.add_argument("--db", type=Path, default=DEFAULT_STORE_PATH)
+    impact.add_argument("--agent", help="Exclude this agent's claims and assignments.")
+    impact.add_argument("--json", action="store_true")
+    impact.set_defaults(func=_cmd_impact)
 
     p_init = sub.add_parser("init", help="Initialize the .agentboard/board directory store.")
     p_init.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")

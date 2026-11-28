@@ -4,6 +4,7 @@ from __future__ import annotations
 
 
 import os
+import subprocess
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -56,6 +57,7 @@ def create_server(
     worker: DBWorker | None = None,
     read_only: bool = False,
     advertise_url: str | None = None,
+    repo: str | Path | None = None,
 ) -> tuple[MCPServer, DBWorker]:
     """Build the AgentBoard MCPServer + dashboard HTTP routes and its single-thread DBWorker."""
     owns_worker = worker is None
@@ -63,6 +65,17 @@ def create_server(
     effective_store_path = db_worker.store_path
     effective_read_only = db_worker.read_only
     caption_state: dict[str, Any] = {"text": "", "seq": 0, "updated_at": None}
+
+    from agentboard.hooks import resolve_git_root
+
+    # A conventional board belongs to its parent repo even when launched elsewhere.
+    location = Path(effective_store_path).resolve().parent
+    if location.name == ".agentboard":
+        location = location.parent
+    try:
+        repo_root = resolve_git_root(Path(repo) if repo is not None else location)
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        repo_root = None
 
     async def _ingest_pending() -> None:
         if effective_read_only or str(effective_store_path) == ":memory:":
@@ -76,6 +89,8 @@ def create_server(
     async def lifespan(_server: MCPServer) -> AsyncIterator[None]:
         if not db_worker.is_running:
             db_worker.start()
+        if repo_root and not effective_read_only and await db_worker.acall("code_index_empty"):
+            await db_worker.acall("index_code", repo=repo_root)
         await _ingest_pending()
         # Publish discovery only once this process holds the store's writer lock,
         # and withdraw it on shutdown, so a failed second `serve` can't clobber it.
@@ -135,7 +150,7 @@ def create_server(
         task_id: str | None = None,
         ttl_minutes: float = 30.0,
     ) -> dict[str, Any]:
-        """Atomically claim files for editing. On conflict, returns the holder, their task, and up to 3 unblocked unassigned alternative tasks."""
+        """Claim files atomically. Exact conflicts block the claim. Dependency warnings identify nearby work held by other agents."""
         return await db_worker.acall(
             "claim_files",
             agent,
@@ -179,8 +194,9 @@ def create_server(
         about_paths: list[str] | None = None,
         about_task: str | None = None,
         supersedes: str | None = None,
+        about_symbols: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Record an engineering decision linked to files, a task, and/or a superseded decision."""
+        """Record a decision about paths, indexed symbols (unique names or full IDs), or a task."""
         return await db_worker.acall(
             "log_decision",
             agent,
@@ -189,7 +205,18 @@ def create_server(
             about_paths=about_paths,
             about_task=about_task,
             supersedes=supersedes,
+            about_symbols=about_symbols,
         )
+
+    @mcp.tool()
+    async def index_code(paths: list[str] | None = None) -> dict[str, Any]:
+        """Index tracked source blobs in this server's repository. Optionally limit to changed paths."""
+        return await db_worker.acall("index_code", paths, repo=repo_root or Path.cwd())
+
+    @mcp.tool()
+    async def impact(path_or_symbol: str, agent: str | None = None) -> dict[str, Any]:
+        """Find dependents to depth three, decisions and live work. Pass your agent name to exclude your work."""
+        return await db_worker.acall("impact", path_or_symbol, agent)
 
     @mcp.tool()
     async def why(path: str) -> dict[str, Any]:
@@ -308,6 +335,17 @@ def create_server(
         )
         return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
+    @mcp.custom_route("/api/impact", methods=["GET"])
+    async def api_impact(request: Request) -> Response:
+        target = request.query_params.get("target", "").strip()
+        if not target:
+            return JSONResponse({"error": "Missing required query parameter 'target'"}, status_code=400)
+        try:
+            result = await db_worker.acall("impact", target, request.query_params.get("agent"))
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse(result, headers={"Cache-Control": "no-store"})
+
     @mcp.custom_route("/api/why", methods=["GET"])
     async def api_why(request: Request) -> Response:
         path = request.query_params.get("path", "").strip()
@@ -390,8 +428,10 @@ def serve(
     """Start the AgentBoard MCP + Dashboard server over streamable HTTP."""
     from agentboard.hooks import format_server_url
 
+    repo = None if Path(store_path).parent.name == ".agentboard" else Path.cwd()
     mcp, _worker = create_server(
         store_path,
+        repo=repo,
         read_only=read_only,
         advertise_url=format_server_url(host, port, path),
     )

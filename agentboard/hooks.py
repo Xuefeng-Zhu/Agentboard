@@ -349,6 +349,10 @@ def _missing_commit_args(
     return args
 
 
+def _changed_paths(commits: list[dict[str, Any]]) -> list[str]:
+    return sorted({p for commit in commits for p in commit["files"]})
+
+
 async def _record_commit_via_mcp_async(mcp_url: str, history: list[dict[str, Any]]) -> dict[str, Any]:
     http_client = _build_mcp_http_client(mcp_url)
     if http_client is not None:
@@ -369,7 +373,11 @@ async def _run_mcp_record_commit(
                 raise RuntimeError(f"MCP board_snapshot failed: {snap_res}")
             snapshot = _extract_tool_json(snap_res) or {}
             known = {c["sha"]: c for c in snapshot["commits"]}
-            for args in _missing_commit_args(history, snapshot, known):
+            missing = _missing_commit_args(history, snapshot, known)
+            indexed = await session.call_tool("index_code", {"paths": _changed_paths(missing or history[:1])})
+            if indexed.is_error:
+                raise RuntimeError(f"MCP index_code failed: {indexed}")
+            for args in missing:
                 rec_res = await session.call_tool("record_commit", args)
                 if getattr(rec_res, "isError", False):
                     raise RuntimeError(f"MCP record_commit failed: {rec_res}")
@@ -560,7 +568,7 @@ def drain_pending_commits(board: Board, store_path: str | Path) -> list[dict[str
             return []
         lines = draining.read_text(encoding="utf-8").splitlines()
 
-    histories: list[list[dict[str, Any]]] = []
+    histories: list[tuple[list[dict[str, Any]], str | None]] = []
     bad: list[str] = []
     for line in lines:
         if not line.strip():
@@ -573,8 +581,10 @@ def drain_pending_commits(board: Board, store_path: str | Path) -> list[dict[str
         # Older hooks queued one commit per line. New hooks queue a whole
         # walk so the writer can apply the stored-SHA boundary when it drains.
         history = entry.get("history", [entry]) if isinstance(entry, dict) else None
-        if isinstance(history, list) and history and all(_valid_entry(c) for c in history):
-            histories.append(history)
+        repo = entry.get("repo") if isinstance(entry, dict) else None
+        if (isinstance(history, list) and history and all(_valid_entry(c) for c in history)
+                and (repo is None or isinstance(repo, str))):
+            histories.append((history, repo))
         else:
             bad.append(line)
 
@@ -582,8 +592,11 @@ def drain_pending_commits(board: Board, store_path: str | Path) -> list[dict[str
     if histories:
         snapshot = board.board_snapshot()
         known = {c["sha"]: c for c in snapshot["commits"]}
-        for history in histories:
-            for args in _missing_commit_args(history, snapshot, known, queued=True):
+        for history, repo in histories:
+            missing = _missing_commit_args(history, snapshot, known, queued=True)
+            if repo and Path(repo).is_dir():
+                board.index_code(_changed_paths(missing or history[:1]), repo=repo)
+            for args in missing:
                 commit = board.record_commit(**args)
                 recorded.append(commit)
                 known[commit["sha"]] = commit
@@ -614,7 +627,8 @@ def run_post_commit(
     Agent shells often drop environment variables, so the discovery file keeps
     commits from silently missing the board.
     """
-    history = _git_commits(repo_path, HOOK_HISTORY_LIMIT, "--first-parent", "--diff-merges=first-parent")
+    root = resolve_git_root(repo_path)
+    history = _git_commits(root, HOOK_HISTORY_LIMIT, "--first-parent", "--diff-merges=first-parent", "--no-renames")
     head = history[0]
 
     if store_path is not None:
@@ -622,7 +636,6 @@ def run_post_commit(
     elif os.environ.get("AGENTBOARD_DB"):
         db_path = Path(os.environ["AGENTBOARD_DB"])
     else:
-        root = resolve_git_root(repo_path=repo_path)
         db_path = root / DEFAULT_STORE_PATH
 
     # Explicit and env URLs are the caller's choice and trusted as given.
@@ -664,14 +677,16 @@ def run_post_commit(
             drain_pending_commits(board, db_path)
             snapshot = board.board_snapshot()
             known = {c["sha"]: c for c in snapshot["commits"]}
-            for args in _missing_commit_args(history, snapshot, known):
+            missing = _missing_commit_args(history, snapshot, known)
+            board.index_code(_changed_paths(missing or history[:1]), repo=root)
+            for args in missing:
                 known[args["sha"]] = board.record_commit(**args)
             recorded = known[head["sha"]]
             board.flush()
     except Exception as exc:
         if not _is_store_locked(exc):
             raise
-        queued = _append_pending(db_path, {"history": history})
+        queued = _append_pending(db_path, {"history": history, "repo": str(root)})
         return {
             **head,
             "task_id": parse_task_id_from_message(head["message"]),

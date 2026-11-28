@@ -63,6 +63,7 @@
             </div>
             <div class="legend-edges">
               <span class="edge-chip edge-claims">CLAIMS</span>
+              <span class="edge-chip">IMPORTS</span>
               <span class="edge-chip edge-assigned">ASSIGNED_TO</span>
               <span class="edge-chip edge-depends">DEPENDS_ON</span>
               <span class="edge-chip edge-provides">PROVIDES</span>
@@ -89,9 +90,10 @@
         <aside class="panel panel-right">
           <section class="search-section">
             <div class="panel-header">
-              <h2>Why? &amp; Semantic Recall</h2>
+              <h2>Explore the graph</h2>
               <div class="mode-toggle" id="search-mode-toggle" role="group" aria-label="Search mode">
                 <button type="button" class="mode-btn active" data-mode="auto">Auto</button>
+                <button type="button" class="mode-btn" data-mode="impact">Impact</button>
                 <button type="button" class="mode-btn" data-mode="why">Why</button>
                 <button type="button" class="mode-btn" data-mode="recall">Recall</button>
               </div>
@@ -102,7 +104,7 @@
                 type="text"
                 id="search-input"
                 class="search-input"
-                placeholder="File path (backend/api/todos.py) or question (cache in memory?)"
+                placeholder="File path, symbol, or question"
                 autocomplete="off"
                 spellcheck="false"
               />
