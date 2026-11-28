@@ -38,6 +38,16 @@ def test_db_worker_owns_connection_on_dedicated_thread(tmp_path: Path) -> None:
     asyncio.run(_exercise())
 
 
+def test_read_only_worker_sees_later_writer_commits(tmp_path: Path) -> None:
+    store = tmp_path / "board"
+    with Board.open(store) as writer, DBWorker(store, read_only=True) as viewer:
+        assert viewer.call("board_snapshot")["agents"] == []
+        writer.register_agent("late-arrival")
+        assert [a["name"] for a in viewer.call("board_snapshot")["agents"]] == ["late-arrival"]
+        with pytest.raises(RuntimeError, match="read-only"):
+            viewer.call("register_agent", "refused")
+
+
 def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
     store = tmp_path / "board"
 

@@ -108,6 +108,11 @@ class DBWorker:
                     break
                 target, args, kwargs, on_result, on_error = item
                 try:
+                    # A Relate read-only directory connection pins its opening
+                    # snapshot. Give each dashboard request a current snapshot.
+                    if self._read_only and isinstance(self._store_path, Path) and self._store_path.is_dir():
+                        board.close()
+                        board = Board.open(self._store_path, read_only=True, embedder=self._embedder)
                     if isinstance(target, str):
                         fn = getattr(board, target)
                         res = fn(*args, **kwargs)
