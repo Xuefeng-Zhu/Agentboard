@@ -361,11 +361,7 @@ def _cmd_dashboard(args: argparse.Namespace) -> int:
         return 0
 
     if args.read_only and not store_path.exists():
-        print(
-            f"Error: AgentBoard store not found at {store_path}. Run `agentboard init` first.",
-            file=sys.stderr,
-        )
-        return 1
+        raise ValueError(f"AgentBoard store not found at {store_path}. Run `agentboard init` first.")
 
     mode_note = " (read-only)" if args.read_only else f" (MCP: http://{args.host}:{args.port}{args.path})"
     print(
@@ -396,11 +392,7 @@ def _cmd_dashboard(args: argparse.Namespace) -> int:
 def _cmd_status(args: argparse.Namespace) -> int:
     store_path = Path(args.db)
     if not store_path.exists():
-        print(
-            f"Error: AgentBoard store not found at {store_path}. Run `agentboard init` first.",
-            file=sys.stderr,
-        )
-        return 1
+        raise ValueError(f"AgentBoard store not found at {store_path}. Run `agentboard init` first.")
     with Board.open(store_path, read_only=True) as board:
         snapshot = board.board_snapshot()
     if args.json:
@@ -436,9 +428,8 @@ def _cmd_next(args: argparse.Namespace) -> int:
 def _cmd_index(args: argparse.Namespace) -> int:
     try:
         root = resolve_git_root(args.repo)
-    except (OSError, subprocess.CalledProcessError):
-        print(f"Could not open Git repository at {args.repo}.", file=sys.stderr)
-        return 1
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError(f"Could not open Git repository at {args.repo}.") from exc
     store = args.db or root / DEFAULT_STORE_PATH
     url = read_server_url(store)
     if url and _server_owns_store(url, store):
@@ -456,14 +447,9 @@ def _cmd_index(args: argparse.Namespace) -> int:
 
 def _cmd_impact(args: argparse.Namespace) -> int:
     if not args.db.exists():
-        print(f"No board at {args.db}. Run agentboard index first.", file=sys.stderr)
-        return 1
-    try:
-        with Board.open(args.db, read_only=True) as board:
-            result = board.impact(args.target, args.agent, args.min_confidence)
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
+        raise ValueError(f"No board at {args.db}. Run agentboard index first.")
+    with Board.open(args.db, read_only=True) as board:
+        result = board.impact(args.target, args.agent, args.min_confidence)
     if args.json:
         print(json.dumps(result, indent=2))
     elif result["status"] != "ok":
@@ -487,14 +473,9 @@ def _cmd_impact(args: argparse.Namespace) -> int:
 
 def _cmd_path(args: argparse.Namespace) -> int:
     if not args.db.exists():
-        print(f"No board at {args.db}. Run agentboard index first.", file=sys.stderr)
-        return 1
-    try:
-        with Board.open(args.db, read_only=True) as board:
-            result = board.code_path(args.source, args.target, args.max_hops)
-    except ValueError as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
+        raise ValueError(f"No board at {args.db}. Run agentboard index first.")
+    with Board.open(args.db, read_only=True) as board:
+        result = board.code_path(args.source, args.target, args.max_hops)
     if args.json:
         print(json.dumps(result, indent=2))
     elif result["status"] == "no_path":
@@ -697,7 +678,17 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except (ValueError, OSError, relate.Error, subprocess.CalledProcessError) as exc:
+        message = str(exc)
+        if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
+            message = exc.stderr.decode(errors="replace") if isinstance(exc.stderr, bytes) else exc.stderr
+        if getattr(args, "json", False):
+            print(json.dumps({"error": message.strip()}))
+        else:
+            print(f"agentboard: {message.strip()}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

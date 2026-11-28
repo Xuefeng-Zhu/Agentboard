@@ -243,3 +243,16 @@ def test_streamable_http_server_smoke(tmp_path: Path, capsys: pytest.CaptureFixt
         server.should_exit = True
         t.join(timeout=5.0)
         worker.close()
+
+
+def test_cli_reports_missing_inputs(tmp_path, capsys):
+    for args in (
+        ["index", "--repo", str(tmp_path)],
+        ["status", "--db", str(tmp_path / "missing")],
+        ["impact", "missing", "--db", str(tmp_path / "missing")],
+        ["path", "a", "b", "--db", str(tmp_path / "missing")],
+    ):
+        assert cli_main([*args, "--json"]) == 1
+        assert json.loads(capsys.readouterr().out)["error"]
+    assert cli_main(["hook", "install", "--repo", str(tmp_path)]) == 1
+    assert "git" in capsys.readouterr().err
