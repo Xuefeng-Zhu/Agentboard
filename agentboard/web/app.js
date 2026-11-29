@@ -839,7 +839,9 @@
       ${badges ? `<div class="board-tags">${badges}</div>` : ""}
       ${files.length ? `<div class="board-meta-label">${claims.length ? "Claimed files" : "Touches"}</div><div class="board-tags">${fileChips}</div>` : ""}
       ${commits.length ? `<div class="board-commits"><span class="board-meta-label">Commits</span>${commits.map(c =>
-        `<span class="sha" title="${escapeHtml(c.sha + " · " + c.message)}">${escapeHtml(c.sha.slice(0,7))}</span>`).join("")}</div>` : ""}
+        `<details class="board-commit"><summary class="sha" title="${escapeHtml(c.message)}">${escapeHtml(c.sha.slice(0,7))}</summary>
+          <div><code>${escapeHtml(c.sha)}</code><p>${escapeHtml(c.message)}</p>
+          <span>${escapeHtml((c.files || []).join(" · "))}</span></div></details>`).join("")}</div>` : ""}
     </article>`;
   }
 

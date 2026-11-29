@@ -270,3 +270,6 @@ button:hover, summary:hover { filter: brightness(1.15); }
 .panel-right .feed-item { grid-template-columns: 1fr auto; gap: 5px; padding-block: 10px; }
 .panel-right .feed-time { grid-column: 2; grid-row: 1; }
 .panel-right .feed-summary, .panel-right .feed-detail { grid-column: 1 / -1; grid-row: auto; }
+.board-commit[open] { flex-basis: 100%; }
+.board-commit > div { padding: 7px 0 2px; color: var(--secondary); font-size: 12px; overflow-wrap: anywhere; }
+.board-commit > div span { color: var(--muted); font: 11px var(--font-mono); }
