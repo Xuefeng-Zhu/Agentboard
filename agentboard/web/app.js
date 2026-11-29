@@ -1045,7 +1045,7 @@
     const topics = [...new Set(recentDecisions.map(d => d.summary?.trim()).filter(Boolean))];
     const chip = (query, mode) => {
       const value = escapeHtml(query);
-      return `<button type="button" class="chip" data-query="${value}" data-search="${mode}" title="${value}">${value}</button>`;
+      return `<button type="button" class="chip" data-query="${value}" data-search="${mode}" title="${value}"><span>${value}</span></button>`;
     };
     const html = paths.slice(0, 2).map(path => chip(path, "why"))
       .concat(topics.slice(0, 2).map(topic => chip(topic, "recall"))).join("");
@@ -1743,7 +1743,10 @@
 
   elQuickChips.addEventListener("click", ev => {
     const chip = ev.target.closest("[data-query]");
-    if (chip) runSearch(chip.dataset.query, chip.dataset.search);
+    if (!chip) return;
+    const mode = chip.dataset.search;
+    if (state.searchMode !== mode) elModeToggle.querySelector(`[data-mode="${mode}"]`).click();
+    runSearch(chip.dataset.query, mode);
   });
 
   elBtnLabels.addEventListener("click", () => {

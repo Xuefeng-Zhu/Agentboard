@@ -144,6 +144,7 @@ button:hover, summary:hover { filter: brightness(1.15); }
 .quick-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 14px 14px; }
 .quick-chips:empty { display: none; }
 .chip { font-size: 11px; background: transparent; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chip[data-search="recall"] span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; }
 .search-results { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding: 15px 13px; }
 .result-card-head { flex-wrap: wrap; gap: 5px; }
 .result-left-tags { flex-wrap: wrap; }
