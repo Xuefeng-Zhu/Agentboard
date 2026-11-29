@@ -355,6 +355,10 @@
     }
   }
 
+  const TASK_WIDTH = 220;
+  const COLUMN_PITCH = 278;
+  const FILE_WIDTH = 174;
+
   function layoutGraph() {
     const nodes = [...graph.nodes.values()].sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
     const groups = new Map();
@@ -400,13 +404,13 @@
       const rows = Math.ceil((attachments.get(n.id)?.length || 0) / fanColumns(n));
       return Math.max(minimum, rows * 18 + 6);
     }
-    const pitch = 232;
+    const firstTaskX = TASK_WIDTH / 2 + 3;
     for (const [level, column] of columns) {
       assignSlots(column, "column:" + level);
       let top = 38;
       for (const n of column.sort((a, b) => a.slot - b.slot)) {
         const height = rowHeight(n, 52);
-        Object.assign(n, { x: 90 + level * pitch, y: top + height / 2, w: 174, h: 40 });
+        Object.assign(n, { x: firstTaskX + level * COLUMN_PITCH, y: top + height / 2, w: TASK_WIDTH, h: 40 });
         top += height;
       }
     }
@@ -424,7 +428,7 @@
       const directory = anchor?.kind === "file" ? anchor.data.path.slice(0, anchor.data.path.lastIndexOf("/") + 1) || "./" : null;
       const cluster = graph.clusters.get(directory);
       // File docks sit below their own directory, including on subsequent rows.
-      const slot = cluster?.slot ?? (anchor ? Math.round((anchor.x - 90) / pitch) : 0);
+      const slot = cluster?.slot ?? (anchor ? Math.round((anchor.x - firstTaskX) / COLUMN_PITCH) : 0);
       const row = cluster ? Math.floor(slot / 4) : 0;
       const col = cluster ? slot % 4 : slot;
       const key = row + "," + col;
@@ -439,12 +443,20 @@
       const columnX = [0];
       for (let col = 0; col < 4; col++) {
         const cluster = rowClusters.find(c => c.slot % 4 === col);
-        let width = 211;
+        let width = COLUMN_PITCH - 21;
         if (cluster) {
+          // Query-only symbols can add dozens of rows to one directory.
+          // Pack them into reading columns while retaining each member's slot.
+          const expanded = cluster.members.some(n => n.kind === "symbol");
+          assignSlots(cluster.members, "directory:" + cluster.dir);
+          const slots = 1 + Math.max(...cluster.members.map(n => n.slot));
+          cluster.rowsPerColumn = expanded ? 12 : slots;
           for (const file of cluster.members) {
             const count = Math.min(fanColumns(file), attachments.get(file.id)?.length || 0);
-            width = Math.max(width, 180 + count * 19);
+            width = Math.max(width, file.kind === "symbol" ? 260 : FILE_WIDTH + 34 + count * 19);
           }
+          cluster.columnWidth = width;
+          width *= Math.ceil(slots / cluster.rowsPerColumn);
           Object.assign(cluster, { x: columnX[col], w: width });
         }
         columnX.push(columnX[col] + width + 21);
@@ -453,9 +465,9 @@
       for (const dock of docks.values()) {
         if (dock.row !== row) continue;
         for (const n of dock.agents) {
-          n.x = (columnX[dock.col] ?? dock.col * pitch) + 55 + (n.slot % 2) * 105;
+          n.x = (columnX[dock.col] ?? dock.col * COLUMN_PITCH) + 64 + (n.slot % 2) * 126;
           n.y = top - 21 - Math.floor(n.slot / 2) * 30;
-          n.w = 100;
+          n.w = 116;
           n.h = 23;
           dockHeight = Math.max(dockHeight, top - n.y + 14);
         }
@@ -463,14 +475,16 @@
       const bottom = top - dockHeight - 28;
       let tallest = 0;
       for (const c of rowClusters) {
-        assignSlots(c.members, "directory:" + c.dir);
-        let used = 9;
+        const heights = Array(c.w / c.columnWidth).fill(9);
         for (const n of c.members.sort((a, b) => a.slot - b.slot)) {
           const height = rowHeight(n, 29);
-          Object.assign(n, { x: c.x + 85, y: bottom - used - height / 2, w: 146, h: 24 });
-          used += height;
+          const col = Math.floor(n.slot / c.rowsPerColumn);
+          const used = heights[col];
+          const w = n.kind === "symbol" ? c.columnWidth - 24 : FILE_WIDTH;
+          Object.assign(n, { x: c.x + col * c.columnWidth + 12 + w / 2, y: bottom - used - height / 2, w, h: 24 });
+          heights[col] = used + height;
         }
-        c.h = used + 29;
+        c.h = Math.max(...heights) + 29;
         c.y = bottom - c.h;
         tallest = Math.max(tallest, c.h);
       }
@@ -480,8 +494,8 @@
     const floor = Math.max(78, ...tasks.map(n => n.y)) + 68;
     const extras = [...byKind("interface"), ...(attachments.get(undefined) || [])];
     assignSlots(extras, "unattached");
-    extras.forEach(n => Object.assign(n, { x: 91 + (n.slot % 4) * pitch, y: floor + 48 * Math.floor(n.slot / 4),
-      w: n.kind === "decision" ? 13 : 174, h: n.kind === "decision" ? 13 : 28 }));
+    extras.forEach(n => Object.assign(n, { x: firstTaskX + (n.slot % 4) * COLUMN_PITCH, y: floor + 48 * Math.floor(n.slot / 4),
+      w: n.kind === "decision" ? 13 : TASK_WIDTH, h: n.kind === "decision" ? 13 : 28 }));
     for (const [id, decisions] of attachments) {
       const anchor = graph.nodes.get(id);
       if (!anchor) continue;
@@ -518,7 +532,7 @@
       let content;
       if (n.kind === "file" || n.kind === "symbol") {
         color = n.data.claim ? agentColor(n.data.claim.agent) : "var(--muted)";
-        content = `<g transform="translate(${left+13} 0) scale(.75)">${fileIcon}</g><text x="${left+25}">${clipped(n.label, 16)}</text>`;
+        content = `<g transform="translate(${left+13} 0) scale(.75)">${fileIcon}</g><text x="${left+25}">${clipped(n.label, n.kind === "symbol" ? 24 : 16)}</text>`;
       } else if (n.kind === "agent") {
         color = agentColor(n.label);
         content = `<circle cx="${left+13}" r="3.5" fill="currentColor"/><text x="${left+24}">${clipped(n.label, 11)}</text>`;
@@ -547,7 +561,7 @@
       // Render the prerequisite first, with the arrow pointing to dependent work.
       [s,t] = [t,s];
       x1 = s.x + s.w/2; x2 = t.x - t.w/2; y1 = s.y; y2 = t.y;
-      if (x2 - x1 > 232) {
+      if (x2 - x1 > COLUMN_PITCH) {
         // Bypass intermediate columns through the gap below the task row.
         const rail = Math.max(y1, y2) + 26;
         path = `M${x1} ${y1} h9 q5 0 5 5 V${rail-5} q0 5 5 5 H${x2-19} q5 0 5 -5 V${y2+5} q0 -5 5 -5 H${x2}`;
@@ -617,7 +631,7 @@
       const id = g.dataset.node;
       g.classList.toggle("dimmed", focus.size > 0 && !focus.has(id));
       g.classList.toggle("selected", id === selected);
-      g.classList.toggle("impact-origin", !selected && id === state.impactOrigin);
+      g.classList.toggle("impact-origin", focus.has(id) && !selected && id === state.impactOrigin);
       g.classList.toggle("focused", focus.has(id));
     }
     for (const g of graph.scene.querySelectorAll("[data-edge]")) {
@@ -1446,16 +1460,30 @@
       ...data.decisions.map(d => "decision:" + d.id),
       ...[...data.claims, ...data.tasks].flatMap(c => ["agent:" + c.agent, "file:" + c.path, "task:" + c.task_id])]);
     syncGraphFromSnapshot(state.snapshot);
-    fitGraphToView();
+    // Frame the query's directories and matches, including attached decisions.
+    // Fit and Reset still return the camera to the full coordination graph.
+    const bounds = [...graph.clusters.values()].filter(c => c.members.some(n => state.queryFocus.has(n.id)))
+      .map(c => ({ x: c.x, y: c.y, w: c.w, h: c.h }));
+    for (const n of graph.nodes.values()) {
+      if (state.queryFocus.has(n.id)) bounds.push({ x: n.x - n.w / 2, y: n.y - n.h / 2, w: n.w, h: n.h });
+    }
+    if (bounds.length) {
+      const x = Math.min(...bounds.map(b => b.x)) - 24;
+      const y = Math.min(...bounds.map(b => b.y)) - 24;
+      setCamera({ x, y, width: Math.max(...bounds.map(b => b.x + b.w)) - x + 24,
+        height: Math.max(...bounds.map(b => b.y + b.h)) - y + 24 });
+    }
+    const code = value => `<code>${escapeHtml(value)}</code>`;
+    const assignment = item => `${code(item.path)} — ${escapeHtml(item.agent)}${item.task_id ? " · " + code(item.task_id) : ""}`;
     const sections = [
-      ["Active claims", data.claims.map(c => `${c.path} — ${c.agent}${c.task_id ? " · " + c.task_id : ""}`)],
-      ["In progress", data.tasks.map(t => `${t.path} — ${t.agent} · ${t.task_id}`)],
-      ["Dependents", data.dependents.map(h => `${h.depth} hop${h.depth === 1 ? "" : "s"} · ${h.id} · ${h.confidence}`)],
-      ["Decisions", data.decisions.map(d => `${d.id} · ${d.about} — ${d.summary}`)],
+      ["Active claims", data.claims.map(assignment)],
+      ["In progress", data.tasks.map(assignment)],
+      ["Dependents", data.dependents.map(h => `${code(h.id)}<small>${escapeHtml(h.depth)} hop${h.depth === 1 ? "" : "s"} · ${escapeHtml(h.confidence)}</small>`)],
+      ["Decisions", data.decisions.map(d => `${code(d.id)} · ${code(d.about)}<p>${escapeHtml(d.summary)}</p>`)],
     ];
     elSearchResults.innerHTML = sections.map(([label, rows]) =>
-      `<div class="why-subheading">${label} (${rows.length})</div>` +
-      rows.map(row => `<div class="result-card">${escapeHtml(row)}</div>`).join("")
+      `<section><h3 class="why-subheading">${label} (${rows.length})</h3>` +
+      (rows.length ? `<ul class="impact-list">${rows.map(row => `<li>${row}</li>`).join("")}</ul>` : "") + "</section>"
     ).join("");
   }
 

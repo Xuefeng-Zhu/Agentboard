@@ -161,16 +161,16 @@ button:hover, summary:hover { text-decoration: underline; text-underline-offset:
 .graph-empty { position: absolute; inset: 45% 0 auto; color: var(--muted); text-align: center; }
 .file-cluster { color: var(--secondary); }
 .file-cluster rect { fill: var(--cluster); stroke: var(--stroke); }
-.file-cluster text { font: 600 12px var(--font-mono); fill: currentColor; }
+.file-cluster text { font: 600 14px var(--font-mono); fill: currentColor; }
 .file-cluster .cluster-count { fill: var(--muted); font-size: 11px; }
-.band-title { fill: var(--muted); font: 600 10px var(--font-sans); letter-spacing: 1.5px; }
+.band-title { fill: var(--muted); font: 600 12px var(--font-sans); letter-spacing: 1.5px; }
 .band-rule { stroke: var(--border); stroke-dasharray: 3 4; }
 .graph-node { cursor: pointer; }
 .node-body { fill: var(--card); stroke: var(--stroke); stroke-width: 1; }
-.graph-node text { fill: var(--text); dominant-baseline: middle; font: 500 12px var(--font-mono); }
+.graph-node text { fill: var(--text); dominant-baseline: middle; font: 500 14px var(--font-mono); }
 .n-agent .node-body { fill: color-mix(in srgb, currentColor 12%, var(--card)); stroke: color-mix(in srgb, currentColor 45%, var(--card)); }
-.n-agent text { fill: color-mix(in srgb, currentColor 50%, var(--text)); font: 600 12px var(--font-sans); }
-.n-task .task-state { font: 10px var(--font-sans); fill: currentColor; }
+.n-agent text { fill: color-mix(in srgb, currentColor 50%, var(--text)); font: 600 14px var(--font-sans); }
+.n-task .task-state { font: 11px var(--font-sans); fill: currentColor; }
 .diamond { fill: currentColor; stroke: var(--decision); stroke-width: 1; }
 .superseded .diamond { stroke: currentColor; }
 .graph-edge { color: var(--edge); }
@@ -183,10 +183,14 @@ button:hover, summary:hover { text-decoration: underline; text-underline-offset:
 .graph-edge.focused, .with-labels .graph-edge.secondary { display: inline; }
 .graph-edge.focused:not(.contract-conflict) { color: var(--accent); }
 .graph-edge.focused .wire { stroke-width: 2; }
-.graph-node.dimmed { opacity: .19; }
-.graph-edge.dimmed:not(.contract-conflict) { opacity: .12; }
+.graph-node.dimmed .node-body { fill: var(--bg); stroke: var(--border); }
+.graph-node.dimmed text { fill: var(--muted); }
+.graph-node.dimmed circle, .graph-node.dimmed .diamond { opacity: .45; }
+.graph-edge.dimmed:not(.contract-conflict) .wire { opacity: .25; }
 .graph-node.focused .node-body { stroke: var(--accent); }
-.graph-node.impact-origin .node-body { fill: color-mix(in srgb, var(--accent) 10%, var(--card)); stroke-width: 2.5; }
+.graph-node.impact-origin path { stroke: var(--on-accent); }
+.graph-node.impact-origin .node-body { fill: var(--accent); stroke-width: 2; }
+.graph-node.impact-origin text { fill: var(--on-accent); }
 .graph-node:hover .node-body, .graph-node.selected .node-body { stroke: var(--accent); stroke-width: 2; }
 .graph-banner, .node-inspector { position: absolute; border: 1px solid var(--border); border-radius: 7px; padding: 11px 14px; background: var(--panel); box-shadow: var(--shadow); }
 .graph-banner { top: 10px; left: 50%; transform: translateX(-50%); max-width: 95%; font-size: 12px; }
@@ -208,6 +212,10 @@ button:hover, summary:hover { text-decoration: underline; text-underline-offset:
 .quick-chips:empty { display: none; }
 .chip { font-size: 11px; background: transparent; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .chip[data-search="recall"] span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; }
+.impact-list { margin: 8px 0 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+.impact-list li { padding: 8px 12px; overflow-wrap: anywhere; }
+.impact-list li + li { border-top: 1px solid var(--border); }
+.impact-list small { display: block; margin-top: 2px; color: var(--muted); font-size: 11px; }
 .search-results { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--border); padding: 16px; }
 .result-card-head { flex-wrap: wrap; gap: 5px; }
 .result-left-tags { flex-wrap: wrap; }
@@ -306,6 +314,7 @@ button:hover, summary:hover { text-decoration: underline; text-underline-offset:
   .brand-title { font-size: 16px; }
   .view-toggle { padding-left: 8px; gap: 2px; }
   .view-toggle button { padding: 6px; font-size: 12px; gap: 4px; }
+  .live-pill { margin-left: 0; padding: 3px 6px; }
   .store-info > .ui-icon,.store-pill { display: none; }
   .overview { padding: 15px 12px; align-items: flex-start; flex-direction: column; gap: 12px; }
   .topbar-stats { justify-content: space-between; width: 100%; }
@@ -324,7 +333,7 @@ button:hover, summary:hover { text-decoration: underline; text-underline-offset:
   .board-column { flex: 0 0 78%; }
 }
 
-.n-task .node-task-title { fill: var(--text); font: 500 12px var(--font-sans); }
+.n-task .node-task-title { fill: var(--text); font: 500 14px var(--font-sans); }
 .claim-conflict { fill: none; stroke: var(--danger); stroke-dasharray: 6 4; stroke-width: 2; pointer-events: none; }
 .conflict-flash { border-color: var(--danger); }
 .score-track { height: 3px; background: var(--subtle); margin: 10px 0; border-radius: 2px; }
