@@ -393,11 +393,6 @@
       if (!columns.has(level)) columns.set(level, []);
       columns.get(level).push(n);
     }
-    for (const [level, column] of columns) {
-      assignSlots(column, "column:" + level);
-      column.forEach(n => Object.assign(n, { x: 90 + level * 232, y: 64 + n.slot * 52, w: 174, h: 40 }));
-    }
-
     const attachments = new Map();
     for (const d of byKind("decision")) {
       d.anchor = (d.data.about_paths || []).map(p => "file:" + p).find(id => graph.nodes.has(id))
@@ -405,7 +400,22 @@
       if (!attachments.has(d.anchor)) attachments.set(d.anchor, []);
       attachments.get(d.anchor).push(d);
     }
-    const clusterWidth = 211, pitch = 232;
+    // Keep each fan within its anchor's row. Files have a wider gutter than tasks.
+    const fanColumns = n => n.kind === "file" ? 4 : 2;
+    function rowHeight(n, minimum) {
+      const rows = Math.ceil((attachments.get(n.id)?.length || 0) / fanColumns(n));
+      return Math.max(minimum, rows * 18 + 6);
+    }
+    const pitch = 232;
+    for (const [level, column] of columns) {
+      assignSlots(column, "column:" + level);
+      let top = 38;
+      for (const n of column.sort((a, b) => a.slot - b.slot)) {
+        const height = rowHeight(n, 52);
+        Object.assign(n, { x: 90 + level * pitch, y: top + height / 2, w: 174, h: 40 });
+        top += height;
+      }
+    }
     const clusters = [...groups].sort(([a], [b]) => a.localeCompare(b, "en")).map(([dir, members]) => ({
       ...graph.clusters.get(dir), dir, members,
     }));
@@ -431,11 +441,25 @@
     let top = -12;
     const lastRow = Math.max(0, ...clusters.map(c => Math.floor(c.slot / 4)));
     for (let row = 0; row <= lastRow; row++) {
+      const rowClusters = clusters.filter(c => Math.floor(c.slot / 4) === row).sort((a, b) => a.slot - b.slot);
+      const columnX = [0];
+      for (let col = 0; col < 4; col++) {
+        const cluster = rowClusters.find(c => c.slot % 4 === col);
+        let width = 211;
+        if (cluster) {
+          for (const file of cluster.members) {
+            const count = Math.min(fanColumns(file), attachments.get(file.id)?.length || 0);
+            width = Math.max(width, 180 + count * 19);
+          }
+          Object.assign(cluster, { x: columnX[col], w: width });
+        }
+        columnX.push(columnX[col] + width + 21);
+      }
       let dockHeight = 35;
       for (const dock of docks.values()) {
         if (dock.row !== row) continue;
         for (const n of dock.agents) {
-          n.x = dock.col * pitch + 55 + (n.slot % 2) * 105;
+          n.x = (columnX[dock.col] ?? dock.col * pitch) + 55 + (n.slot % 2) * 105;
           n.y = top - 21 - Math.floor(n.slot / 2) * 30;
           n.w = 100;
           n.h = 23;
@@ -444,23 +468,15 @@
       }
       const bottom = top - dockHeight - 28;
       let tallest = 0;
-      for (const c of clusters.filter(c => Math.floor(c.slot / 4) === row)) {
+      for (const c of rowClusters) {
         assignSlots(c.members, "directory:" + c.dir);
-        // Reserve additional rows for files with many attached decisions.
-        let extraRows = 0;
-        let rowCount = 0;
-        const ordered = c.members.slice().sort((a,b) => a.slot - b.slot);
-        for (const n of ordered) {
-          n.x = (c.slot % 4) * pitch + 85;
-          n.y = bottom - 24 - (n.slot + extraRows) * 29;
-          n.w = 146;
-          n.h = 24;
-          extraRows += Math.max(0, Math.ceil((attachments.get(n.id)?.length || 0) / 2) - 1);
-          rowCount = n.slot + 1 + extraRows;
+        let used = 9;
+        for (const n of c.members.sort((a, b) => a.slot - b.slot)) {
+          const height = rowHeight(n, 29);
+          Object.assign(n, { x: c.x + 85, y: bottom - used - height / 2, w: 146, h: 24 });
+          used += height;
         }
-        c.w = clusterWidth;
-        c.h = rowCount * 29 + 38;
-        c.x = (c.slot % 4) * pitch;
+        c.h = used + 29;
         c.y = bottom - c.h;
         tallest = Math.max(tallest, c.h);
       }
@@ -475,9 +491,13 @@
     for (const [id, decisions] of attachments) {
       const anchor = graph.nodes.get(id);
       if (!anchor) continue;
-      assignSlots(decisions, "about:" + id);
-      decisions.forEach(n => Object.assign(n, { x: anchor.x + anchor.w / 2 + 13 + (n.slot % 2) * 16,
-        y: anchor.y - Math.floor(n.slot / 2) * 23, w: 13, h: 13 }));
+      const columns = fanColumns(anchor);
+      const rows = Math.ceil(decisions.length / columns);
+      decisions.forEach((n, i) => Object.assign(n, {
+        x: anchor.x + anchor.w / 2 + 16 + (i % columns) * 19,
+        y: anchor.y + (Math.floor(i / columns) - (rows - 1) / 2) * 18,
+        w: 13, h: 13,
+      }));
     }
 
     for (const n of nodes) {
