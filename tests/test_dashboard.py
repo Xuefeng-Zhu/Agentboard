@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import http.client
 import json
+import re
 import socket
+import subprocess
 import threading
 import time
 import urllib.parse
@@ -353,3 +355,103 @@ def test_auto_search_recognizes_known_file_with_spaces(tmp_path):
                 page.locator("#search-input").fill(text)
                 with page.expect_response(lambda r: urllib.parse.urlsplit(r.url).path == endpoint):
                     page.get_by_role("button", name="Ask", exact=True).click()
+
+
+def test_graph_and_board_views_in_chromium(tmp_path):
+    playwright = pytest.importorskip("playwright.sync_api")
+    store = tmp_path / "board"
+    subprocess.run(["git", "init", "-q", tmp_path], check=True)
+    (tmp_path / "lib.js").write_text("export function render() {}\n")
+    (tmp_path / "app.js").write_text('import {render} from "./lib";\nexport const show = () => render();\n')
+    subprocess.run(["git", "add", "lib.js", "app.js"], cwd=tmp_path, check=True)
+    with Board.open(store) as board:
+        seed_demo_board(board)
+        board.declare_interface("claude", "T-3", "Todo", provides=["title"])
+        board.declare_interface("codex", "T-4", "Todo", requires=["title", "id"])
+
+    with playwright.sync_playwright() as pw:
+        try:
+            browser = pw.chromium.launch()
+        except playwright.Error as exc:
+            if "Executable doesn't exist" in str(exc):
+                pytest.skip("Playwright Chromium is not installed")
+            raise
+        with browser, _running_server(store) as (port, worker):
+            page = browser.new_page(viewport={"width": 1920, "height": 1080})
+            errors = []
+            page.on("pageerror", lambda err: errors.append(str(err)))
+            page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+            base = f"http://127.0.0.1:{port}/"
+            expect = playwright.expect
+            page.goto(base + "?demo=1")
+
+            expect(page.get_by_role("heading", name="Coordination graph")).to_be_visible()
+            expect(page.locator(".file-cluster")).to_have_count(4)
+            expect(page.locator(".timeline-row")).to_have_count(3)
+            expect(page.locator(".task-span")).to_have_count(3)
+            expect(page.locator(".time-mark.commit")).to_have_count(3)
+            expect(page.locator(".time-mark.decision")).to_have_count(4)
+            expect(page.locator(".n-decision.superseded")).to_have_count(1)
+            task = page.locator('[data-node="task:T-3"]')
+            position = task.get_attribute("transform")
+            assert task.bounding_box()["x"] < page.locator('[data-node="task:T-4"]').bounding_box()["x"]
+            task.click()
+            expect(page.locator("#node-inspector")).to_contain_text("Implement CRUD")
+            expect(page.locator('.dimmed[data-node="agent:gemini"]')).to_be_visible()
+            page.locator("#btn-reset").click()
+            expect(page.locator(".graph-node.dimmed")).to_have_count(0)
+            page.locator(".contract-conflict .edge-label").click()
+            expect(page.locator("#node-inspector")).to_contain_text("Missing fields")
+            page.locator("#btn-close-inspector").click()
+
+            page.locator('[data-node="file:backend/db.py"]').click()
+            expect(page.locator("#search-results")).to_contain_text("SUPERSEDED by D-3")
+            expect(page.locator('.focused[data-node="decision:D-3"]')).to_be_visible()
+            page.locator('[data-mode="impact"]').click()
+            page.locator("#search-input").fill("render")
+            page.get_by_role("button", name="Ask", exact=True).click()
+            expect(page.locator("#search-results")).to_contain_text("app.js::show")
+            expect(page.locator('.focused[data-node="symbol:lib.js::render"]')).to_be_visible()
+            expect(page.locator('.focused[data-node="symbol:app.js::show"]')).to_be_visible()
+            page.locator('[data-mode="path"]').click()
+            page.locator("#search-input").fill("show")
+            page.locator("#path-target").fill("render")
+            page.get_by_role("button", name="Ask", exact=True).click()
+            expect(page.locator(".path-result").first).to_have_attribute("aria-pressed", "true")
+            expect(page.locator(".graph-edge.focused").first).to_contain_text("CALLS")
+            page.locator("#btn-labels").click()
+            expect(page.locator("#btn-labels")).to_have_text("Labels: On")
+            page.locator("#btn-fit").click()
+            camera = page.locator("#graph-canvas").get_attribute("viewBox")
+            worker.call("claim_files", "codex", ["frontend/src/another.ts"], task_id="T-4")
+            expect(page.locator('[data-node="file:frontend/src/another.ts"]')).to_be_visible()
+            expect(task).to_have_attribute("transform", position)
+            expect(page.locator("#graph-canvas")).to_have_attribute("viewBox", camera)
+            page.get_by_role("button", name="Board", exact=True).click()
+            assert "view=board" in page.url and "demo=1" in page.url
+            page.reload()
+            expect(page.get_by_role("heading", name="Task board")).to_be_visible()
+            expect(page.locator(".board-column")).to_have_count(3)
+            expect(page.locator(".board-card")).to_have_count(8)
+            expect(page.locator('[data-task="T-6"]')).to_contain_text("Blocked")
+            expect(page.locator('[data-task="T-4"]')).to_contain_text("Contract conflict")
+            commit = page.locator('[data-task="T-3"] .board-commit')
+            commit.locator("summary").click()
+            expect(commit.locator("p")).to_contain_text("add GET/POST /api/todos")
+            page.locator('[data-mode="recall"]').click()
+            page.locator("#search-input").fill("JWT cookie auth")
+            page.get_by_role("button", name="Ask", exact=True).click()
+            expect(page.locator(".result-card").first).to_contain_text("D-4")
+            expect(page.locator(".score-pill").first).to_be_visible()
+            expect(page.locator("#feed-list")).to_contain_text("c7d8e9f")
+
+            _http_post_json(port, "/api/caption", {"text": "Finishing the UI"})
+            expect(page.locator("#demo-caption-text")).to_have_text("Finishing the UI")
+            worker.call("complete_task", "T-4", agent="codex")
+            expect(page.locator('[data-status="done"] [data-task="T-4"]')).to_be_visible()
+            page.get_by_role("button", name="Graph", exact=True).click()
+            expect(task).to_have_attribute("transform", position)
+            expect(page.locator('.task-span').filter(has_text="T-4")).to_have_attribute(
+                "title", re.compile("on completing T-4")
+            )
+            assert not errors
