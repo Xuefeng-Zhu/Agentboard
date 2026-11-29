@@ -506,15 +506,69 @@ class Board:
 
     def heartbeat(self, agent: str) -> dict[str, str]:
         """Renew the caller's lease, including when it has no current assignment."""
-        if not agent or not agent.strip():
-            raise ValueError("Agent name must be non-empty")
         now = fmt_ts(self._clock())
         with self._tx():
-            self._conn.execute(
-                "MERGE (a:Agent {name: $agent}) SET a.last_seen = $now",
-                {"agent": agent, "now": now},
-            )
+            self._touch_agent(agent, now)
         return {"agent": agent, "last_seen": now}
+
+    def _touch_agent(self, agent: str, now: str) -> None:
+        if not agent or not agent.strip():
+            raise ValueError("Agent name must be non-empty")
+        self._conn.execute(
+            "MERGE (a:Agent {name: $agent}) SET a.last_seen = $now",
+            {"agent": agent, "now": now},
+        )
+
+    def reclaim_stale(self, agent: str | None = None) -> dict[str, Any]:
+        """Release stale owners' work. Supply an owner name to limit the sweep."""
+        with self._tx():
+            return {"reclaimed": self._reclaim_stale(self._clock(), agent)}
+
+    def _reclaim_stale(self, now: datetime, agent: str | None = None) -> list[dict[str, Any]]:
+        cutoff = fmt_ts(now - timedelta(seconds=self.lease_seconds))
+        owners = self._conn.execute(
+            """
+            MATCH (a:Agent)
+            WHERE a.last_seen < $cutoff AND ($agent IS NULL OR a.name = $agent)
+              AND (EXISTS { MATCH (a)<-[:ASSIGNED_TO]-(:Task {status: 'in_progress'}) }
+                OR EXISTS { MATCH (a)-[:CLAIMS]->(:File) })
+            RETURN a.name AS name, a.last_seen AS last_seen ORDER BY name
+            """,
+            {"cutoff": cutoff, "agent": agent},
+        ).fetchall()
+
+        now_iso = fmt_ts(now)
+        reclaimed = []
+        for owner in owners:
+            name = owner["name"]
+            last_seen = datetime.fromisoformat(owner["last_seen"])
+            idle = (datetime.fromisoformat(now_iso) - last_seen).total_seconds()
+            tasks = self._conn.execute(
+                """
+                MATCH (t:Task {status: 'in_progress'})-[r:ASSIGNED_TO]->(:Agent {name: $name})
+                DELETE r
+                SET t.status = 'todo', t.reclaimed_from = $name, t.idle_seconds = $idle
+                RETURN t.id AS id ORDER BY id
+                """,
+                {"name": name, "idle": idle},
+            ).fetchall()
+            claims = self._conn.execute(
+                """
+                MATCH (:Agent {name: $name})-[r:CLAIMS]->(f:File)
+                DELETE r RETURN f.path AS path ORDER BY path
+                """,
+                {"name": name},
+            ).fetchall()
+            details = {
+                "previous_owner": name, "idle_seconds": idle,
+                "task_ids": [t["id"] for t in tasks], "paths": [c["path"] for c in claims],
+            }
+            self._record_event(
+                "reclaim", agent=name, details=details, ts=now_iso,
+                summary=f"Reclaimed {len(tasks)} task(s) and {len(claims)} file claim(s) from {name}",
+            )
+            reclaimed.append(details)
+        return reclaimed
 
     def plan_tasks(self, tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Create or update a batch of tasks with optional depends_on and touches."""
@@ -590,6 +644,7 @@ class Board:
                         MERGE (a:Agent {name: $agent})
                         ON CREATE SET a.last_seen = $now
                         CREATE (t)-[:ASSIGNED_TO]->(a)
+                        REMOVE t.reclaimed_from, t.idle_seconds
                         """,
                         {"id": item["id"], "agent": item["assigned_to"], "now": now_iso},
                     )
@@ -645,6 +700,7 @@ class Board:
             MERGE (a:Agent {name: $agent})
             CREATE (t)-[:ASSIGNED_TO]->(a)
             SET t.status = 'in_progress'
+            REMOVE t.reclaimed_from, t.idle_seconds
             """,
             {"task_id": task_id, "agent": agent},
         )
@@ -742,6 +798,7 @@ class Board:
                 WITH t, owner WHERE owner IS NULL OR owner.name = $agent
                 OPTIONAL MATCH (t)-[:TOUCHES]->(f:File)
                 RETURN t.id AS id, t.title AS title, t.created_at AS created_at,
+                       t.reclaimed_from AS reclaimed_from, t.idle_seconds AS idle_seconds,
                        collect(DISTINCT f.path) AS files
                 ORDER BY id
                 """,
@@ -816,9 +873,12 @@ class Board:
             }
 
         task_id = best["id"]
+        reclaim = {}
         if resumed:
             reason = f"Resuming {task_id} assigned to you."
         else:
+            if best["reclaimed_from"] is not None:
+                reclaim = {"reclaimed_from": best["reclaimed_from"], "idle_seconds": best["idle_seconds"]}
             deps = dependencies[task_id]
             prerequisites = f" ({', '.join(sorted(deps))} done)" if deps else ""
             impact = f" and unblocks {', '.join(best_downstream)}" if best_downstream else ""
@@ -832,6 +892,7 @@ class Board:
                 "created_at": best["created_at"],
                 "assigned_to": agent,
             },
+            **reclaim,
             "claimed_files": best_paths,
             "resumed": resumed,
             "unblocks": best_downstream,
@@ -846,7 +907,6 @@ class Board:
 
         files_hint supplies additional files the agent needs along with the task's declarations.
         """
-        self.heartbeat(agent)
         hints = _file_paths(files_hint or [])
         lost: set[str] = set()
         while True:
@@ -855,6 +915,8 @@ class Board:
                 with self._tx(write=True):
                     now = self._clock()
                     since = fmt_ts(now)
+                    self._touch_agent(agent, since)
+                    self._reclaim_stale(now)
                     result = self._next_candidate(agent, hints, lost, since)
                     if result["task"] is not None:
                         task_id = result["task"]["id"]

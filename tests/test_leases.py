@@ -69,3 +69,69 @@ def test_existing_agents_get_one_lease_on_upgrade(tmp_path):
     clock.advance(seconds=601)
     with Board.open(path, clock=clock) as reopened:
         assert reopened.board_snapshot()["agents"][0]["stale"]
+
+
+def test_take_next_reclaims_only_stale_work_and_keeps_history():
+    clock = Clock()
+    with Board.open(":memory:", clock=clock, lease_seconds=60) as board:
+        board.plan_tasks([
+            {"id": "A", "title": "Recover me", "touches": ["a.py"]},
+            {"id": "B", "title": "Live work", "touches": ["b.py"]},
+            {"id": "C", "title": "Finished", "status": "done", "assigned_to": "lost"},
+        ])
+        board.take_next("lost")
+        board.claim_files("lost", ["scratch"])
+        clock.advance(seconds=1)
+        board.take_next("live")
+        clock.advance(seconds=60)
+        picked = board.take_next("replacement")
+        assert picked["task"]["id"] == "A"
+        assert picked["reclaimed_from"] == "lost"
+        assert picked["idle_seconds"] == 61
+        snap = board.board_snapshot()
+        assert [(t["status"], t["assigned_to"]) for t in snap["tasks"]] == [
+            ("in_progress", "replacement"), ("in_progress", "live"), ("done", "lost"),
+        ]
+        assert [(c["path"], c["agent"]) for c in snap["claims"]] == [
+            ("a.py", "replacement"), ("b.py", "live"),
+        ]
+        events = [e for e in board.list_events()["events"] if e["kind"] == "reclaim"]
+        assert [e["details"] for e in events] == [{
+            "previous_owner": "lost", "idle_seconds": 61,
+            "task_ids": ["A"], "paths": ["a.py", "scratch"],
+        }]
+        assert board.take_next("lost")["task"] is None
+        assert not next(a for a in board.board_snapshot()["agents"] if a["name"] == "lost")["stale"]
+        assert "reclaimed_from" not in board.take_next("replacement")
+
+
+def test_targeted_reclaim_survives_reopen_and_includes_claim_only_owner(tmp_path):
+    clock = Clock()
+    path = tmp_path / "board"
+    with Board.open(path, clock=clock) as board:
+        board.plan_tasks([{"id": "work", "title": "Work"}])
+        board.take_next("old")
+        board.claim_files("other", ["extra"])
+        clock.advance(seconds=600)
+        assert board.reclaim_stale() == {"reclaimed": []}
+        clock.advance(seconds=1)
+        assert board.reclaim_stale("old")["reclaimed"][0]["task_ids"] == ["work"]
+        assert board.reclaim_stale("old") == {"reclaimed": []}
+        assert [c["agent"] for c in board.board_snapshot()["claims"]] == ["other"]
+        assert board.reclaim_stale()["reclaimed"][0]["paths"] == ["extra"]
+    with Board.open(path, clock=clock) as board:
+        picked = board.take_next("new")
+        assert picked["reclaimed_from"] == "old"
+        assert picked["idle_seconds"] == 601
+        assert picked["resumed"] is False
+
+
+def test_owner_can_renew_before_reclaim():
+    clock = Clock()
+    with Board.open(":memory:", clock=clock) as board:
+        board.plan_tasks([{"id": "A", "title": "Work", "files": ["a"]}])
+        board.take_next("owner")
+        clock.advance(seconds=601)
+        assert board.take_next("owner")["resumed"]
+        assert board.reclaim_stale("owner") == {"reclaimed": []}
+        assert board.take_next("other")["task"] is None
