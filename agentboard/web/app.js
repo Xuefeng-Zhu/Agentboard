@@ -75,10 +75,7 @@
     showEdgeLabels: false,
     selectedNodeId: null,
     selectedContractEdgeId: null,
-    hoveredNodeId: null,
-    hoveredEdgeId: null,
     activeConflicts: [], // { agent, holder, path, taskId, until, startedAt }
-    pulseNodes: new Map(), // nodeId -> { color, startedAt, duration, until }
     bannerTimeout: null,
     lastSnapshotFetch: 0,
     captionText: "",
@@ -118,91 +115,10 @@
   const elDemoCaptionBar = document.getElementById("demo-caption-bar");
   const elDemoCaptionText = document.getElementById("demo-caption-text");
 
-  const ctx = elCanvas.getContext("2d");
-
-  // ---- Force-Directed Graph Engine (Vanilla Canvas 2D) ----
   const graph = {
-    nodes: new Map(), // id -> { id, kind, label, sublabel, x, y, homeX, homeY, vx, vy, radius, pinned, data }
-    edges: [], // { id, type, source, target, color, dashed, weight, data }
-    width: 800,
-    height: 600,
-    camera: { x: 0, y: 0, zoom: 1 },
-    userMovedCamera: false,
-    draggingNode: null,
-    panning: false,
-    panStart: { x: 0, y: 0, camX: 0, camY: 0 },
-    pointerDownPos: { x: 0, y: 0 },
-    movedDuringDrag: false,
-    needsFit: true,
-    alpha: 1.0,
+    nodes: new Map(), edges: [], clusters: new Map(), camera: null,
+    scene: document.getElementById("graph-scene"),
   };
-
-  function resizeCanvas() {
-    const rect = elGraphStage.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    graph.width = Math.max(300, rect.width);
-    graph.height = Math.max(240, rect.height);
-    elCanvas.width = Math.round(graph.width * dpr);
-    elCanvas.height = Math.round(graph.height * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (!graph.userMovedCamera && graph.nodes.size > 0) {
-      fitGraphToView();
-    }
-  }
-
-  function screenToWorld(sx, sy) {
-    return {
-      x: (sx - graph.width / 2) / graph.camera.zoom + graph.camera.x,
-      y: (sy - graph.height / 2) / graph.camera.zoom + graph.camera.y,
-    };
-  }
-
-  function worldToScreen(wx, wy) {
-    return {
-      x: (wx - graph.camera.x) * graph.camera.zoom + graph.width / 2,
-      y: (wy - graph.camera.y) * graph.camera.zoom + graph.height / 2,
-    };
-  }
-
-  function deterministicAngle(str) {
-    let h = 2166136261;
-    for (let i = 0; i < str.length; i++) {
-      h ^= str.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return ((h >>> 0) % 360) * (Math.PI / 180);
-  }
-
-  function seedPosition(kind, id, idx, total) {
-    const centered = total > 1 ? idx / (total - 1) - 0.5 : 0;
-    const jitter = (deterministicAngle(id) / (Math.PI * 2) - 0.5) * 18;
-    if (kind === "agent") {
-      // Left column
-      return { x: -375, y: -35 + centered * Math.min(340, Math.max(160, (total - 1) * 135)) };
-    }
-    if (kind === "task") {
-      // Middle column (two gently staggered sub-lanes when many tasks)
-      const colOffset = total > 5 ? (idx % 2 === 0 ? -42 : 42) : 0;
-      return {
-        x: -35 + colOffset,
-        y: -55 + centered * Math.min(400, Math.max(180, (total - 1) * 64)),
-      };
-    }
-    if (kind === "file") {
-      // Right column
-      return {
-        x: 325 + (idx % 2 === 0 ? -16 : 16),
-        y: -45 + centered * Math.min(430, Math.max(200, (total - 1) * 62)),
-      };
-    }
-    if (kind === "symbol") return { x: 65, y: centered * 360 };
-    if (kind === "interface") return { x: centered * 460, y: -290 };
-    // Decisions along the bottom row
-    return {
-      x: 20 + centered * Math.min(540, Math.max(180, (total - 1) * 125)) + jitter * 0.4,
-      y: 275 + (idx % 2 === 0 ? -12 : 12),
-    };
-  }
 
   function syncGraphFromSnapshot(snap) {
     const nextNodes = new Map();
@@ -222,68 +138,40 @@
     for (const c of claims) fileSet.add(c.path);
     for (const t of tasks) (t.touches || []).forEach((p) => fileSet.add(p));
     for (const d of decisions) (d.about_paths || []).forEach((p) => fileSet.add(p));
-    const pathNodes = state.codePath?.nodes || [];
+    const pathNodes = state.codePath?.nodes || state.queryNodes || [];
     const pathIds = new Set(pathNodes.map(n => `${n.kind}:${n.id}`));
     for (const n of pathNodes) {
       if (n.kind === "file") fileSet.add(n.path);
     }
     const files = Array.from(fileSet).sort();
 
-    let addedNodes = 0;
-
-    function upsertNode(id, kind, label, sublabel, radius, data, idx, total) {
-      const home = seedPosition(kind, id, idx, total);
-      const prev = graph.nodes.get(id);
-      if (prev) {
-        prev.label = label;
-        prev.sublabel = sublabel;
-        prev.radius = radius;
-        prev.data = data;
-        prev.homeX = home.x;
-        prev.homeY = home.y;
-        nextNodes.set(id, prev);
-      } else {
-        addedNodes += 1;
-        nextNodes.set(id, {
-          id,
-          kind,
-          label,
-          sublabel,
-          x: home.x,
-          y: home.y,
-          homeX: home.x,
-          homeY: home.y,
-          vx: 0,
-          vy: 0,
-          radius,
-          pinned: false,
-          data,
-        });
-        graph.alpha = Math.max(graph.alpha, 0.5);
-      }
+    function upsertNode(id, kind, label, sublabel, data) {
+      const node = graph.nodes.get(id) || { id, kind };
+      Object.assign(node, { label, sublabel, data });
+      nextNodes.set(id, node);
     }
 
     agents.forEach((a, i) => {
-      upsertNode(`agent:${a.name}`, "agent", a.name, `${a.active_claims.length} claims`, 22, a, i, agents.length);
+      upsertNode(`agent:${a.name}`, "agent", a.name, `${a.active_claims.length} claims`, a);
     });
 
     tasks.forEach((t, i) => {
-      upsertNode(`task:${t.id}`, "task", t.id, t.title, 20, t, i, tasks.length);
+      upsertNode(`task:${t.id}`, "task", t.id, t.title, t);
     });
 
     files.forEach((p, i) => {
       const claim = claimByPath.get(p) || null;
-      upsertNode(`file:${p}`, "file", shortPath(p), p, 17, { path: p, claim }, i, files.length);
+      upsertNode(`file:${p}`, "file", p.split("/").pop(), "", { path: p, claim });
     });
 
     const symbols = pathNodes.filter(n => n.kind === "symbol");
     symbols.forEach((n, i) => {
-      upsertNode(`symbol:${n.id}`, "symbol", n.id.slice(n.path.length + 2), n.id, 17, n, i, symbols.length);
+      upsertNode(`symbol:${n.id}`, "symbol", n.id.slice(n.path.length + 2), n.id, n);
     });
     for (const n of nextNodes.values()) n.onPath = pathIds.has(n.id);
 
     decisions.forEach((d, i) => {
-      upsertNode(`decision:${d.id}`, "decision", d.id, d.summary, 18, d, i, decisions.length);
+      upsertNode(`decision:${d.id}`, "decision", d.id, d.summary, d);
     });
 
     // Edges: CLAIMS (Agent -> File)
@@ -434,7 +322,7 @@
     ]));
     interfaces.forEach((iface, i) => {
       const target = `interface:${iface.name}`;
-      upsertNode(target, "interface", iface.name, "", 18, iface, i, interfaces.length);
+      upsertNode(target, "interface", iface.name, "", iface);
       for (const d of iface.declarations) {
         const key = JSON.stringify([iface.name, d.task_id]);
         const conflict = d.kind === "REQUIRES" && conflicts.get(key);
@@ -453,839 +341,315 @@
       }
     });
 
-    const hadNodes = graph.nodes.size > 0;
-    const prevEdgeKeys = new Set(graph.edges.map((e) => e.id));
-    const edgesChanged =
-      nextEdges.length !== graph.edges.length || nextEdges.some((e) => !prevEdgeKeys.has(e.id));
-
     graph.nodes = nextNodes;
     graph.edges = nextEdges;
+    layoutGraph();
     if (state.selectedContractEdgeId) {
-      const selected = nextEdges.find((edge) => edge.id === state.selectedContractEdgeId);
+      const selected = nextEdges.find(edge => edge.id === state.selectedContractEdgeId);
       if (selected) selectContractEdge(selected);
       else closeInspector();
-    } else if (graph.nodes.get(state.selectedNodeId)?.kind === "interface") {
-      selectNode(graph.nodes.get(state.selectedNodeId));
-    }
-
-    if (!hadNodes && nextNodes.size > 0) {
-      // Pre-warm physics so initial view opens already well-laid-out
-      for (let i = 0; i < 180; i++) stepPhysics(0.85);
-      fitGraphToView();
-      graph.needsFit = false;
-      graph.alpha = 0.16;
-    } else if (addedNodes > 0 || edgesChanged) {
-      for (let i = 0; i < 35; i++) stepPhysics(0.45);
-      graph.alpha = Math.max(graph.alpha, 0.32);
-      if (!graph.userMovedCamera) {
-        fitGraphToView();
-      }
-    }
+    } else if (state.selectedNodeId && !nextNodes.has(state.selectedNodeId)) closeInspector();
+    renderGraph();
   }
 
-  function nodeHalfExtents(node) {
-    if (node.kind === "interface") return { hx: 85, hy: 16 };
-    if (node.kind === "file" || node.kind === "symbol") return { hx: 72, hy: 18 };
-    if (node.kind === "task") return { hx: 42, hy: 20 };
-    if (node.kind === "decision") return { hx: 26, hy: 26 };
-    return { hx: node.radius + 8, hy: node.radius + 8 };
-  }
-
-  function stepPhysics(coolingOverride) {
-    const nodes = Array.from(graph.nodes.values());
-    const n = nodes.length;
-    if (n === 0) return;
-
-    const alpha = coolingOverride != null ? coolingOverride : graph.alpha;
-    if (alpha < 0.008 && !graph.draggingNode) return;
-
-    const REPULSION = 21000;
-    const DAMPING = 0.8;
-
-    // Strong pairwise repulsion + rectangular box separation for crisp spacing
-    for (let i = 0; i < n; i++) {
-      const a = nodes[i];
-      const ea = nodeHalfExtents(a);
-      for (let j = i + 1; j < n; j++) {
-        const b = nodes[j];
-        const eb = nodeHalfExtents(b);
-        let dx = b.x - a.x;
-        let dy = b.y - a.y;
-        let distSq = dx * dx + dy * dy;
-        if (distSq < 1) {
-          dx = 0.7;
-          dy = 0.7;
-          distSq = 0.98;
-        }
-        const dist = Math.sqrt(distSq);
-        const minGap = a.radius + b.radius + 64;
-        let force = REPULSION / distSq;
-        if (dist < minGap) {
-          force += (minGap - dist) * 0.65;
-        }
-        let fx = (dx / dist) * force * alpha;
-        let fy = (dy / dist) * force * alpha;
-
-        // Extra axis-aligned padding so wide file/task pills never touch
-        const padX = ea.hx + eb.hx + 18;
-        const padY = ea.hy + eb.hy + 18;
-        const overlapX = padX - Math.abs(dx);
-        const overlapY = padY - Math.abs(dy);
-        if (overlapX > 0 && overlapY > 0) {
-          if (overlapY < overlapX) {
-            const pushY = (dy >= 0 ? 1 : -1) * overlapY * 0.34 * alpha;
-            fy += pushY;
-          } else {
-            const pushX = (dx >= 0 ? 1 : -1) * overlapX * 0.24 * alpha;
-            fx += pushX;
-          }
-        }
-
-        if (!a.pinned && a !== graph.draggingNode) {
-          a.vx -= fx;
-          a.vy -= fy;
-        }
-        if (!b.pinned && b !== graph.draggingNode) {
-          b.vx += fx;
-          b.vy += fy;
-        }
-      }
-    }
-
-    // Spring forces along edges (rest lengths matched to column layout)
-    for (const edge of graph.edges) {
-      const src = graph.nodes.get(edge.source);
-      const dst = graph.nodes.get(edge.target);
-      if (!src || !dst) continue;
-      const dx = dst.x - src.x;
-      const dy = dst.y - src.y;
-      const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-      let rest = 200;
-      let springScale = 0.55;
-      if (edge.type === "CLAIMS") {
-        rest = 310;
-        springScale = 0.32;
-      } else if (edge.type === "ASSIGNED_TO") {
-        rest = 240;
-        springScale = 0.45;
-      } else if (edge.type === "DEPENDS_ON") {
-        rest = 115;
-        springScale = 0.62;
-      } else if (edge.type === "SUPERSEDES") {
-        rest = 115;
-        springScale = 0.78;
-      } else if (edge.type === "ABOUT") {
-        rest = 225;
-        springScale = 0.36;
-      } else if (edge.type === "TOUCHES") {
-        rest = 260;
-        springScale = 0.18;
-      }
-
-      const k = 0.022 * springScale * (edge.weight || 1);
-      const pull = (dist - rest) * k * alpha;
-      const fx = (dx / dist) * pull;
-      const fy = (dy / dist) * pull;
-      if (!src.pinned && src !== graph.draggingNode) {
-        src.vx += fx;
-        src.vy += fy;
-      }
-      if (!dst.pinned && dst !== graph.draggingNode) {
-        dst.vx -= fx;
-        dst.vy -= fy;
-      }
-    }
-
-    // Column hints: agents left, tasks middle, files right, decisions bottom
-    for (const node of nodes) {
-      if (node.pinned || node === graph.draggingNode) {
-        node.vx = 0;
-        node.vy = 0;
-        continue;
-      }
-      const hx = typeof node.homeX === "number" ? node.homeX : 0;
-      const hy = typeof node.homeY === "number" ? node.homeY : 0;
-      if (node.kind === "decision") {
-        node.vx += (hx - node.x) * 0.018 * alpha;
-        node.vy += (hy - node.y) * 0.068 * alpha;
-      } else {
-        node.vx += (hx - node.x) * 0.062 * alpha;
-        node.vy += (hy - node.y) * 0.016 * alpha;
-      }
-
-      node.vx *= DAMPING;
-      node.vy *= DAMPING;
-      const maxStep = 14;
-      node.vx = Math.max(-maxStep, Math.min(maxStep, node.vx));
-      node.vy = Math.max(-maxStep, Math.min(maxStep, node.vy));
-      node.x += node.vx;
-      node.y += node.vy;
-    }
-
-    if (coolingOverride == null) {
-      graph.alpha = Math.max(0.004, graph.alpha * 0.99);
-    }
-  }
-
-  function fitGraphToView() {
-    const nodes = Array.from(graph.nodes.values());
-    if (nodes.length === 0) {
-      graph.camera = { x: 0, y: 0, zoom: 1 };
-      return;
-    }
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  // The directory and task bands grow away from a shared baseline. New entities
+  // get the next free slot in their group so polling never reorders existing work.
+  function assignSlots(nodes, group) {
+    const used = new Set();
     for (const n of nodes) {
-      const ext = nodeHalfExtents(n);
-      minX = Math.min(minX, n.x - ext.hx - 18);
-      maxX = Math.max(maxX, n.x + ext.hx + 18);
-      minY = Math.min(minY, n.y - ext.hy - 18);
-      maxY = Math.max(maxY, n.y + ext.hy + 18);
+      if (n.group === group) used.add(n.slot);
     }
-    const spanX = Math.max(260, maxX - minX);
-    const spanY = Math.max(220, maxY - minY);
-    const padW = Math.max(56, graph.width * 0.06);
-    const padH = Math.max(64, graph.height * 0.08);
-    const zoom = Math.min(
-      1.25,
-      Math.max(0.42, Math.min((graph.width - padW) / spanX, (graph.height - padH) / spanY))
-    );
-    graph.camera.x = (minX + maxX) / 2;
-    graph.camera.y = (minY + maxY) / 2;
-    graph.camera.zoom = zoom;
+    let next = 0;
+    for (const n of nodes) {
+      if (n.group === group) continue;
+      while (used.has(next)) next++;
+      n.group = group;
+      n.slot = next++;
+    }
   }
 
-  function drawArrowHead(x1, y1, x2, y2, padEnd, color, size) {
-    const angle = Math.atan2(y2 - y1, x2 - x1);
-    const tx = x2 - Math.cos(angle) * padEnd;
-    const ty = y2 - Math.sin(angle) * padEnd;
-    ctx.save();
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(tx, ty);
-    ctx.lineTo(tx - size * Math.cos(angle - 0.45), ty - size * Math.sin(angle - 0.45));
-    ctx.lineTo(tx - size * Math.cos(angle + 0.45), ty - size * Math.sin(angle + 0.45));
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
+  function layoutGraph() {
+    const nodes = [...graph.nodes.values()].sort((a, b) => a.id.localeCompare(b.id, "en", { numeric: true }));
+    const groups = new Map();
+    for (const n of nodes) {
+      if (n.kind !== "file" && n.kind !== "symbol") continue;
+      const path = n.data.path;
+      const dir = path.slice(0, path.lastIndexOf("/") + 1) || "./";
+      if (!groups.has(dir)) groups.set(dir, []);
+      groups.get(dir).push(n);
+    }
+    const byKind = kind => nodes.filter(n => n.kind === kind);
+    const tasks = byKind("task");
+    const depths = new Map();
+    function depth(n, visiting = new Set()) {
+      if (depths.has(n.id)) return depths.get(n.id);
+      if (visiting.has(n.id)) return 0;
+      visiting.add(n.id);
+      let level = 0;
+      for (const id of n.data.depends_on || []) {
+        const dep = graph.nodes.get("task:" + id);
+        if (dep) level = Math.max(level, 1 + depth(dep, visiting));
+      }
+      visiting.delete(n.id);
+      depths.set(n.id, level);
+      return level;
+    }
+    const columns = new Map();
+    for (const n of tasks) {
+      const level = depth(n);
+      if (!columns.has(level)) columns.set(level, []);
+      columns.get(level).push(n);
+    }
+    for (const [level, column] of columns) {
+      assignSlots(column, "column:" + level);
+      column.forEach(n => Object.assign(n, { x: 90 + level * 232, y: 78 + n.slot * 48, w: 174, h: 34 }));
+    }
 
-  function drawRoundedRect(x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.closePath();
-  }
-
-  function placeConflictLabel(edge, hx, hy) {
-    const src = graph.nodes.get(edge.source);
-    const dst = graph.nodes.get(edge.target);
-    // Prefer the midpoint, then slide toward either endpoint on crowded graphs.
-    for (const t of [0.5, 0.35, 0.65, 0.2, 0.8]) {
-      const x = src.x + (dst.x - src.x) * t;
-      const y = src.y + (dst.y - src.y) * t;
-      let clear = true;
-      for (const node of graph.nodes.values()) {
-        const ext = nodeHalfExtents(node);
-        if (Math.abs(x - node.x) < hx + ext.hx && Math.abs(y - node.y) < hy + ext.hy + 8) {
-          clear = false;
-          break;
+    const attachments = new Map();
+    for (const d of byKind("decision")) {
+      d.anchor = (d.data.about_paths || []).map(p => "file:" + p).find(id => graph.nodes.has(id))
+        || (d.data.about_tasks || []).map(t => "task:" + t).find(id => graph.nodes.has(id));
+      if (!attachments.has(d.anchor)) attachments.set(d.anchor, []);
+      attachments.get(d.anchor).push(d);
+    }
+    const clusterWidth = 211, pitch = 232;
+    const clusters = [...groups].map(([dir, members]) => ({
+      ...graph.clusters.get(dir), dir, members,
+    }));
+    assignSlots(clusters, "directory");
+    graph.clusters = new Map(clusters.map(c => [c.dir, c]));
+    let bottom = -86;
+    for (let row = 0; row <= Math.max(-1, ...clusters.map(c => Math.floor(c.slot / 4))); row++) {
+      let tallest = 0;
+      for (const c of clusters.filter(c => Math.floor(c.slot / 4) === row)) {
+        assignSlots(c.members, "directory:" + c.dir);
+        // Reserve additional rows for files with many attached decisions.
+        let offset = 0;
+        const ordered = c.members.slice().sort((a,b) => a.slot - b.slot);
+        for (const n of ordered) {
+          n.x = (c.slot % 4) * pitch + 85;
+          n.y = bottom - 24 - offset;
+          n.w = 146;
+          n.h = 24;
+          offset += 29 * Math.max(1, Math.ceil((attachments.get(n.id)?.length || 0) / 2));
         }
+        c.w = clusterWidth;
+        c.h = offset + 38;
+        c.x = (c.slot % 4) * pitch;
+        c.y = bottom - c.h;
+        tallest = Math.max(tallest, c.h);
       }
-      if (clear) return { x, y, hx, hy };
+      bottom -= tallest + 26;
     }
-    return { x: (src.x + dst.x) / 2, y: (src.y + dst.y) / 2, hx, hy };
+
+    let floor = Math.max(78, ...tasks.map(n => n.y)) + 68;
+    const extras = [...byKind("interface"), ...(attachments.get(undefined) || [])];
+    assignSlots(extras, "unattached");
+    extras.forEach(n => Object.assign(n, { x: 91 + (n.slot % 4) * pitch, y: floor + 48 * Math.floor(n.slot / 4),
+      w: n.kind === "decision" ? 13 : 174, h: n.kind === "decision" ? 13 : 28 }));
+    for (const [id, decisions] of attachments) {
+      const anchor = graph.nodes.get(id);
+      if (!anchor) continue;
+      assignSlots(decisions, "about:" + id);
+      decisions.forEach(n => Object.assign(n, { x: anchor.x + anchor.w / 2 + 13 + (n.slot % 2) * 16,
+        y: anchor.y - Math.floor(n.slot / 2) * 23, w: 13, h: 13 }));
+    }
+
+    const docks = new Map();
+    for (const n of byKind("agent")) {
+      const claimed = (n.data.active_claims || []).map(p => graph.nodes.get("file:" + p)).filter(Boolean);
+      const task = (n.data.open_tasks || []).map(t => graph.nodes.get("task:" + t)).find(Boolean);
+      const anchor = claimed[0] || task;
+      const col = anchor ? Math.round((anchor.x - 85) / pitch) : 0;
+      if (!docks.has(col)) docks.set(col, []);
+      docks.get(col).push(n);
+    }
+    for (const [col, agents] of docks) {
+      assignSlots(agents, "dock:" + col);
+      agents.forEach(n => Object.assign(n, { x: 90 + col * pitch, y: -45 - (n.slot % 2) * 29,
+        w: 100, h: 23 }));
+      // Crowded docks extend sideways beyond the regular directory band.
+      agents.filter(n => n.slot >= 2).forEach(n => { n.x += (4 + Math.floor(n.slot / 2) * 4) * pitch; });
+    }
+    for (const n of nodes) {
+      if (n.offset) { n.x += n.offset.x; n.y += n.offset.y; }
+    }
+    graph.taskHeading = tasks.length ? 37 : null;
   }
 
-  function drawEdgeLabel(item) {
-    ctx.save();
-    ctx.font = item.highlighted
-      ? "700 9px ui-monospace, SFMono-Regular, Menlo, monospace"
-      : "600 8.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-    if (item.edge.conflict) {
-      ctx.font = `700 ${Math.max(10, 10 / graph.camera.zoom)}px ui-monospace, monospace`;
-    }
-    const text = item.edge.label || item.edge.type;
-    const tw = ctx.measureText(text).width;
-    ctx.fillStyle = item.highlighted ? "rgba(15, 23, 42, 0.95)" : "rgba(11, 16, 25, 0.86)";
-    const height = item.edge.conflict ? Math.max(16, 16 / graph.camera.zoom) : 14;
-    if (item.edge.conflict) {
-      item.edge.labelBounds = placeConflictLabel(item.edge, tw / 2 + 5, height / 2);
-      item.mx = item.edge.labelBounds.x;
-      item.my = item.edge.labelBounds.y;
-    }
-    drawRoundedRect(item.mx - tw / 2 - 5, item.my - height / 2, tw + 10, height, 4);
-    ctx.fill();
-    if (item.highlighted) {
-      ctx.strokeStyle = item.edge.color;
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-    ctx.fillStyle =
-      item.edge.type === "SUPERSEDES"
-        ? "#fca5a5"
-        : item.highlighted
-        ? "#f8fafc"
-        : "#94a3b8";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, item.mx, item.my);
-    ctx.restore();
+  const clusterColors = ["#aad9ac", "#80cbc2", "#acb6ed", "#e3bc8a"];
+  const fileIcon = '<path d="M-5 -7h6l4 4v10H-5z M1 -7v4h4" fill="none" stroke="currentColor" stroke-linejoin="round"/>';
+  const folderIcon = '<path d="M-7 -5h5l2 2h7v8H-7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>';
+  function clipped(value, length) {
+    const s = String(value);
+    return escapeHtml(s.length > length ? s.slice(0, length - 1) + "…" : s);
   }
 
-  function renderGraph(nowMs) {
-    ctx.clearRect(0, 0, graph.width, graph.height);
-
-    // Expire old conflicts and node pulses
-    state.activeConflicts = state.activeConflicts.filter((c) => c.until > nowMs);
-    for (const [nid, info] of state.pulseNodes.entries()) {
-      if (info.until <= nowMs) state.pulseNodes.delete(nid);
-    }
-
-    const conflictedFiles = new Set(state.activeConflicts.map((c) => `file:${c.path}`));
-
-    ctx.save();
-    ctx.translate(graph.width / 2, graph.height / 2);
-    ctx.scale(graph.camera.zoom, graph.camera.zoom);
-    ctx.translate(-graph.camera.x, -graph.camera.y);
-
-    // 1. Draw regular edges (collect labels to render cleanly on top of lines)
-    const labelsToDraw = [];
-    for (const edge of graph.edges) {
-      const src = graph.nodes.get(edge.source);
-      const dst = graph.nodes.get(edge.target);
-      if (!src || !dst) continue;
-
-      const isConflictHeldEdge =
-        edge.type === "CLAIMS" && conflictedFiles.has(edge.target);
-      const isEdgeHovered = state.hoveredEdgeId === edge.id;
-      const isNodeHoverIncident = Boolean(
-        state.hoveredNodeId &&
-          (edge.source === state.hoveredNodeId || edge.target === state.hoveredNodeId)
-      );
-      const isHighlighted = edge.onPath || isEdgeHovered || isNodeHoverIncident || Boolean(edge.conflict);
-      const flashMix = isConflictHeldEdge ? 0.5 + 0.5 * Math.sin(nowMs / 100) : 0;
-
-      ctx.save();
-      ctx.beginPath();
-      if (edge.dashed) ctx.setLineDash([5, 4]);
-      if (isConflictHeldEdge) {
-        ctx.strokeStyle = flashMix > 0.4 ? "#ef4444" : edge.color;
-        ctx.lineWidth = 2.6 + flashMix * 1.6;
-      } else {
-        ctx.strokeStyle = edge.color;
-        const baseWidth = edge.type === "CLAIMS" ? 2.4 : edge.subtle ? 1.0 : 1.5;
-        ctx.lineWidth = isHighlighted ? baseWidth + 1.0 : baseWidth;
-        ctx.globalAlpha = isHighlighted
-          ? 1.0
-          : edge.subtle
-          ? 0.36
-          : edge.type === "CLAIMS"
-          ? 0.9
-          : 0.7;
-      }
-      ctx.moveTo(src.x, src.y);
-      ctx.lineTo(dst.x, dst.y);
-      ctx.stroke();
-      ctx.restore();
-
-      if (!edge.subtle || isHighlighted) {
-        const angle = Math.atan2(dst.y - src.y, dst.x - src.x);
-        const padEnd = dst.kind === "interface"
-          ? Math.min(85 / Math.abs(Math.cos(angle)), 13 / Math.abs(Math.sin(angle))) + 2
-          : dst.radius + 7;
-        drawArrowHead(
-          src.x,
-          src.y,
-          dst.x,
-          dst.y,
-          padEnd,
-          isConflictHeldEdge && flashMix > 0.4 ? "#ef4444" : edge.color,
-          isHighlighted ? 8.5 : 7.5
-        );
-      }
-
-      const shouldShowLabel =
-        edge.onPath || edge.conflict || (state.showEdgeLabels && !edge.subtle) || isEdgeHovered || (isNodeHoverIncident && !edge.subtle);
-      if (shouldShowLabel) {
-        labelsToDraw.push({
-          edge,
-          mx: (src.x + dst.x) / 2,
-          my: (src.y + dst.y) / 2,
-          highlighted: isHighlighted,
-        });
-      }
-    }
-
-    for (const item of labelsToDraw) {
-      if (!item.edge.conflict) drawEdgeLabel(item);
-    }
-
-    // 2. Draw flashing red CONFLICT overlay arcs & shockwaves
-    for (const conflict of state.activeConflicts) {
-      const reqNode = graph.nodes.get(`agent:${conflict.agent}`);
-      const fileNode = graph.nodes.get(`file:${conflict.path}`);
-      if (!reqNode || !fileNode) continue;
-
-      const phase = (nowMs - conflict.startedAt) / 1000;
-      const blink = 0.55 + 0.45 * Math.sin(phase * 14);
-
-      // Curved dashed red conflict arc
-      const mx = (reqNode.x + fileNode.x) / 2;
-      const my = (reqNode.y + fileNode.y) / 2 - 34;
-
-      ctx.save();
-      ctx.strokeStyle = `rgba(239, 68, 68, ${0.55 + blink * 0.45})`;
-      ctx.lineWidth = 3.2;
-      ctx.setLineDash([8, 5]);
-      ctx.lineDashOffset = -phase * 48;
-      ctx.beginPath();
-      ctx.moveTo(reqNode.x, reqNode.y);
-      ctx.quadraticCurveTo(mx, my, fileNode.x, fileNode.y);
-      ctx.stroke();
-      ctx.restore();
-
-      // Shockwave ring around contested file
-      const ringProgress = (phase * 1.4) % 1;
-      ctx.save();
-      ctx.strokeStyle = `rgba(239, 68, 68, ${(1 - ringProgress) * 0.9})`;
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(fileNode.x, fileNode.y, fileNode.radius + 6 + ringProgress * 32, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-
-      // CONFLICT pill at arc midpoint
-      ctx.save();
-      const pillText = "CONFLICT";
-      ctx.font = "800 9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-      const pw = ctx.measureText(pillText).width + 12;
-      ctx.fillStyle = "#dc2626";
-      drawRoundedRect(mx - pw / 2, my - 9, pw, 18, 5);
-      ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(pillText, mx, my);
-      ctx.restore();
-    }
-
-    // 3. Draw nodes
-    for (const node of graph.nodes.values()) {
-      const isSelected = node.id === state.selectedNodeId;
-      const isHovered = node.id === state.hoveredNodeId;
-      const pulse = state.pulseNodes.get(node.id);
-      const isConflictFile = conflictedFiles.has(node.id);
-
-      // Optional live event highlight halo (2s crisp rhythmic pulse)
-      if (pulse) {
-        const duration = pulse.duration || 2000;
-        const elapsed = Math.max(0, nowMs - (pulse.startedAt != null ? pulse.startedAt : pulse.until - duration));
-        const progress = Math.min(1, elapsed / duration);
-        const fade = 1 - progress;
-        const wave = (progress * 2) % 1;
-
-        ctx.save();
-        // Soft ambient glow ring
-        ctx.strokeStyle = pulse.color;
-        ctx.globalAlpha = Math.max(0.15, fade * 0.9);
-        ctx.lineWidth = 3.2;
-        ctx.beginPath();
-        ctx.arc(node.x, node.y, node.radius + 8 + wave * 20, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Inner bright halo
-        ctx.fillStyle = pulse.color;
-        ctx.globalAlpha = fade * (0.22 + 0.12 * Math.sin(elapsed / 120));
-        ctx.beginPath();
-        ctx.arc(node.x, node.y, node.radius + 12, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      }
-
-      if (node.kind === "agent") {
-        const color = agentColor(node.label);
-        ctx.save();
-        ctx.fillStyle = "#0f172a";
-        ctx.strokeStyle = color;
-        ctx.lineWidth = isSelected || isHovered ? 4 : 3;
-        ctx.shadowColor = color;
-        ctx.shadowBlur = isSelected || isHovered ? 16 : 8;
-        ctx.beginPath();
-        ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-
-        // Inner colored dot + bold agent name
-        ctx.save();
-        ctx.fillStyle = color;
-        ctx.font = "800 11px Inter, system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(node.label, node.x, node.y);
-        ctx.restore();
-      } else if (node.kind === "task") {
-        const status = node.data.status || "todo";
-        let border = "#64748b";
-        let bg = "#141f30";
-        if (status === "in_progress") { border = "#38bdf8"; bg = "#10243a"; }
-        else if (status === "blocked") { border = "#f87171"; bg = "#2b1520"; }
-        else if (status === "done") { border = "#34d399"; bg = "#0f2922"; }
-
-        const w = 68;
-        const h = 30;
-        ctx.save();
-        ctx.fillStyle = bg;
-        ctx.strokeStyle = isSelected || isHovered ? "#ffffff" : border;
-        ctx.lineWidth = isSelected || isHovered ? 2.4 : 1.7;
-        drawRoundedRect(node.x - w / 2, node.y - h / 2, w, h, 7);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = "#f8fafc";
-        ctx.font = "700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(node.label, node.x, node.y - 4);
-
-        ctx.fillStyle = border;
-        ctx.font = "600 8px ui-monospace, SFMono-Regular, Menlo, monospace";
-        ctx.fillText(status.replace("_", " "), node.x, node.y + 7.5);
-        ctx.restore();
-      } else if (node.kind === "interface") {
-        ctx.save();
-        ctx.fillStyle = "#20213a";
-        ctx.strokeStyle = isSelected || isHovered ? "#ffffff" : "#a5b4fc";
-        ctx.lineWidth = 2;
-        drawRoundedRect(node.x - 85, node.y - 13, 170, 26, 13);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#e0e7ff";
-        ctx.font = "600 10px ui-monospace, monospace";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        const name = node.label.length > 24 ? node.label.slice(0, 23) + "…" : node.label;
-        ctx.fillText(name, node.x, node.y);
-        ctx.restore();
-      } else if (node.kind === "file" || node.kind === "symbol") {
-        const claim = node.data.claim;
-        const conflictFlash = isConflictFile ? 0.5 + 0.5 * Math.sin(nowMs / 95) : 0;
-        const border = isConflictFile
-          ? conflictFlash > 0.45
-            ? "#ff4d4f"
-            : "#fca5a5"
-          : claim
-          ? agentColor(claim.agent)
-          : "#475569";
-        const bg = isConflictFile
-          ? conflictFlash > 0.45
-            ? "#7f1d1d"
-            : "#450a0a"
-          : claim
-          ? "#162033"
-          : "#111827";
-
-        ctx.save();
-        ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
-        const labelText = node.label.length > 23 ? node.label.slice(0, 22) + "…" : node.label;
-        const w = Math.max(66, Math.min(144, ctx.measureText(labelText).width + 18));
-        const h = 24;
-
-        ctx.fillStyle = bg;
-        ctx.strokeStyle = isSelected || isHovered ? "#ffffff" : border;
-        if (node.onPath) ctx.strokeStyle = "#38bdf8";
-        ctx.lineWidth = node.onPath ? 3 : isConflictFile ? 2.6 + conflictFlash * 1.2 : claim ? 2 : 1.3;
-        if (isConflictFile) {
-          ctx.shadowColor = "#ef4444";
-          ctx.shadowBlur = 14 + conflictFlash * 14;
-        }
-        drawRoundedRect(node.x - w / 2, node.y - h / 2, w, h, 5);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = isConflictFile ? "#ffffff" : claim ? "#f1f5f9" : "#94a3b8";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(labelText, node.x, node.y);
-        ctx.restore();
-      } else if (node.kind === "decision") {
-        const isActive = Boolean(node.data.active);
-        const displayLabel =
-          node.label.length > 6 ? `${node.label.slice(0, 6)}` : node.label;
-        ctx.save();
-        ctx.font = "700 10px ui-monospace, SFMono-Regular, Menlo, monospace";
-        const tw = ctx.measureText(displayLabel).width;
-        const ry = node.radius + 3;
-        const rx = Math.max(ry, tw / 2 + 12);
-
-        ctx.beginPath();
-        ctx.moveTo(node.x, node.y - ry);
-        ctx.lineTo(node.x + rx, node.y);
-        ctx.lineTo(node.x, node.y + ry);
-        ctx.lineTo(node.x - rx, node.y);
-        ctx.closePath();
-
-        if (isActive) {
-          ctx.fillStyle = "#112b30";
-          ctx.strokeStyle = isSelected || isHovered ? "#ffffff" : "#2dd4bf";
-          ctx.lineWidth = isSelected || isHovered ? 2.5 : 1.9;
-        } else {
-          ctx.globalAlpha = 0.52;
-          ctx.fillStyle = "#1e293b";
-          ctx.strokeStyle = isSelected || isHovered ? "#cbd5e1" : "#64748b";
-          ctx.setLineDash([4, 3]);
-          ctx.lineWidth = 1.6;
-        }
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.setLineDash([]);
-        ctx.fillStyle = isActive ? "#ccfbf1" : "#94a3b8";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(displayLabel, node.x, node.y);
-
-        // Strikethrough on superseded decision label
-        if (!isActive) {
-          ctx.strokeStyle = "#94a3b8";
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(node.x - tw / 2 - 2, node.y);
-          ctx.lineTo(node.x + tw / 2 + 2, node.y);
-          ctx.stroke();
-        }
-        ctx.restore();
-      }
-    }
-
-    // Keep actionable conflict labels visible and clickable even in a dense cluster.
-    for (const item of labelsToDraw) {
-      if (item.edge.conflict) drawEdgeLabel(item);
-    }
-    ctx.restore();
-  }
-
-  function conflictLabelAt(pt) {
-    return graph.edges.findLast((edge) => {
-      const bounds = edge.labelBounds;
-      return bounds && Math.abs(pt.x - bounds.x) <= bounds.hx && Math.abs(pt.y - bounds.y) <= bounds.hy;
-    });
-  }
-
-  function findNodeAtScreen(sx, sy) {
-    const pt = screenToWorld(sx, sy);
-    if (conflictLabelAt(pt)) return null;
-    let best = null;
-    let bestDist = Infinity;
-    for (const node of graph.nodes.values()) {
-      const hitR = node.kind === "file" ? 36 : node.kind === "task" ? 34 : node.radius + 6;
-      const dx = pt.x - node.x;
-      const dy = pt.y - node.y;
-      if (node.kind === "interface" && Math.abs(dx) <= 85 && Math.abs(dy) <= 13) return node;
-      const d = Math.sqrt(dx * dx + dy * dy);
-      if (d <= hitR && d < bestDist) {
-        best = node;
-        bestDist = d;
-      }
-    }
-    return best;
-  }
-
-  function pointToSegmentDist(px, py, x1, y1, x2, y2) {
-    const vx = x2 - x1;
-    const vy = y2 - y1;
-    const lenSq = vx * vx + vy * vy;
-    if (lenSq < 1e-6) return Math.hypot(px - x1, py - y1);
-    const t = Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / lenSq));
-    return Math.hypot(px - (x1 + t * vx), py - (y1 + t * vy));
-  }
-
-  function findEdgeAtScreen(sx, sy) {
-    const pt = screenToWorld(sx, sy);
-    const label = conflictLabelAt(pt);
-    if (label) return label;
-    const maxDist = 11 / Math.max(0.4, graph.camera.zoom);
-    let best = null;
-    let bestDist = Infinity;
-    for (const edge of graph.edges) {
-      const src = graph.nodes.get(edge.source);
-      const dst = graph.nodes.get(edge.target);
-      if (!src || !dst) continue;
-      const d = pointToSegmentDist(pt.x, pt.y, src.x, src.y, dst.x, dst.y);
-      const weightedDist = edge.conflict ? d - 2 : edge.subtle ? d + 3 : d;
-      if (d <= maxDist && weightedDist < bestDist) {
-        best = edge;
-        bestDist = weightedDist;
-      }
-    }
-    return best;
-  }
-
-  function showEdgeTooltip(edge, sx, sy) {
-    const src = graph.nodes.get(edge.source);
-    const dst = graph.nodes.get(edge.target);
-    const fromLabel = src ? src.label : edge.source;
-    const toLabel = dst ? dst.label : edge.target;
-    elGraphTooltip.innerHTML = `<strong>${escapeHtml(edge.type)}</strong><br/><code>${escapeHtml(fromLabel)}</code> &rarr; <code>${escapeHtml(toLabel)}</code>`;
-    elGraphTooltip.classList.remove("hidden");
-    const left = Math.min(graph.width - 260, Math.max(10, sx + 14));
-    const top = Math.min(graph.height - 90, Math.max(10, sy + 14));
-    elGraphTooltip.style.left = `${left}px`;
-    elGraphTooltip.style.top = `${top}px`;
-  }
-
-  function animationLoop(nowMs) {
-    stepPhysics();
-    renderGraph(nowMs);
-    window.requestAnimationFrame(animationLoop);
-  }
-
-  // ---- Graph Mouse Interactions ----
-  elCanvas.addEventListener("pointerdown", (ev) => {
-    const rect = elCanvas.getBoundingClientRect();
-    const sx = ev.clientX - rect.left;
-    const sy = ev.clientY - rect.top;
-    graph.pointerDownPos = { x: sx, y: sy };
-    graph.movedDuringDrag = false;
-
-    const hit = findNodeAtScreen(sx, sy);
-    if (hit) {
-      graph.draggingNode = hit;
-      hit.pinned = true;
-      elCanvas.classList.add("dragging");
+  function graphNode(n) {
+    const left = -n.w / 2;
+    const name = escapeHtml(n.label);
+    let inner, color;
+    if (n.kind === "decision") {
+      color = n.data.active ? "#eec580" : "#76808f";
+      inner = '<path class="diamond" d="M0 -6.5 6.5 0 0 6.5 -6.5 0Z"/>';
     } else {
-      graph.panning = true;
-      graph.panStart = { x: sx, y: sy, camX: graph.camera.x, camY: graph.camera.y };
-      elCanvas.classList.add("dragging");
-    }
-  });
-
-  window.addEventListener("pointermove", (ev) => {
-    const rect = elCanvas.getBoundingClientRect();
-    const sx = ev.clientX - rect.left;
-    const sy = ev.clientY - rect.top;
-
-    if (graph.draggingNode) {
-      const world = screenToWorld(sx, sy);
-      graph.draggingNode.x = world.x;
-      graph.draggingNode.y = world.y;
-      graph.alpha = Math.max(graph.alpha, 0.2);
-      if (Math.hypot(sx - graph.pointerDownPos.x, sy - graph.pointerDownPos.y) > 4) {
-        graph.movedDuringDrag = true;
-      }
-      return;
-    }
-
-    if (graph.panning) {
-      const dx = (sx - graph.panStart.x) / graph.camera.zoom;
-      const dy = (sy - graph.panStart.y) / graph.camera.zoom;
-      graph.camera.x = graph.panStart.camX - dx;
-      graph.camera.y = graph.panStart.camY - dy;
-      if (Math.hypot(sx - graph.pointerDownPos.x, sy - graph.pointerDownPos.y) > 4) {
-        graph.movedDuringDrag = true;
-        graph.userMovedCamera = true;
-      }
-      return;
-    }
-
-    if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
-      const hit = findNodeAtScreen(sx, sy);
-      if (hit) {
-        state.hoveredNodeId = hit.id;
-        state.hoveredEdgeId = null;
-        elCanvas.style.cursor = "pointer";
-        showTooltip(hit, sx, sy);
+      const r = n.kind === "agent" ? 12 : 5;
+      let content;
+      if (n.kind === "file" || n.kind === "symbol") {
+        color = n.data.claim ? agentColor(n.data.claim.agent) : "#98a5b6";
+        content = `<g transform="translate(${left+13} 0) scale(.75)">${fileIcon}</g><text x="${left+25}">${clipped(n.label, 18)}</text>`;
+      } else if (n.kind === "agent") {
+        color = agentColor(n.label);
+        content = `<circle cx="${left+13}" r="3.5" fill="currentColor"/><text x="${left+24}">${clipped(n.label, 11)}</text>`;
+      } else if (n.kind === "task") {
+        color = ({ done: "#8fd2aa", in_progress: "#80bcf6", blocked: "#efaa89" })[n.data.status] || "#a5adbc";
+        content = `<circle cx="${left+12}" r="3" fill="currentColor"/><text x="${left+22}">${clipped(n.label, 19)}</text>
+          <text class="task-state" x="${-left-9}" text-anchor="end">${escapeHtml(n.data.status.replace("_", " "))}</text>`;
       } else {
-        state.hoveredNodeId = null;
-        const edgeHit = findEdgeAtScreen(sx, sy);
-        state.hoveredEdgeId = edgeHit ? edgeHit.id : null;
-        elCanvas.style.cursor = edgeHit ? "pointer" : "grab";
-        if (edgeHit) {
-          showEdgeTooltip(edgeHit, sx, sy);
-        } else {
-          elGraphTooltip.classList.add("hidden");
-        }
+        color = "#b4a5e6";
+        content = `<text text-anchor="middle">${clipped(n.label, 23)}</text>`;
       }
-    } else {
-      state.hoveredNodeId = null;
-      state.hoveredEdgeId = null;
-      elGraphTooltip.classList.add("hidden");
+      inner = `<rect class="node-body" x="${left}" y="${-n.h/2}" width="${n.w}" height="${n.h}" rx="${r}"/>${content}`;
     }
-  });
-
-  window.addEventListener("pointerup", (ev) => {
-    const wasDraggingNode = graph.draggingNode;
-    const wasPanning = graph.panning;
-    graph.draggingNode = null;
-    graph.panning = false;
-    elCanvas.classList.remove("dragging");
-
-    if ((wasDraggingNode || wasPanning) && !graph.movedDuringDrag) {
-      const rect = elCanvas.getBoundingClientRect();
-      const sx = ev.clientX - rect.left;
-      const sy = ev.clientY - rect.top;
-      const hit = findNodeAtScreen(sx, sy);
-      if (hit) {
-        selectNode(hit);
-      } else if (sx >= 0 && sy >= 0 && sx <= rect.width && sy <= rect.height) {
-        const edge = findEdgeAtScreen(sx, sy);
-        if (edge?.type === "REQUIRES" || edge?.type === "PROVIDES") selectContractEdge(edge);
-        else closeInspector();
-      }
-    }
-  });
-
-  elCanvas.addEventListener(
-    "wheel",
-    (ev) => {
-      ev.preventDefault();
-      const factor = ev.deltaY < 0 ? 1.12 : 0.89;
-      graph.camera.zoom = Math.max(0.35, Math.min(2.6, graph.camera.zoom * factor));
-      graph.userMovedCamera = true;
-    },
-    { passive: false }
-  );
-
-  function showTooltip(node, sx, sy) {
-    let html = "";
-    if (node.kind === "agent") {
-      html = `<strong>Agent: ${escapeHtml(node.label)}</strong><br/>Open tasks: ${node.data.open_tasks.length} · Claims: ${node.data.active_claims.length}`;
-    } else if (node.kind === "task") {
-      html = `<strong>${escapeHtml(node.data.id)}</strong> [${escapeHtml(node.data.status)}]<br/>${escapeHtml(node.data.title)}<br/><span style="color:#9fb0ca">Owner: ${escapeHtml(node.data.assigned_to || "unassigned")}</span>`;
-    } else if (node.kind === "file") {
-      const claim = node.data.claim;
-      html = `<code>${escapeHtml(node.data.path)}</code><br/>${
-        claim
-          ? `Claimed by <strong>${escapeHtml(claim.agent)}</strong> (${escapeHtml(claim.task_id || "no task")})`
-          : "Unclaimed — click to run why()"
-      }`;
-    } else if (node.kind === "symbol") {
-      html = `<strong>Symbol</strong><br/><code>${escapeHtml(node.data.id)}</code>`;
-    } else if (node.kind === "interface") {
-      html = `<strong>Interface</strong><br/><code>${escapeHtml(node.label)}</code>`;
-    } else if (node.kind === "decision") {
-      const status = node.data.active ? "ACTIVE" : `SUPERSEDED by ${(node.data.superseded_by || []).join(", ")}`;
-      html = `<strong>${escapeHtml(node.data.id)}</strong> (${escapeHtml(status)})<br/>${escapeHtml(node.data.summary)}`;
-    }
-    elGraphTooltip.innerHTML = html;
-    elGraphTooltip.classList.remove("hidden");
-    const left = Math.min(graph.width - 260, Math.max(10, sx + 14));
-    const top = Math.min(graph.height - 90, Math.max(10, sy + 14));
-    elGraphTooltip.style.left = `${left}px`;
-    elGraphTooltip.style.top = `${top}px`;
+    const tooltip = [n.kind, n.kind === "file" ? n.data.path : n.label, n.sublabel].filter(Boolean).join(" · ");
+    return `<g class="graph-node n-${n.kind}${n.kind === "decision" && !n.data.active ? " superseded" : ""}" role="button" tabindex="0"
+      aria-label="${escapeHtml(tooltip)}" data-node="${escapeHtml(n.id)}" transform="translate(${n.x} ${n.y})" style="color:${color}"><title>${escapeHtml(tooltip)}</title>${inner}</g>`;
   }
+
+  function graphEdge(e) {
+    let s = graph.nodes.get(e.source), t = graph.nodes.get(e.target);
+    if (!s || !t) return "";
+    let x1 = s.x, x2 = t.x, y1 = s.y, y2 = t.y, path;
+    if (e.type === "DEPENDS_ON") {
+      // Render the prerequisite first, with the arrow pointing to dependent work.
+      [s,t] = [t,s];
+      x1 = s.x + s.w/2; x2 = t.x - t.w/2; y1 = s.y; y2 = t.y;
+      const mid = (x1+x2)/2;
+      path = `M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}`;
+    } else if (e.type === "CLAIMS") {
+      const elbow = t.x - t.w/2 - 8;
+      path = `M${s.x} ${s.y} Q${elbow} ${s.y} ${elbow} ${s.y-21} V${t.y} H${t.x-t.w/2}`;
+    } else {
+      path = `M${x1} ${y1} L${x2} ${y2}`;
+    }
+    const primary = e.type === "DEPENDS_ON" || e.type === "CLAIMS" || e.type === "REQUIRES" || e.type === "PROVIDES" || (e.type === "ABOUT" && s.anchor === t.id);
+    const label = escapeHtml(e.label || e.type);
+    return `<g data-edge="${escapeHtml(e.id)}" class="graph-edge ${primary ? "primary" : "secondary"} ${e.conflict ? "contract-conflict" : ""}" style="color:${e.conflict ? "#ff767e" : e.type === "DEPENDS_ON" ? "#87968b" : e.color}">
+      <title>${escapeHtml(e.type)} · ${escapeHtml(e.source)} → ${escapeHtml(e.target)}</title>
+      <path class="wire" d="${path}" ${e.dashed && e.type !== "DEPENDS_ON" ? 'stroke-dasharray="5 4"' : ""} ${e.type === "DEPENDS_ON" ? 'marker-end="url(#arrow)"' : ""}/>
+      <text class="edge-label" text-anchor="middle" x="${(x1+x2)/2}" y="${(y1+y2)/2-5}">${label}</text></g>`;
+  }
+
+  function renderGraph() {
+    const clusters = [...graph.clusters.values()].map(c => `<g class="file-cluster" style="color:${clusterColors[c.slot % 4]}">
+      <rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="9"/>
+      <g transform="translate(${c.x+18} ${c.y+18})">${folderIcon}</g>
+      <text x="${c.x+32}" y="${c.y+22}"><title>${escapeHtml(c.dir)}</title>${clipped(c.dir, 21)}</text>
+      <text class="cluster-count" x="${c.x+c.w-12}" y="${c.y+22}" text-anchor="end">${c.members.length}</text></g>`).join("");
+    const heading = graph.taskHeading === null ? "" : `<text class="band-title" x="0" y="23">TASK DEPENDENCIES</text><path class="band-rule" d="M152 19H${Math.max(195,...[...graph.nodes.values()].map(n => n.x+n.w/2))}"/>`;
+    const html = clusters + heading + graph.edges.map(graphEdge).join("") + [...graph.nodes.values()].map(graphNode).join("");
+    if (html !== graph.markup) {
+      graph.markup = html;
+      graph.scene.innerHTML = html;
+    }
+    paintFocus();
+    if (!graph.camera && graph.nodes.size) fitGraphToView();
+    document.getElementById("graph-empty").hidden = Boolean(graph.nodes.size);
+  }
+
+  function paintFocus() {
+    const selected = state.selectedNodeId;
+    const focus = new Set(state.queryFocus || []);
+    if (selected) focus.add(selected);
+    const litEdges = new Set();
+    for (const e of graph.edges) {
+      const incident = e.source === selected || e.target === selected || e.id === state.selectedContractEdgeId;
+      if (incident) { focus.add(e.source); focus.add(e.target); }
+      if (incident || e.onPath || (!state.codePath && state.queryFocus?.has(e.source) && state.queryFocus.has(e.target))) litEdges.add(e.id);
+    }
+    for (const g of graph.scene.querySelectorAll("[data-node]")) {
+      const id = g.dataset.node;
+      g.classList.toggle("dimmed", focus.size > 0 && !focus.has(id));
+      g.classList.toggle("selected", id === selected);
+      g.classList.toggle("focused", focus.has(id));
+    }
+    for (const g of graph.scene.querySelectorAll("[data-edge]")) {
+      g.classList.toggle("focused", litEdges.has(g.dataset.edge));
+      g.classList.toggle("dimmed", focus.size > 0 && !litEdges.has(g.dataset.edge));
+    }
+    elCanvas.classList.toggle("with-labels", state.showEdgeLabels);
+  }
+
+  function setCamera(box) {
+    graph.camera = box;
+    elCanvas.setAttribute("viewBox", [box.x, box.y, box.width, box.height].join(" "));
+  }
+  function fitGraphToView() {
+    if (!graph.nodes.size || !elCanvas.clientWidth) return;
+    const b = graph.scene.getBBox();
+    setCamera({ x: b.x-22, y: b.y-20, width: b.width+44, height: b.height+40 });
+  }
+  function svgPoint(ev) {
+    return new DOMPoint(ev.clientX, ev.clientY).matrixTransform(elCanvas.getScreenCTM().inverse());
+  }
+  function activateGraph(target) {
+    const id = target.closest("[data-node]")?.dataset.node;
+    const edgeId = target.closest("[data-edge]")?.dataset.edge;
+    if (id) selectNode(graph.nodes.get(id));
+    else if (edgeId) {
+      const edge = graph.edges.find(e => e.id === edgeId);
+      if (["REQUIRES","PROVIDES"].includes(edge.type)) selectContractEdge(edge);
+    } else {
+      closeInspector();
+      highlightPath(null);
+    }
+  }
+  elCanvas.addEventListener("keydown", ev => {
+    if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); activateGraph(ev.target); }
+  });
+  let drag = null;
+  elCanvas.addEventListener("pointerdown", ev => {
+    if (!graph.camera || ev.button !== 0) return;
+    drag = { start: svgPoint(ev), x: ev.clientX, y: ev.clientY, target: ev.target, camera: graph.camera,
+      node: graph.nodes.get(ev.target.closest("[data-node]")?.dataset.node) };
+    elCanvas.setPointerCapture(ev.pointerId);
+  });
+  elCanvas.addEventListener("pointermove", ev => {
+    if (!drag || (!drag.moved && Math.hypot(ev.clientX-drag.x, ev.clientY-drag.y) < 4)) return;
+    drag.moved = true;
+    const scale = elCanvas.getScreenCTM().a;
+    const dx = (ev.clientX-drag.x)/scale, dy = (ev.clientY-drag.y)/scale;
+    if (drag.node) {
+      const n = drag.node;
+      n.offset ||= { x: 0, y: 0 };
+      drag.original ||= { ...n.offset };
+      n.offset = { x: drag.original.x + dx, y: drag.original.y + dy };
+      layoutGraph();
+      renderGraph();
+    } else setCamera({ ...drag.camera, x: drag.camera.x-dx, y: drag.camera.y-dy });
+  });
+  elCanvas.addEventListener("pointerup", () => {
+    if (drag && !drag.moved) activateGraph(drag.target);
+    drag = null;
+  });
+  elCanvas.addEventListener("pointercancel", () => { drag = null; });
+  elCanvas.addEventListener("wheel", ev => {
+    ev.preventDefault();
+    const b = graph.camera;
+    if (!b) return;
+    const p = svgPoint(ev), f = ev.deltaY < 0 ? .9 : 1/.9;
+    if (b.width*f < 100 || b.width*f > 200000) return;
+    setCamera({ x: p.x+(b.x-p.x)*f, y: p.y+(b.y-p.y)*f, width: b.width*f, height: b.height*f });
+  }, { passive: false });
 
   function selectNode(node) {
     state.selectedContractEdgeId = null;
+    ++state.searchSequence;
+    state.queryFocus = null;
+    state.codePath = null;
+    for (const edge of graph.edges) edge.onPath = false;
     state.selectedNodeId = node.id;
+    paintFocus();
     let body = "";
     if (node.kind === "agent") {
       const tasks = (node.data.open_tasks || []).join(", ") || "none";
@@ -1307,7 +671,7 @@
         <p>${c ? `Claimed by <strong>${escapeHtml(c.agent)}</strong> (task ${escapeHtml(c.task_id || "n/a")}, expires in ${escapeHtml(formatRemaining(c.expires_at))})` : "Currently unclaimed"}</p>
       `;
       // Automatically run why(path) in the right panel when clicking a file node!
-      if (!node.onPath) runSearch(node.data.path, "why");
+      runSearch(node.data.path, "why", true);
     } else if (node.kind === "symbol") {
       body = `<code>${escapeHtml(node.data.id)}</code>`;
     } else if (node.kind === "interface") {
@@ -1333,6 +697,7 @@
   function selectContractEdge(edge) {
     state.selectedNodeId = null;
     state.selectedContractEdgeId = edge.id;
+    paintFocus();
     const name = graph.nodes.get(edge.target).label;
     const c = edge.conflict;
     if (c) {
@@ -1354,6 +719,8 @@
   function closeInspector() {
     state.selectedNodeId = null;
     state.selectedContractEdgeId = null;
+    state.queryFocus = null;
+    paintFocus();
     elNodeInspector.classList.add("hidden");
   }
 
@@ -1504,7 +871,7 @@
       btn.addEventListener("click", () => {
         const path = btn.getAttribute("data-why-path");
         if (path) {
-          runSearch(path, "why");
+
           const node = graph.nodes.get(`file:${path}`);
           if (node) {
             pulseNode(node.id, "#38bdf8", 2000);
@@ -1541,13 +908,8 @@
 
   function pulseNode(nodeId, color, durationMs = 2000) {
     if (!nodeId) return;
-    const now = performance.now();
-    state.pulseNodes.set(nodeId, {
-      color,
-      startedAt: now,
-      duration: durationMs,
-      until: now + durationMs,
-    });
+    const el = graph.scene.querySelector(`[data-node="${CSS.escape(nodeId)}"]`);
+    el?.animate([{ filter: `drop-shadow(0 0 6px ${color})` }, { filter: "none" }], durationMs);
   }
 
   function renderEventsFeed() {
@@ -1677,7 +1039,7 @@
     return /\.(py|ts|tsx|js|jsx|md|json|toml|yml|yaml|cypher|sql|css|html|go|rs|sh)$/i.test(trimmed);
   }
 
-  async function runSearch(rawQuery, forcedMode) {
+  async function runSearch(rawQuery, forcedMode, keepInspector = false) {
     const q = (rawQuery != null ? rawQuery : elSearchInput.value).trim();
     if (!q) return;
     elSearchInput.value = q;
@@ -1686,6 +1048,7 @@
     const useWhy = mode === "why" || (mode === "auto" && looksLikeFilePath(q));
 
     const sequence = ++state.searchSequence;
+    if (!keepInspector) closeInspector();
     highlightPath(null);
     elSearchResults.textContent = "Searching…";
 
@@ -1715,8 +1078,9 @@
   }
 
   function highlightPath(route) {
-    if (route === state.codePath) return;
     state.codePath = route;
+    state.queryNodes = null;
+    state.queryFocus = route ? new Set(route.nodes.map(n => n.kind + ":" + n.id)) : null;
     if (state.snapshot) syncGraphFromSnapshot(state.snapshot);
     if (route) fitGraphToView();
   }
@@ -1753,6 +1117,17 @@
         : `No indexed file or symbol matches ${data.target}.`;
       return;
     }
+    const nodes = [data.resolved || data.target, ...data.dependents].map(hit => {
+      const id = typeof hit === "string" ? hit : hit.id;
+      const path = hit.path || id.split("::")[0];
+      return { id, path, kind: id === path ? "file" : "symbol" };
+    });
+    state.queryNodes = nodes;
+    state.queryFocus = new Set([...nodes.map(n => n.kind + ":" + n.id),
+      ...data.decisions.map(d => "decision:" + d.id),
+      ...[...data.claims, ...data.tasks].flatMap(c => ["agent:" + c.agent, "file:" + c.path, "task:" + c.task_id])]);
+    syncGraphFromSnapshot(state.snapshot);
+    fitGraphToView();
     const sections = [
       ["Active claims", data.claims.map(c => `${c.path} — ${c.agent}${c.task_id ? " · " + c.task_id : ""}`)],
       ["In progress", data.tasks.map(t => `${t.path} — ${t.agent} · ${t.task_id}`)],
@@ -1842,6 +1217,10 @@
       </div>
     `;
 
+    state.queryNodes = [{ kind: "file", id: data.path, path: data.path }];
+    state.queryFocus = new Set(["file:" + data.path, ...(data.decisions || []).map(d => "decision:" + d.id),
+      ...(data.tasks || []).map(t => "task:" + (t.id || t)), "agent:" + data.current_claim?.holder]);
+    syncGraphFromSnapshot(state.snapshot);
     const claimHtml = data.current_claim
       ? `
         <div class="result-card">
@@ -1927,14 +1306,13 @@
   function updateDemoCaption(text, seq) {
     if (!IS_DEMO_MODE || !elDemoCaptionBar || !elDemoCaptionText) return;
     const cleaned = typeof text === "string" ? text.trim() : "";
-    const wasHidden = elDemoCaptionBar.classList.contains("hidden");
     const changed = cleaned !== state.captionText || (typeof seq === "number" && seq !== state.captionSeq);
     state.captionText = cleaned;
     if (typeof seq === "number") state.captionSeq = seq;
 
     if (!cleaned) {
       elDemoCaptionBar.classList.add("hidden");
-      if (!wasHidden) resizeCanvas();
+
       return;
     }
 
@@ -1945,9 +1323,7 @@
       void elDemoCaptionText.offsetWidth;
       elDemoCaptionText.classList.add("caption-pop");
     }
-    if (wasHidden) {
-      window.requestAnimationFrame(() => resizeCanvas());
-    }
+
   }
 
   async function pollEvents() {
@@ -2010,6 +1386,7 @@
       btn.classList.add("active");
       state.searchMode = btn.getAttribute("data-mode") || "auto";
       ++state.searchSequence;
+      closeInspector();
       highlightPath(null);
       elSearchResults.replaceChildren();
       const isPath = state.searchMode === "path";
@@ -2030,33 +1407,21 @@
 
   elBtnLabels.addEventListener("click", () => {
     state.showEdgeLabels = !state.showEdgeLabels;
+    paintFocus();
     elBtnLabels.textContent = `Labels: ${state.showEdgeLabels ? "On" : "Off"}`;
     elBtnLabels.classList.toggle("active", state.showEdgeLabels);
   });
 
   elBtnFit.addEventListener("click", () => {
-    graph.userMovedCamera = false;
     fitGraphToView();
   });
 
   elBtnReset.addEventListener("click", () => {
-    graph.userMovedCamera = false;
-    for (const node of graph.nodes.values()) {
-      node.pinned = false;
-      if (typeof node.homeX === "number" && typeof node.homeY === "number") {
-        node.x = node.homeX;
-        node.y = node.homeY;
-        node.vx = 0;
-        node.vy = 0;
-      }
-    }
-    graph.alpha = 0.85;
-    for (let i = 0; i < 120; i++) stepPhysics(0.75);
+    ++state.searchSequence;
+    for (const node of graph.nodes.values()) delete node.offset;
+    closeInspector();
+    highlightPath(null);
     fitGraphToView();
-  });
-
-  window.addEventListener("resize", () => {
-    resizeCanvas();
   });
 
   // Boot sequence
@@ -2065,8 +1430,7 @@
   }
   elBtnLabels.textContent = `Labels: ${state.showEdgeLabels ? "On" : "Off"}`;
   elBtnLabels.classList.toggle("active", state.showEdgeLabels);
-  resizeCanvas();
-  window.requestAnimationFrame(animationLoop);
+
 
   fetchSnapshot()
     .then(() => pollEvents())
