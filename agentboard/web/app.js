@@ -956,6 +956,32 @@
     if (state.timelineMarkup !== html) { el.innerHTML = html; state.timelineMarkup = html; }
   }
 
+  function renderSuggestions(snap, recentDecisions) {
+    const changes = new Map();
+    const dependents = new Map();
+    for (const commit of snap.commits || []) {
+      for (const path of new Set(commit.files)) changes.set(path, (changes.get(path) || 0) + 1);
+    }
+    for (const { source, target } of snap.imports || []) {
+      if (!dependents.has(target)) dependents.set(target, new Set());
+      dependents.get(target).add(source);
+    }
+    const paths = [...new Set([...changes.keys(), ...dependents.keys()])];
+    paths.sort((a, b) => (changes.get(b) || 0) - (changes.get(a) || 0)
+      || (dependents.get(b)?.size || 0) - (dependents.get(a)?.size || 0) || a.localeCompare(b));
+    const topics = [...new Set(recentDecisions.map(d => d.summary?.trim()).filter(Boolean))];
+    const chip = (query, mode) => {
+      const value = escapeHtml(query);
+      return `<button type="button" class="chip" data-query="${value}" data-search="${mode}" title="${value}">${value}</button>`;
+    };
+    const html = paths.slice(0, 2).map(path => chip(path, "why"))
+      .concat(topics.slice(0, 2).map(topic => chip(topic, "recall"))).join("");
+    if (state.chipMarkup !== html) {
+      elQuickChips.innerHTML = html;
+      state.chipMarkup = html;
+    }
+  }
+
   // ---- Render Header & Left Agents Panel ----
   function renderSnapshotUI(snap) {
     if (snap.store && snap.store.label) {
@@ -1529,8 +1555,10 @@
     renderSnapshotUI(snap);
     renderBoard();
     renderTimeline();
-    if (state.showRecent && snap.decisions.length) {
-      const latest = [...snap.decisions].sort((a,b) => b.created_at.localeCompare(a.created_at)).slice(0,4);
+    const recent = [...snap.decisions].sort((a,b) => b.created_at.localeCompare(a.created_at));
+    renderSuggestions(snap, recent);
+    if (state.showRecent && recent.length) {
+      const latest = recent.slice(0, 4);
       const html = '<div class="why-subheading">Recent decisions</div>' + latest.map(d => renderDecisionCard(d)).join("");
       if (html !== state.recentMarkup) {
         elSearchResults.innerHTML = html;
@@ -1640,11 +1668,9 @@
     });
   });
 
-  elQuickChips.querySelectorAll(".chip").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      const q = chip.getAttribute("data-query");
-      if (q) runSearch(q, "auto");
-    });
+  elQuickChips.addEventListener("click", ev => {
+    const chip = ev.target.closest("[data-query]");
+    if (chip) runSearch(chip.dataset.query, chip.dataset.search);
   });
 
   elBtnLabels.addEventListener("click", () => {
