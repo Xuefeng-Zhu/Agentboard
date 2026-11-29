@@ -29,12 +29,6 @@
       .replace(/'/g, "&#39;");
   }
 
-  function shortPath(path) {
-    if (!path) return "";
-    const parts = path.split("/");
-    return parts.length <= 2 ? path : parts.slice(-2).join("/");
-  }
-
   function formatTime(iso) {
     if (!iso) return "";
     const raw = String(iso).trim();
@@ -105,9 +99,7 @@
   const elQuickChips = document.getElementById("quick-chips");
 
   const elCanvas = document.getElementById("graph-canvas");
-  const elGraphStage = document.getElementById("graph-stage");
   const elGraphBanner = document.getElementById("graph-banner");
-  const elGraphTooltip = document.getElementById("graph-tooltip");
   const elNodeInspector = document.getElementById("node-inspector");
   const elBtnLabels = document.getElementById("btn-labels");
   const elBtnFit = document.getElementById("btn-fit");
@@ -139,7 +131,6 @@
     for (const t of tasks) (t.touches || []).forEach((p) => fileSet.add(p));
     for (const d of decisions) (d.about_paths || []).forEach((p) => fileSet.add(p));
     const pathNodes = state.codePath?.nodes || state.queryNodes || [];
-    const pathIds = new Set(pathNodes.map(n => `${n.kind}:${n.id}`));
     for (const n of pathNodes) {
       if (n.kind === "file") fileSet.add(n.path);
     }
@@ -168,7 +159,6 @@
     symbols.forEach((n, i) => {
       upsertNode(`symbol:${n.id}`, "symbol", n.id.slice(n.path.length + 2), n.id, n);
     });
-    for (const n of nextNodes.values()) n.onPath = pathIds.has(n.id);
 
     decisions.forEach((d, i) => {
       upsertNode(`decision:${d.id}`, "decision", d.id, d.summary, d);
@@ -442,7 +432,7 @@
       bottom -= tallest + 26;
     }
 
-    let floor = Math.max(78, ...tasks.map(n => n.y)) + 68;
+    const floor = Math.max(78, ...tasks.map(n => n.y)) + 68;
     const extras = [...byKind("interface"), ...(attachments.get(undefined) || [])];
     assignSlots(extras, "unattached");
     extras.forEach(n => Object.assign(n, { x: 91 + (n.slot % 4) * pitch, y: floor + 48 * Math.floor(n.slot / 4),
@@ -748,10 +738,144 @@
     }, durationMs || 4500);
   }
 
+  const boardView = document.getElementById("board-view");
+  const graphView = document.getElementById("graph-view");
+  const timeline = document.getElementById("timeline");
+
+  function setView(view, updateUrl = false) {
+    const board = view === "board";
+    state.view = board ? "board" : "graph";
+    graphView.hidden = timeline.hidden = board;
+    boardView.hidden = !board;
+    document.getElementById("view-heading").textContent = board ? "Task board" : "Coordination graph";
+    document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === state.view)));
+    if (updateUrl) {
+      const url = new URL(location.href);
+      if (board) url.searchParams.set("view", "board");
+      else url.searchParams.delete("view");
+      if (url.href !== location.href) history.pushState(null, "", url);
+    }
+    if (!board && !graph.camera) fitGraphToView();
+  }
+
+  function taskReclaims(events) {
+    const owners = new Map();
+    for (const ev of events) {
+      const d = ev.details || {};
+      if (ev.kind === "reclaim") {
+        for (const id of d.task_ids || []) owners.set(id, d.previous_owner || ev.agent);
+      }
+      if (d.task_id && d.reclaimed_from) owners.set(d.task_id, d.reclaimed_from);
+    }
+    return owners;
+  }
+
+  function boardCard(task, snap, reclaims) {
+    const claims = snap.claims.filter(c => c.task_id === task.id);
+    const commits = snap.commits.filter(c => c.task_id === task.id);
+    const blocked = task.status === "blocked" || (task.status === "todo" && (task.depends_on || []).some(
+      id => snap.tasks.some(t => t.id === id && t.status !== "done")));
+    const conflict = (snap.contract_conflicts || []).some(c => c.consumer_task === task.id || c.provider_tasks?.includes(task.id));
+    const reclaimed = task.reclaimed_from || reclaims.get(task.id);
+    const owner = escapeHtml(task.assigned_to || "Unassigned");
+    const badges = [blocked && "Blocked", conflict && "Contract conflict", reclaimed && `Reclaimed from ${reclaimed}`]
+      .filter(Boolean).map(b => `<span class="board-badge ${b === "Contract conflict" ? "conflict" : ""}">${escapeHtml(b)}</span>`).join("");
+    const files = claims.length ? claims.map(c => c.path) : task.touches || [];
+    const fileChips = files.map(p => `<button class="file-tag" data-why-path="${escapeHtml(p)}">${escapeHtml(p)}</button>`).join("");
+    return `<article class="board-card" data-task="${escapeHtml(task.id)}">
+      <div class="board-card-head"><span class="task-id">${escapeHtml(task.id)}</span><span class="owner-chip" style="--owner:${agentColor(task.assigned_to)}"><i></i>${owner}</span></div>
+      <h3>${escapeHtml(task.title)}</h3>
+      ${badges ? `<div class="board-tags">${badges}</div>` : ""}
+      ${files.length ? `<div class="board-meta-label">${claims.length ? "Claimed files" : "Touches"}</div><div class="board-tags">${fileChips}</div>` : ""}
+      ${commits.length ? `<div class="board-commits"><span class="board-meta-label">Commits</span>${commits.map(c =>
+        `<span class="sha" title="${escapeHtml(c.sha + " · " + c.message)}">${escapeHtml(c.sha.slice(0,7))}</span>`).join("")}</div>` : ""}
+    </article>`;
+  }
+
+  function renderBoard() {
+    const snap = state.snapshot;
+    if (!snap) return;
+    const reclaims = taskReclaims(state.events);
+    const columns = [["ready","Ready"], ["in_progress","In progress"], ["done","Done"]];
+    const html = columns.map(([key, heading]) => {
+      const tasks = snap.tasks.filter(t => key === "ready" ? !["done","in_progress"].includes(t.status) : t.status === key);
+      return `<section class="board-column" data-status="${key}"><h2><i></i>${heading}<span>${tasks.length}</span></h2>
+        <div class="board-list">${tasks.map(t => boardCard(t, snap, reclaims)).join("") || '<p class="empty-state">No tasks</p>'}</div></section>`;
+    }).join("");
+    if (state.boardMarkup !== html) {
+      const scrolls = [...boardView.querySelectorAll(".board-list")].map(list => list.scrollTop);
+      boardView.innerHTML = html;
+      boardView.querySelectorAll(".board-list").forEach((list, i) => { list.scrollTop = scrolls[i] || 0; });
+      state.boardMarkup = html;
+    }
+  }
+
+  // Event sequence gives simultaneous events independent hit targets. A span
+  // ends at its observed completion, transfer or reclaim. Open work reaches Now.
+  function renderTimeline() {
+    const el = document.getElementById("timeline-lanes");
+    const events = state.events;
+    const lanes = new Map((state.snapshot?.agents || []).map(a => [a.name, []]));
+    const open = new Map();
+    const count = events.length;
+    function lane(agent) {
+      if (!lanes.has(agent)) lanes.set(agent, []);
+      return lanes.get(agent);
+    }
+    function finish(id, index, ev) {
+      const span = open.get(id);
+      if (span) {
+        span.end = index;
+        span.title += " → " + formatTime(ev.ts) + " · " + ev.summary;
+        open.delete(id);
+      }
+    }
+    function begin(id, agent, index, ev) {
+      if (!id || !agent || open.get(id)?.agent === agent) return;
+      finish(id, index, ev);
+      const span = { kind: "span", id, agent, start: index, end: count, title: formatTime(ev.ts) + " · " + ev.summary };
+      open.set(id, span);
+      lane(agent).push(span);
+    }
+    events.forEach((ev, i) => {
+      const d = ev.details || {};
+      if (ev.kind === "claim" || ev.kind === "take_next" || (ev.kind === "task" && d.action === "take")) {
+        begin(d.task_id, ev.agent, i, ev);
+      } else if (ev.kind === "handoff") {
+        for (const id of d.tasks || []) begin(id, d.to_agent, i, ev);
+      } else if (ev.kind === "reclaim") {
+        for (const id of d.task_ids || []) finish(id, i, ev);
+      } else if (["complete","done"].includes(d.action) || (ev.kind === "release" && /on completing/i.test(ev.summary))) {
+        finish(d.task_id, i, ev);
+      } else if (ev.kind === "decision" || ev.kind === "commit") {
+        lane(ev.agent || "Unattributed").push({ kind: ev.kind, start: i, title: formatTime(ev.ts) + " · " + ev.summary });
+      }
+    });
+    const scale = 100 / Math.max(1, count);
+    const rows = [...lanes].map(([agent, marks]) => {
+      const tracks = [];
+      const items = marks.map(m => {
+        const title = escapeHtml(m.title);
+        const left = m.start * scale;
+        if (m.kind !== "span") return `<i class="time-mark ${m.kind}" style="left:${left}%" title="${title}" aria-label="${title}" tabindex="0"></i>`;
+        let track = tracks.findIndex(end => end <= m.start);
+        if (track < 0) track = tracks.length;
+        tracks[track] = m.end;
+        return `<span class="task-span" tabindex="0" title="${title}" style="left:${left}%;width:${(m.end-m.start)*scale}%;top:${track*16+5}px">${escapeHtml(m.id)}</span>`;
+      }).join("");
+      return `<div class="timeline-row" style="--lane:${agentColor(agent)}"><span class="lane-name"><i></i>${escapeHtml(agent)}</span>
+        <div class="lane-track" style="height:${Math.max(1,tracks.length)*16+8}px">${items}</div></div>`;
+    }).join("");
+    const html = lanes.size ? `<div class="timeline-axis"><span>Event order</span><div>${count ? "#" + events[0].seq : ""}
+      <span>${count > 1 ? "#" + events[count-1].seq : ""}</span><b>Now</b></div></div>${rows}` : '<p class="empty-state">No agent activity yet.</p>';
+    if (state.timelineMarkup !== html) { el.innerHTML = html; state.timelineMarkup = html; }
+  }
+
   // ---- Render Header & Left Agents Panel ----
   function renderSnapshotUI(snap) {
     if (snap.store && snap.store.label) {
-      elStoreLabel.textContent = snap.store.label;
+      elStoreLabel.textContent = snap.store.path;
+      elStoreLabel.title = snap.store.label;
     }
 
     const agents = snap.agents || [];
@@ -799,11 +923,11 @@
           ? `<div class="task-mini-list">${openTaskObjs
               .map(
                 (t) => `
-                  <div class="task-mini" data-focus-node="task:${escapeHtml(t.id)}">
+                  <button class="task-mini" data-focus-node="task:${escapeHtml(t.id)}">
                     <span class="task-id">${escapeHtml(t.id)}</span>
                     <span class="task-title">${escapeHtml(t.title)}</span>
                     <span class="status-pill status-${escapeHtml(t.status)}">${escapeHtml(t.status.replace("_", " "))}</span>
-                  </div>
+                  </button>
                 `
               )
               .join("")}</div>`
@@ -830,7 +954,7 @@
                 <span class="agent-name" title="Last seen: ${escapeHtml(a.last_seen || "unknown")}">${escapeHtml(a.name)}</span>
                 ${a.stale ? '<span class="status-pill status-stale">stale</span>' : ""}
               </div>
-              <span class="agent-counts">${openTaskObjs.length}t · ${agentClaims.length}f</span>
+              <span class="agent-counts">${agentClaims.length} claim${agentClaims.length === 1 ? "" : "s"}</span>
             </div>
             <div class="card-section-label">Current Tasks</div>
             ${tasksMarkup}
@@ -851,11 +975,11 @@
             ${unassigned
               .map(
                 (t) => `
-                  <div class="task-mini" data-focus-node="task:${escapeHtml(t.id)}">
+                  <button class="task-mini" data-focus-node="task:${escapeHtml(t.id)}">
                     <span class="task-id">${escapeHtml(t.id)}</span>
                     <span class="task-title">${escapeHtml(t.title)}</span>
                     <span class="status-pill status-${escapeHtml(t.status)}">${escapeHtml(t.status)}</span>
-                  </div>
+                  </button>
                 `
               )
               .join("")}
@@ -887,6 +1011,7 @@
         const node = nid ? graph.nodes.get(nid) : null;
         if (node) {
           pulseNode(node.id, "#38bdf8", 2000);
+          if (state.view === "board") setView("graph", true);
           selectNode(node);
         }
       });
@@ -1117,7 +1242,7 @@
         : `No indexed file or symbol matches ${data.target}.`;
       return;
     }
-    const nodes = [data.resolved || data.target, ...data.dependents].map(hit => {
+    const nodes = [data.path, ...(data.symbols || []), ...data.dependents].filter(Boolean).map(hit => {
       const id = typeof hit === "string" ? hit : hit.id;
       const path = hit.path || id.split("::")[0];
       return { id, path, kind: id === path ? "file" : "symbol" };
@@ -1196,7 +1321,7 @@
     const results = data.results || [];
     const header = `
       <div class="result-meta-bar">
-        <span>recall_decisions("${escapeHtml(data.query)}")</span>
+        <span>Ranked decisions · ${results.length}</span>
         <span>${escapeHtml(data.backend || "vector")} · ${escapeHtml(data.embedder || "")}</span>
       </div>
     `;
@@ -1300,6 +1425,17 @@
     state.lastSnapshotFetch = Date.now();
     syncGraphFromSnapshot(snap);
     renderSnapshotUI(snap);
+    renderBoard();
+    renderTimeline();
+    if (!state.searchSequence && snap.decisions.length) {
+      const latest = [...snap.decisions].sort((a,b) => b.created_at.localeCompare(a.created_at)).slice(0,4);
+      const html = '<div class="why-subheading">Recent decisions</div>' + latest.map(d => renderDecisionCard(d)).join("");
+      if (html !== state.recentMarkup) {
+        elSearchResults.innerHTML = html;
+        state.recentMarkup = html;
+        bindResultPathButtons();
+      }
+    }
     setOnlineStatus(true);
   }
 
@@ -1365,6 +1501,7 @@
         renderEventsFeed();
       }
 
+      if (incoming.length) { renderTimeline(); renderBoard(); }
       // Immediately refresh snapshot when new events arrive, or every 3s as heartbeat
       if (gotNew || Date.now() - state.lastSnapshotFetch > 3000) {
         await fetchSnapshot();
@@ -1423,6 +1560,14 @@
     highlightPath(null);
     fitGraphToView();
   });
+
+  document.querySelectorAll("[data-view]").forEach(btn => btn.addEventListener("click", () => setView(btn.dataset.view, true)));
+  window.addEventListener("popstate", () => setView(new URLSearchParams(location.search).get("view")));
+  boardView.addEventListener("click", ev => {
+    const path = ev.target.closest("[data-why-path]")?.dataset.whyPath;
+    if (path) runSearch(path, "why");
+  });
+  setView(new URLSearchParams(location.search).get("view"));
 
   // Boot sequence
   if (IS_DEMO_MODE) {
