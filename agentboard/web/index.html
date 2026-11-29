@@ -8,13 +8,25 @@
     <link rel="stylesheet" href="/static/style.css" />
   </head>
   <body>
-    <svg width="0" height="0" class="icon-library" aria-hidden="true"><defs><symbol id="i-graph" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.4"/><circle cx="18" cy="5" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="m7 7 4 8m3-1 3-7M8 6l7-1"/></symbol><symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-16v16"/></symbol><symbol id="i-agents" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-14a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></symbol><symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol><symbol id="i-timeline" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/><path stroke-width="4" d="M6 5h5m2 7h5M5 19h6"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol><symbol id="i-fit" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol><symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 8M3 4v6h6"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zm-9 10 9 5 9-5m-18 5 9 5 9-5"/></symbol></defs></svg>
+    <svg width="0" height="0" class="icon-library" aria-hidden="true">
+      <defs>
+        <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.4"/><circle cx="18" cy="5" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="m7 7 4 8m3-1 3-7M8 6l7-1"/></symbol>
+        <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-16v16"/></symbol>
+        <symbol id="i-agents" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-14a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></symbol>
+        <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+        <symbol id="i-timeline" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/><path stroke-width="4" d="M6 5h5m2 7h5M5 19h6"/></symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></symbol>
+        <symbol id="i-fit" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
+        <symbol id="i-reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 8M3 4v6h6"/></symbol>
+      </defs>
+    </svg>
     <div class="app-shell">
       <header class="topbar">
         <div class="topbar-left">
           <div class="brand">
             <span class="brand-mark" aria-hidden="true">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M3 17 10 5h5L8 17zm8 0 6-10 5 10h-5l-1.1-2.6-1.6 2.6z" fill="currentColor"/></svg>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none"><path d="M3 17 10 5h5L8 17zm8 0 6-10 5 10h-5l-1.1-2.6-1.6 2.6z" fill="currentColor"/></svg>
             </span>
             <span class="brand-title">AgentBoard</span>
           </div>
@@ -54,60 +66,60 @@
 
         <!-- Center column: Coordination Graph -->
         <div class="center-stack">
-        <section class="panel panel-center" id="graph-view">
-          <div class="graph-toolbar">
-            <div class="legend-group">
-              <span class="legend-item"><i class="shape shape-agent"></i>Agent</span>
-              <span class="legend-item"><i class="shape shape-task"></i>Task</span>
-              <span class="legend-item"><i class="shape shape-file"></i>File</span>
-              <span class="legend-item"><i class="shape shape-interface"></i>Interface</span>
-              <span class="legend-item"><i class="shape shape-decision"></i>Decision</span>
-              <span class="legend-item"><i class="shape shape-superseded"></i>Superseded</span>
+          <section class="panel panel-center" id="graph-view">
+            <div class="graph-toolbar">
+              <div class="legend-group">
+                <span class="legend-item"><i class="shape shape-agent"></i>Agent</span>
+                <span class="legend-item"><i class="shape shape-task"></i>Task</span>
+                <span class="legend-item"><i class="shape shape-file"></i>File</span>
+                <span class="legend-item"><i class="shape shape-interface"></i>Interface</span>
+                <span class="legend-item"><i class="shape shape-decision"></i>Decision</span>
+                <span class="legend-item"><i class="shape shape-superseded"></i>Superseded</span>
+              </div>
+              <details class="edge-key"><summary>Relationships</summary><div class="legend-edges">
+                <span class="edge-chip edge-claims">CLAIMS</span>
+                <span class="edge-chip">IMPORTS</span>
+                <span class="edge-chip edge-assigned">ASSIGNED_TO</span>
+                <span class="edge-chip edge-depends">DEPENDS_ON</span>
+                <span class="edge-chip edge-provides">PROVIDES</span>
+                <span class="edge-chip edge-requires">REQUIRES</span>
+                <span class="edge-chip edge-about">ABOUT</span>
+                <span class="edge-chip edge-supersedes">SUPERSEDES</span>
+              </div>
+              </details>
+              <div class="graph-controls">
+                <button type="button" class="btn-ghost" id="btn-labels" title="Toggle edge labels">Labels: Off</button>
+                <button type="button" class="btn-ghost" id="btn-fit" title="Fit graph to view"><svg class="ui-icon" aria-hidden="true"><use href="#i-fit"/></svg> Fit</button>
+                <button type="button" class="btn-ghost" id="btn-reset" title="Restore graph layout"><svg class="ui-icon" aria-hidden="true"><use href="#i-reset"/></svg> Reset</button>
+              </div>
             </div>
-            <details class="edge-key"><summary>Relationships</summary><div class="legend-edges">
-              <span class="edge-chip edge-claims">CLAIMS</span>
-              <span class="edge-chip">IMPORTS</span>
-              <span class="edge-chip edge-assigned">ASSIGNED_TO</span>
-              <span class="edge-chip edge-depends">DEPENDS_ON</span>
-              <span class="edge-chip edge-provides">PROVIDES</span>
-              <span class="edge-chip edge-requires">REQUIRES</span>
-              <span class="edge-chip edge-about">ABOUT</span>
-              <span class="edge-chip edge-supersedes">SUPERSEDES</span>
-            </div>
-            </details>
-            <div class="graph-controls">
-              <button type="button" class="btn-ghost" id="btn-labels" title="Toggle edge labels">Labels: Off</button>
-              <button type="button" class="btn-ghost" id="btn-fit" title="Fit graph to view"><svg class="ui-icon" aria-hidden="true"><use href="#i-fit"/></svg> Fit</button>
-              <button type="button" class="btn-ghost" id="btn-reset" title="Restore graph layout"><svg class="ui-icon" aria-hidden="true"><use href="#i-reset"/></svg> Reset</button>
-            </div>
-          </div>
 
-          <div class="graph-stage" id="graph-stage">
-            <svg id="graph-canvas" role="group" aria-label="Interactive coordination graph">
-              <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="m0 0 8 4-8 4" fill="#87968b"/></marker></defs>
-              <g id="graph-scene"></g></svg>
-            <div id="graph-empty" class="graph-empty">No graph activity yet.</div>
-            <div class="graph-banner hidden" id="graph-banner"></div>
+            <div class="graph-stage" id="graph-stage">
+              <svg id="graph-canvas" role="group" aria-label="Interactive coordination graph">
+                <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="m0 0 8 4-8 4" fill="#87968b"/></marker></defs>
+                <g id="graph-scene"></g></svg>
+              <div id="graph-empty" class="graph-empty">No graph activity yet.</div>
+              <div class="graph-banner hidden" id="graph-banner"></div>
 
-            <div class="node-inspector hidden" id="node-inspector"></div>
-          </div>
-        </section>
-
-        <section id="timeline" class="panel timeline"><div class="panel-header">
-            <h2><svg class="ui-icon" aria-hidden="true"><use href="#i-timeline"/></svg>Timeline</h2><div class="timeline-key"><i class="span-key"></i>Task span <i class="dot-key"></i>Commit <i class="diamond-key"></i>Decision</div>
-          </div><div id="timeline-lanes"></div></section>
-        <section id="board-view" class="panel" aria-label="Task board" hidden></section>
-                  <section class="panel feed-section">
-            <div class="panel-header">
-              <h2><svg class="ui-icon" aria-hidden="true"><use href="#i-pulse"/></svg>Live activity feed</h2>
-              <span class="panel-meta" id="feed-meta">polling 1s</span>
-            </div>
-            <div class="feed-list" id="feed-list">
-              <div class="empty-state small">Waiting for events...</div>
+              <div class="node-inspector hidden" id="node-inspector"></div>
             </div>
           </section>
+
+          <section id="timeline" class="panel timeline"><div class="panel-header">
+              <h2><svg class="ui-icon" aria-hidden="true"><use href="#i-timeline"/></svg>Timeline</h2><div class="timeline-key"><i class="span-key"></i>Task span <i class="dot-key"></i>Commit <i class="diamond-key"></i>Decision</div>
+            </div><div id="timeline-lanes"></div></section>
+          <section id="board-view" class="panel" aria-label="Task board" hidden></section>
+          <section class="panel feed-section">
+              <div class="panel-header">
+                <h2><svg class="ui-icon" aria-hidden="true"><use href="#i-pulse"/></svg>Live activity feed</h2>
+                <span class="panel-meta" id="feed-meta">polling 1s</span>
+              </div>
+              <div class="feed-list" id="feed-list">
+                <div class="empty-state small">Waiting for events...</div>
+              </div>
+            </section>
         </div>
-        <!-- Right column: Why/Recall Search + Live Activity Feed -->
+        <!-- Shared exploration panel -->
         <aside class="panel panel-right">
           <section class="search-section">
             <div class="panel-header">
@@ -149,7 +161,6 @@
               </div>
             </div>
           </section>
-
 
         </aside>
       </main>

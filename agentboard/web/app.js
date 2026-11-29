@@ -12,7 +12,7 @@
   function agentColor(name) {
     if (!name) return "#94a3b8";
     const key = String(name).toLowerCase();
-    if (KNOWN_AGENT_COLORS[key]) return KNOWN_AGENT_COLORS[key];
+    if (Object.hasOwn(KNOWN_AGENT_COLORS, key)) return KNOWN_AGENT_COLORS[key];
     let hash = 0;
     for (let i = 0; i < key.length; i++) {
       hash = (hash * 31 + key.charCodeAt(i)) | 0;
@@ -65,11 +65,12 @@
     initialEventsLoaded: false,
     searchMode: "auto",
     searchSequence: 0,
+    showRecent: true,
     codePath: null,
     showEdgeLabels: false,
     selectedNodeId: null,
     selectedContractEdgeId: null,
-    activeConflicts: [], // { agent, holder, path, taskId, until, startedAt }
+    activeConflicts: [],
     bannerTimeout: null,
     lastSnapshotFetch: 0,
     captionText: "",
@@ -126,7 +127,13 @@
       claimByPath.set(c.path, c);
     }
 
+    // Keep the overview scoped to coordination work. Searches can add indexed
+    // files and symbols temporarily without expanding the entire repository.
     const fileSet = new Set();
+    for (const link of snap.imports || []) {
+      fileSet.add(link.source);
+      fileSet.add(link.target);
+    }
     for (const c of claims) fileSet.add(c.path);
     for (const t of tasks) (t.touches || []).forEach((p) => fileSet.add(p));
     for (const d of decisions) (d.about_paths || []).forEach((p) => fileSet.add(p));
@@ -142,25 +149,25 @@
       nextNodes.set(id, node);
     }
 
-    agents.forEach((a, i) => {
+    agents.forEach(a => {
       upsertNode(`agent:${a.name}`, "agent", a.name, `${a.active_claims.length} claims`, a);
     });
 
-    tasks.forEach((t, i) => {
+    tasks.forEach(t => {
       upsertNode(`task:${t.id}`, "task", t.id, t.title, t);
     });
 
-    files.forEach((p, i) => {
+    files.forEach(p => {
       const claim = claimByPath.get(p) || null;
       upsertNode(`file:${p}`, "file", p.split("/").pop(), "", { path: p, claim });
     });
 
     const symbols = pathNodes.filter(n => n.kind === "symbol");
-    symbols.forEach((n, i) => {
+    symbols.forEach(n => {
       upsertNode(`symbol:${n.id}`, "symbol", n.id.slice(n.path.length + 2), n.id, n);
     });
 
-    decisions.forEach((d, i) => {
+    decisions.forEach(d => {
       upsertNode(`decision:${d.id}`, "decision", d.id, d.summary, d);
     });
 
@@ -176,7 +183,6 @@
           target: t,
           color: agentColor(c.agent),
           dashed: false,
-          weight: 1.35,
           data: c,
         });
       }
@@ -189,7 +195,6 @@
         source: `file:${link.source}`,
         target: `file:${link.target}`,
         color: "#65c9bd",
-        weight: 0.6,
         data: link,
       });
     }
@@ -206,6 +211,10 @@
       edge.color = "#38bdf8";
     }
 
+    for (const edge of state.impactEdges || []) {
+      if (nextNodes.has(edge.source) && nextNodes.has(edge.target)) nextEdges.push(edge);
+    }
+
     // Edges: ASSIGNED_TO (Task -> Agent) and DEPENDS_ON (Task -> Task)
     for (const task of tasks) {
       const tid = `task:${task.id}`;
@@ -217,7 +226,6 @@
           target: `agent:${task.assigned_to}`,
           color: agentColor(task.assigned_to),
           dashed: false,
-          weight: 0.9,
           data: task,
         });
       }
@@ -231,12 +239,11 @@
             target: depNode,
             color: "#fbbf24",
             dashed: true,
-            weight: 0.85,
             data: { from: task.id, to: depId },
           });
         }
       }
-      // Subtle TOUCHES edges for visual cohesion on files not claimed
+      // Reveal planned file relationships when the task or file is selected.
       for (const fpath of task.touches || []) {
         const fid = `file:${fpath}`;
         if (nextNodes.has(fid)) {
@@ -247,15 +254,13 @@
             target: fid,
             color: "rgba(148, 163, 184, 0.25)",
             dashed: true,
-            weight: 0.35,
-            subtle: true,
             data: { task: task.id, path: fpath },
           });
         }
       }
     }
 
-    // Edges: ABOUT (Decision -> File | Task), SUPERSEDES (Decision -> Decision), subtle DECIDED
+    // Edges: ABOUT (Decision -> File | Task), SUPERSEDES (Decision -> Decision)
     for (const d of decisions) {
       const did = `decision:${d.id}`;
       const isSuperseded = !d.active;
@@ -269,7 +274,6 @@
             target: fid,
             color: isSuperseded ? "rgba(100, 116, 139, 0.45)" : "#2dd4bf",
             dashed: isSuperseded,
-            weight: 0.75,
             data: d,
           });
         }
@@ -284,7 +288,6 @@
             target: tid,
             color: isSuperseded ? "rgba(100, 116, 139, 0.4)" : "rgba(45, 212, 191, 0.65)",
             dashed: isSuperseded,
-            weight: 0.55,
             data: d,
           });
         }
@@ -299,7 +302,6 @@
             target: oldNode,
             color: "#f87171",
             dashed: true,
-            weight: 1.1,
             data: { newer: d.id, older: olderId },
           });
         }
@@ -310,7 +312,7 @@
     const conflicts = new Map((snap.contract_conflicts || []).map((c) => [
       JSON.stringify([c.interface, c.consumer_task]), c,
     ]));
-    interfaces.forEach((iface, i) => {
+    interfaces.forEach(iface => {
       const target = `interface:${iface.name}`;
       upsertNode(target, "interface", iface.name, "", iface);
       for (const d of iface.declarations) {
@@ -339,6 +341,7 @@
       if (selected) selectContractEdge(selected);
       else closeInspector();
     } else if (state.selectedNodeId && !nextNodes.has(state.selectedNodeId)) closeInspector();
+    else if (graph.nodes.get(state.selectedNodeId)?.kind === "interface") selectNode(graph.nodes.get(state.selectedNodeId));
     renderGraph();
   }
 
@@ -392,7 +395,7 @@
     }
     for (const [level, column] of columns) {
       assignSlots(column, "column:" + level);
-      column.forEach(n => Object.assign(n, { x: 90 + level * 232, y: 78 + n.slot * 48, w: 174, h: 34 }));
+      column.forEach(n => Object.assign(n, { x: 90 + level * 232, y: 64 + n.slot * 52, w: 174, h: 40 }));
     }
 
     const attachments = new Map();
@@ -403,33 +406,65 @@
       attachments.get(d.anchor).push(d);
     }
     const clusterWidth = 211, pitch = 232;
-    const clusters = [...groups].map(([dir, members]) => ({
+    const clusters = [...groups].sort(([a], [b]) => a.localeCompare(b, "en")).map(([dir, members]) => ({
       ...graph.clusters.get(dir), dir, members,
     }));
     assignSlots(clusters, "directory");
     graph.clusters = new Map(clusters.map(c => [c.dir, c]));
-    let bottom = -86;
-    for (let row = 0; row <= Math.max(-1, ...clusters.map(c => Math.floor(c.slot / 4))); row++) {
+    const docks = new Map();
+    for (const agent of byKind("agent")) {
+      const anchors = (agent.data.active_claims || []).map(p => "file:" + p);
+      if (!anchors.length) anchors.push(...(agent.data.open_tasks || []).map(id => "task:" + id));
+      if (!anchors.includes(agent.anchor)) agent.anchor = anchors.find(id => graph.nodes.has(id));
+      const anchor = graph.nodes.get(agent.anchor);
+      const directory = anchor?.kind === "file" ? anchor.data.path.slice(0, anchor.data.path.lastIndexOf("/") + 1) || "./" : null;
+      const cluster = graph.clusters.get(directory);
+      // File docks sit below their own directory, including on subsequent rows.
+      const slot = cluster?.slot ?? (anchor ? Math.round((anchor.x - 90) / pitch) : 0);
+      const row = cluster ? Math.floor(slot / 4) : 0;
+      const col = cluster ? slot % 4 : slot;
+      const key = row + "," + col;
+      if (!docks.has(key)) docks.set(key, { row, col, agents: [] });
+      docks.get(key).agents.push(agent);
+    }
+    for (const [key, dock] of docks) assignSlots(dock.agents, "dock:" + key);
+    let top = -12;
+    const lastRow = Math.max(0, ...clusters.map(c => Math.floor(c.slot / 4)));
+    for (let row = 0; row <= lastRow; row++) {
+      let dockHeight = 35;
+      for (const dock of docks.values()) {
+        if (dock.row !== row) continue;
+        for (const n of dock.agents) {
+          n.x = dock.col * pitch + 55 + (n.slot % 2) * 105;
+          n.y = top - 21 - Math.floor(n.slot / 2) * 30;
+          n.w = 100;
+          n.h = 23;
+          dockHeight = Math.max(dockHeight, top - n.y + 14);
+        }
+      }
+      const bottom = top - dockHeight - 28;
       let tallest = 0;
       for (const c of clusters.filter(c => Math.floor(c.slot / 4) === row)) {
         assignSlots(c.members, "directory:" + c.dir);
         // Reserve additional rows for files with many attached decisions.
-        let offset = 0;
+        let extraRows = 0;
+        let rowCount = 0;
         const ordered = c.members.slice().sort((a,b) => a.slot - b.slot);
         for (const n of ordered) {
           n.x = (c.slot % 4) * pitch + 85;
-          n.y = bottom - 24 - offset;
+          n.y = bottom - 24 - (n.slot + extraRows) * 29;
           n.w = 146;
           n.h = 24;
-          offset += 29 * Math.max(1, Math.ceil((attachments.get(n.id)?.length || 0) / 2));
+          extraRows += Math.max(0, Math.ceil((attachments.get(n.id)?.length || 0) / 2) - 1);
+          rowCount = n.slot + 1 + extraRows;
         }
         c.w = clusterWidth;
-        c.h = offset + 38;
+        c.h = rowCount * 29 + 38;
         c.x = (c.slot % 4) * pitch;
         c.y = bottom - c.h;
         tallest = Math.max(tallest, c.h);
       }
-      bottom -= tallest + 26;
+      top = bottom - tallest - 12;
     }
 
     const floor = Math.max(78, ...tasks.map(n => n.y)) + 68;
@@ -445,26 +480,10 @@
         y: anchor.y - Math.floor(n.slot / 2) * 23, w: 13, h: 13 }));
     }
 
-    const docks = new Map();
-    for (const n of byKind("agent")) {
-      const claimed = (n.data.active_claims || []).map(p => graph.nodes.get("file:" + p)).filter(Boolean);
-      const task = (n.data.open_tasks || []).map(t => graph.nodes.get("task:" + t)).find(Boolean);
-      const anchor = claimed[0] || task;
-      const col = anchor ? Math.round((anchor.x - 85) / pitch) : 0;
-      if (!docks.has(col)) docks.set(col, []);
-      docks.get(col).push(n);
-    }
-    for (const [col, agents] of docks) {
-      assignSlots(agents, "dock:" + col);
-      agents.forEach(n => Object.assign(n, { x: 90 + col * pitch, y: -45 - (n.slot % 2) * 29,
-        w: 100, h: 23 }));
-      // Crowded docks extend sideways beyond the regular directory band.
-      agents.filter(n => n.slot >= 2).forEach(n => { n.x += (4 + Math.floor(n.slot / 2) * 4) * pitch; });
-    }
     for (const n of nodes) {
       if (n.offset) { n.x += n.offset.x; n.y += n.offset.y; }
     }
-    graph.taskHeading = tasks.length ? 37 : null;
+    graph.hasTasks = tasks.length > 0;
   }
 
   const clusterColors = ["#aad9ac", "#80cbc2", "#acb6ed", "#e3bc8a"];
@@ -477,7 +496,6 @@
 
   function graphNode(n) {
     const left = -n.w / 2;
-    const name = escapeHtml(n.label);
     let inner, color;
     if (n.kind === "decision") {
       color = n.data.active ? "#eec580" : "#76808f";
@@ -487,14 +505,15 @@
       let content;
       if (n.kind === "file" || n.kind === "symbol") {
         color = n.data.claim ? agentColor(n.data.claim.agent) : "#98a5b6";
-        content = `<g transform="translate(${left+13} 0) scale(.75)">${fileIcon}</g><text x="${left+25}">${clipped(n.label, 18)}</text>`;
+        content = `<g transform="translate(${left+13} 0) scale(.75)">${fileIcon}</g><text x="${left+25}">${clipped(n.label, 16)}</text>`;
       } else if (n.kind === "agent") {
         color = agentColor(n.label);
         content = `<circle cx="${left+13}" r="3.5" fill="currentColor"/><text x="${left+24}">${clipped(n.label, 11)}</text>`;
       } else if (n.kind === "task") {
         color = ({ done: "#8fd2aa", in_progress: "#80bcf6", blocked: "#efaa89" })[n.data.status] || "#a5adbc";
-        content = `<circle cx="${left+12}" r="3" fill="currentColor"/><text x="${left+22}">${clipped(n.label, 19)}</text>
-          <text class="task-state" x="${-left-9}" text-anchor="end">${escapeHtml(n.data.status.replace("_", " "))}</text>`;
+        content = `<circle cx="${left+12}" cy="-7" r="3" fill="currentColor"/><text x="${left+22}" y="-7">${clipped(n.label, 12)}</text>
+          <text class="node-task-title" x="${left+9}" y="8">${clipped(n.data.title, 24)}</text>
+          <text class="task-state" y="-7" x="${-left-9}" text-anchor="end">${escapeHtml(n.data.status.replace("_", " "))}</text>`;
       } else {
         color = "#b4a5e6";
         content = `<text text-anchor="middle">${clipped(n.label, 23)}</text>`;
@@ -510,24 +529,43 @@
     let s = graph.nodes.get(e.source), t = graph.nodes.get(e.target);
     if (!s || !t) return "";
     let x1 = s.x, x2 = t.x, y1 = s.y, y2 = t.y, path;
+    let labelX = (x1 + x2) / 2, labelY = (y1 + y2) / 2 - 5;
     if (e.type === "DEPENDS_ON") {
       // Render the prerequisite first, with the arrow pointing to dependent work.
       [s,t] = [t,s];
       x1 = s.x + s.w/2; x2 = t.x - t.w/2; y1 = s.y; y2 = t.y;
-      const mid = (x1+x2)/2;
-      path = `M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}`;
+      if (x2 - x1 > 232) {
+        // Bypass intermediate columns through the gap below the task row.
+        const rail = Math.max(y1, y2) + 26;
+        path = `M${x1} ${y1} h9 q5 0 5 5 V${rail-5} q0 5 5 5 H${x2-19} q5 0 5 -5 V${y2+5} q0 -5 5 -5 H${x2}`;
+      } else {
+        const mid = (x1+x2)/2;
+        path = `M${x1} ${y1} C${mid} ${y1} ${mid} ${y2} ${x2} ${y2}`;
+      }
     } else if (e.type === "CLAIMS") {
       const elbow = t.x - t.w/2 - 8;
-      path = `M${s.x} ${s.y} Q${elbow} ${s.y} ${elbow} ${s.y-21} V${t.y} H${t.x-t.w/2}`;
+      if (Math.abs(t.x - s.x) > 150) {
+        // Use the channel above the docks for claims in a neighboring directory.
+        const rail = s.y - s.h/2 - 9;
+        path = `M${s.x} ${s.y} V${rail} H${elbow} V${t.y} H${t.x-t.w/2}`;
+      } else {
+        path = `M${s.x} ${s.y} Q${elbow} ${s.y} ${elbow} ${s.y-21} V${t.y} H${t.x-t.w/2}`;
+      }
+    } else if (t.kind === "interface") {
+      const exit = s.x + s.w / 2 + 14;
+      const rail = t.y - t.h / 2 - (e.conflict ? 18 : 9);
+      path = `M${s.x + s.w/2} ${s.y} H${exit} V${rail} H${t.x} V${t.y-t.h/2}`;
+      labelX = (exit + t.x) / 2;
+      labelY = rail - 4;
     } else {
       path = `M${x1} ${y1} L${x2} ${y2}`;
     }
-    const primary = e.type === "DEPENDS_ON" || e.type === "CLAIMS" || e.type === "REQUIRES" || e.type === "PROVIDES" || (e.type === "ABOUT" && s.anchor === t.id);
+    const primary = (e.type === "ASSIGNED_TO" && t.anchor === s.id) || e.type === "DEPENDS_ON" || e.type === "CLAIMS" || e.type === "REQUIRES" || e.type === "PROVIDES" || (e.type === "ABOUT" && s.anchor === t.id);
     const label = escapeHtml(e.label || e.type);
     return `<g data-edge="${escapeHtml(e.id)}" class="graph-edge ${primary ? "primary" : "secondary"} ${e.conflict ? "contract-conflict" : ""}" style="color:${e.conflict ? "#ff767e" : e.type === "DEPENDS_ON" ? "#87968b" : e.color}">
       <title>${escapeHtml(e.type)} · ${escapeHtml(e.source)} → ${escapeHtml(e.target)}</title>
       <path class="wire" d="${path}" ${e.dashed && e.type !== "DEPENDS_ON" ? 'stroke-dasharray="5 4"' : ""} ${e.type === "DEPENDS_ON" ? 'marker-end="url(#arrow)"' : ""}/>
-      <text class="edge-label" text-anchor="middle" x="${(x1+x2)/2}" y="${(y1+y2)/2-5}">${label}</text></g>`;
+      <text class="edge-label" text-anchor="middle" x="${labelX}" y="${labelY}">${label}</text></g>`;
   }
 
   function renderGraph() {
@@ -536,8 +574,13 @@
       <g transform="translate(${c.x+18} ${c.y+18})">${folderIcon}</g>
       <text x="${c.x+32}" y="${c.y+22}"><title>${escapeHtml(c.dir)}</title>${clipped(c.dir, 21)}</text>
       <text class="cluster-count" x="${c.x+c.w-12}" y="${c.y+22}" text-anchor="end">${c.members.length}</text></g>`).join("");
-    const heading = graph.taskHeading === null ? "" : `<text class="band-title" x="0" y="23">TASK DEPENDENCIES</text><path class="band-rule" d="M152 19H${Math.max(195,...[...graph.nodes.values()].map(n => n.x+n.w/2))}"/>`;
-    const html = clusters + heading + graph.edges.map(graphEdge).join("") + [...graph.nodes.values()].map(graphNode).join("");
+    const heading = !graph.hasTasks ? "" : `<text class="band-title" x="0" y="23">TASK DEPENDENCIES</text><path class="band-rule" d="M152 19H${Math.max(195,...[...graph.nodes.values()].map(n => n.x+n.w/2))}"/>`;
+    state.activeConflicts = state.activeConflicts.filter(c => c.until > performance.now());
+    const alerts = state.activeConflicts.map(c => {
+      const a = graph.nodes.get("agent:" + c.agent), f = graph.nodes.get("file:" + c.path);
+      return a && f ? `<path class="claim-conflict" d="M${a.x} ${a.y} Q${a.x} ${f.y-20} ${f.x} ${f.y}"><title>Claim conflict · ${escapeHtml(c.path)}</title></path>` : "";
+    }).join("");
+    const html = clusters + heading + graph.edges.map(graphEdge).join("") + alerts + [...graph.nodes.values()].map(graphNode).join("");
     if (html !== graph.markup) {
       graph.markup = html;
       graph.scene.innerHTML = html;
@@ -575,13 +618,13 @@
     elCanvas.setAttribute("viewBox", [box.x, box.y, box.width, box.height].join(" "));
   }
   function fitGraphToView() {
-    if (!graph.nodes.size || !elCanvas.clientWidth) return;
+    if (!graph.nodes.size) return;
+    graph.fitOnShow = !elCanvas.clientWidth;
+    if (graph.fitOnShow) return;
     const b = graph.scene.getBBox();
     setCamera({ x: b.x-22, y: b.y-20, width: b.width+44, height: b.height+40 });
   }
-  function svgPoint(ev) {
-    return new DOMPoint(ev.clientX, ev.clientY).matrixTransform(elCanvas.getScreenCTM().inverse());
-  }
+
   function activateGraph(target) {
     const id = target.closest("[data-node]")?.dataset.node;
     const edgeId = target.closest("[data-edge]")?.dataset.edge;
@@ -600,7 +643,7 @@
   let drag = null;
   elCanvas.addEventListener("pointerdown", ev => {
     if (!graph.camera || ev.button !== 0) return;
-    drag = { start: svgPoint(ev), x: ev.clientX, y: ev.clientY, target: ev.target, camera: graph.camera,
+    drag = { x: ev.clientX, y: ev.clientY, target: ev.target, camera: graph.camera,
       node: graph.nodes.get(ev.target.closest("[data-node]")?.dataset.node) };
     elCanvas.setPointerCapture(ev.pointerId);
   });
@@ -627,7 +670,8 @@
     ev.preventDefault();
     const b = graph.camera;
     if (!b) return;
-    const p = svgPoint(ev), f = ev.deltaY < 0 ? .9 : 1/.9;
+    const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(elCanvas.getScreenCTM().inverse());
+    const f = ev.deltaY < 0 ? .9 : 1/.9;
     if (b.width*f < 100 || b.width*f > 200000) return;
     setCamera({ x: p.x+(b.x-p.x)*f, y: p.y+(b.y-p.y)*f, width: b.width*f, height: b.height*f });
   }, { passive: false });
@@ -636,6 +680,8 @@
     state.selectedContractEdgeId = null;
     ++state.searchSequence;
     state.queryFocus = null;
+    // Keep query-only symbols inspectable until the user clears the selection.
+    if (state.codePath) state.queryNodes = state.codePath.nodes;
     state.codePath = null;
     for (const edge of graph.edges) edge.onPath = false;
     state.selectedNodeId = node.id;
@@ -741,11 +787,14 @@
   const boardView = document.getElementById("board-view");
   const graphView = document.getElementById("graph-view");
   const timeline = document.getElementById("timeline");
+  const feedPanel = document.querySelector(".feed-section");
 
   function setView(view, updateUrl = false) {
     const board = view === "board";
     state.view = board ? "board" : "graph";
     graphView.hidden = timeline.hidden = board;
+    const feedParent = board ? boardView.parentElement : document.querySelector(".panel-right");
+    if (feedPanel.parentElement !== feedParent) feedParent.append(feedPanel);
     boardView.hidden = !board;
     document.getElementById("view-heading").textContent = board ? "Task board" : "Coordination graph";
     document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === state.view)));
@@ -755,7 +804,9 @@
       else url.searchParams.delete("view");
       if (url.href !== location.href) history.pushState(null, "", url);
     }
-    if (!board && !graph.camera) fitGraphToView();
+    document.title = (board ? "Task board" : "Coordination graph") + " · AgentBoard";
+    if (!board && (!graph.camera || graph.fitOnShow)) fitGraphToView();
+    if (!board && state.snapshot) renderTimeline();
   }
 
   function taskReclaims(events) {
@@ -799,6 +850,7 @@
     const columns = [["ready","Ready"], ["in_progress","In progress"], ["done","Done"]];
     const html = columns.map(([key, heading]) => {
       const tasks = snap.tasks.filter(t => key === "ready" ? !["done","in_progress"].includes(t.status) : t.status === key);
+      tasks.sort((a, b) => Number(Boolean(b.reclaimed_from || reclaims.get(b.id))) - Number(Boolean(a.reclaimed_from || reclaims.get(a.id))));
       return `<section class="board-column" data-status="${key}"><h2><i></i>${heading}<span>${tasks.length}</span></h2>
         <div class="board-list">${tasks.map(t => boardCard(t, snap, reclaims)).join("") || '<p class="empty-state">No tasks</p>'}</div></section>`;
     }).join("");
@@ -810,11 +862,19 @@
     }
   }
 
-  // Event sequence gives simultaneous events independent hit targets. A span
-  // ends at its observed completion, transfer or reclaim. Open work reaches Now.
+  // Map timestamps to a common clock axis. Compress a long idle tail behind an
+  // explicit axis break so a burst of events remains inspectable.
   function renderTimeline() {
     const el = document.getElementById("timeline-lanes");
-    const events = state.events;
+    const events = state.events.filter(ev => Number.isFinite(Date.parse(ev.ts)));
+    const times = events.map(ev => Date.parse(ev.ts));
+    const start = Math.min(...times);
+    const last = Math.max(...times);
+    const now = Math.max(Date.parse(state.snapshot?.generated_at) || Date.now(), last);
+    const observed = Math.max(1, last - start);
+    const idleBreak = times.length && now - last > observed;
+    const duration = idleBreak ? observed / .86 : Math.max(1, now - start);
+    const position = i => i === times.length ? 100 : Math.min(99, 100 * (times[i] - start) / duration);
     const lanes = new Map((state.snapshot?.agents || []).map(a => [a.name, []]));
     const open = new Map();
     const count = events.length;
@@ -851,23 +911,46 @@
         lane(ev.agent || "Unattributed").push({ kind: ev.kind, start: i, title: formatTime(ev.ts) + " · " + ev.summary });
       }
     });
-    const scale = 100 / Math.max(1, count);
+    for (const span of open.values()) {
+      const task = state.snapshot?.tasks.find(t => t.id === span.id);
+      if (task?.status === "done") {
+        // Some completions (e.g. no claims to release) emit no closing event.
+        span.end = span.start;
+        span.title += " · Completed; end time unavailable";
+      }
+    }
     const rows = [...lanes].map(([agent, marks]) => {
-      const tracks = [];
-      const items = marks.map(m => {
+      // Keep coincident events independently hoverable, including millisecond
+      // bursts. Their vertical offsets never change the timestamp on the x-axis.
+      const markerRows = [];
+      const gap = 100 * 10 / Math.max(120, el.clientWidth - 130);
+      const pins = marks.filter(m => m.kind !== "span").map(m => {
+        const left = position(m.start);
+        let row = markerRows.findIndex(x => left >= x + gap);
+        if (row < 0) row = markerRows.length;
+        markerRows[row] = left;
         const title = escapeHtml(m.title);
-        const left = m.start * scale;
-        if (m.kind !== "span") return `<i class="time-mark ${m.kind}" style="left:${left}%" title="${title}" aria-label="${title}" tabindex="0"></i>`;
+        return `<i class="time-mark ${m.kind}" style="left:${left}%;top:${2 + row*10}px" title="${title}" aria-label="${title}" tabindex="0"></i>`;
+      }).join("");
+      const tracks = [];
+      const markerHeight = markerRows.length * 10;
+      const items = marks.filter(m => m.kind === "span").map(m => {
+        const title = escapeHtml(m.title);
+        const left = position(m.start);
         let track = tracks.findIndex(end => end <= m.start);
         if (track < 0) track = tracks.length;
         tracks[track] = m.end;
-        return `<span class="task-span" tabindex="0" title="${title}" style="left:${left}%;width:${(m.end-m.start)*scale}%;top:${track*16+5}px">${escapeHtml(m.id)}</span>`;
+        return `<span class="task-span" tabindex="0" title="${title}" style="left:${left}%;width:${Math.max(0, position(m.end)-left)}%;top:${markerHeight+track*16+3}px">${escapeHtml(m.id)}</span>`;
       }).join("");
       return `<div class="timeline-row" style="--lane:${agentColor(agent)}"><span class="lane-name"><i></i>${escapeHtml(agent)}</span>
-        <div class="lane-track" style="height:${Math.max(1,tracks.length)*16+8}px">${items}</div></div>`;
+        <div class="lane-track" style="height:${markerHeight+Math.max(1,tracks.length)*16+6}px">${pins}${items}</div></div>`;
     }).join("");
-    const html = lanes.size ? `<div class="timeline-axis"><span>Event order</span><div>${count ? "#" + events[0].seq : ""}
-      <span>${count > 1 ? "#" + events[count-1].seq : ""}</span><b>Now</b></div></div>${rows}` : '<p class="empty-state">No agent activity yet.</p>';
+    const midTime = count ? new Date(start + duration / 2) : null;
+    const middle = midTime ? (duration < 1000 ? "+" + Math.round(duration / 2) + " ms" : formatTime(midTime.toISOString())) : "";
+    const axis = `<div class="timeline-axis"><span>Local time</span><div>${count ? formatTime(new Date(start).toISOString()) : ""}
+      <span class="axis-mid">${middle}</span>${idleBreak ? '<span class="axis-break" title="Idle interval compressed">∕∕</span>' : ""}
+      <b title="${escapeHtml(new Date(now).toLocaleString())}">Now</b></div></div>`;
+    const html = lanes.size ? axis + rows : '<p class="empty-state">No agent activity yet.</p>';
     if (state.timelineMarkup !== html) { el.innerHTML = html; state.timelineMarkup = html; }
   }
 
@@ -1107,6 +1190,8 @@
       if (ev.agent) pulseNode(`agent:${ev.agent}`, "#ef4444", 2000);
       if (d.holder) pulseNode(`agent:${d.holder}`, "#ef4444", 2000);
       if (d.task_id) pulseNode(`task:${d.task_id}`, "#ef4444", 2000);
+      renderGraph();
+      setTimeout(renderGraph, 5500);
       showGraphBanner("conflict", `CONFLICT: ${ev.summary}`, 5500);
     } else if (ev.kind === "handoff") {
       if (d.from_agent) pulseNode(`agent:${d.from_agent}`, "#f87171", 2000);
@@ -1168,6 +1253,7 @@
     const q = (rawQuery != null ? rawQuery : elSearchInput.value).trim();
     if (!q) return;
     elSearchInput.value = q;
+    state.showRecent = false;
 
     const mode = forcedMode || state.searchMode;
     const useWhy = mode === "why" || (mode === "auto" && looksLikeFilePath(q));
@@ -1205,6 +1291,7 @@
   function highlightPath(route) {
     state.codePath = route;
     state.queryNodes = null;
+    state.impactEdges = null;
     state.queryFocus = route ? new Set(route.nodes.map(n => n.kind + ":" + n.id)) : null;
     if (state.snapshot) syncGraphFromSnapshot(state.snapshot);
     if (route) fitGraphToView();
@@ -1248,6 +1335,13 @@
       return { id, path, kind: id === path ? "file" : "symbol" };
     });
     state.queryNodes = nodes;
+    const origin = data.target === data.path || !data.symbols.length ? "file:" + data.path : "symbol:" + data.symbols[0];
+    // Impact supplies depth and confidence, but no intermediate route. Only
+    // represent direct dependencies as edges. Deeper hits still receive focus.
+    state.impactEdges = data.dependents.filter(hit => hit.depth === 1).map(hit => ({
+      id: "impact:" + hit.id, type: "DEPENDS_ON_CODE", source: hit.kind + ":" + hit.id, target: origin,
+      color: "#99cdef", dashed: true, label: hit.confidence,
+    }));
     state.queryFocus = new Set([...nodes.map(n => n.kind + ":" + n.id),
       ...data.decisions.map(d => "decision:" + d.id),
       ...[...data.claims, ...data.tasks].flatMap(c => ["agent:" + c.agent, "file:" + c.path, "task:" + c.task_id])]);
@@ -1271,6 +1365,8 @@
       typeof d.score === "number"
         ? `<span class="score-pill">score ${d.score.toFixed(4)}</span>`
         : "";
+    const scoreBar = Number.isFinite(d.score)
+      ? `<div class="score-track" title="Similarity ${d.score.toFixed(4)}"><i style="width:${Math.max(0, Math.min(100, d.score*100))}%"></i></div>` : "";
     const statusBadge = isSuperseded
       ? `<span class="badge-superseded">SUPERSEDED${d.superseded_by && d.superseded_by.length ? " by " + escapeHtml(d.superseded_by.join(",")) : ""}</span>`
       : `<span class="badge-active">ACTIVE</span>`;
@@ -1301,6 +1397,7 @@
             ${escapeHtml(d.agent || "unknown")}
           </span>
         </div>
+        ${scoreBar}
         <div class="result-summary">${escapeHtml(d.summary)}</div>
         <div class="result-rationale">${escapeHtml(d.rationale)}</div>
         ${pathsHtml || commitsHtml ? `<div class="result-subline">${pathsHtml}${commitsHtml}</div>` : ""}
@@ -1322,7 +1419,7 @@
     const header = `
       <div class="result-meta-bar">
         <span>Ranked decisions · ${results.length}</span>
-        <span>${escapeHtml(data.backend || "vector")} · ${escapeHtml(data.embedder || "")}</span>
+        <span>Similarity score</span>
       </div>
     `;
     if (!results.length) {
@@ -1346,6 +1443,9 @@
     state.queryFocus = new Set(["file:" + data.path, ...(data.decisions || []).map(d => "decision:" + d.id),
       ...(data.tasks || []).map(t => "task:" + (t.id || t)), "agent:" + data.current_claim?.holder]);
     syncGraphFromSnapshot(state.snapshot);
+    const target = graph.nodes.get("file:" + data.path);
+    const box = graph.camera;
+    if (!box || target.x < box.x || target.y < box.y || target.x > box.x + box.width || target.y > box.y + box.height) fitGraphToView();
     const claimHtml = data.current_claim
       ? `
         <div class="result-card">
@@ -1427,7 +1527,7 @@
     renderSnapshotUI(snap);
     renderBoard();
     renderTimeline();
-    if (!state.searchSequence && snap.decisions.length) {
+    if (state.showRecent && snap.decisions.length) {
       const latest = [...snap.decisions].sort((a,b) => b.created_at.localeCompare(a.created_at)).slice(0,4);
       const html = '<div class="why-subheading">Recent decisions</div>' + latest.map(d => renderDecisionCard(d)).join("");
       if (html !== state.recentMarkup) {
@@ -1497,7 +1597,7 @@
         if (state.events.length > 250) {
           state.events = state.events.slice(-250);
         }
-        state.latestSeq = Math.max(state.latestSeq, data.latest_seq || 0);
+        state.latestSeq = Math.max(state.latestSeq, ...incoming.map(ev => ev.seq));
         renderEventsFeed();
       }
 
@@ -1508,6 +1608,8 @@
       }
     } catch (_err) {
       setOnlineStatus(false);
+    } finally {
+      window.setTimeout(pollEvents, POLL_INTERVAL_MS);
     }
   }
 
@@ -1525,6 +1627,7 @@
       ++state.searchSequence;
       closeInspector();
       highlightPath(null);
+      state.showRecent = false;
       elSearchResults.replaceChildren();
       const isPath = state.searchMode === "path";
       elPathTarget.hidden = !isPath;
@@ -1568,6 +1671,7 @@
     if (path) runSearch(path, "why");
   });
   setView(new URLSearchParams(location.search).get("view"));
+  window.addEventListener("resize", renderTimeline);
 
   // Boot sequence
   if (IS_DEMO_MODE) {
@@ -1578,8 +1682,6 @@
 
 
   fetchSnapshot()
-    .then(() => pollEvents())
-    .catch(() => setOnlineStatus(false));
-
-  window.setInterval(pollEvents, POLL_INTERVAL_MS);
+    .catch(() => setOnlineStatus(false))
+    .then(pollEvents);
 })();
