@@ -345,6 +345,7 @@ def _missing_commit_args(
             "files": files,
             "task_id": task_id,
             "agent": author,
+            "source": "hook",
         })
     return args
 

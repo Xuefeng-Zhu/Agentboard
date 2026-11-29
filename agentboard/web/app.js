@@ -1403,7 +1403,7 @@
     );
 
     const activeAgentCount = agents.filter(
-      (a) => a.open_tasks.length > 0 || a.active_claims.length > 0
+      (a) => !a.stale && (a.open_tasks.length > 0 || a.active_claims.length > 0)
     ).length;
     elAgentsMeta.textContent = `${activeAgentCount}/${agents.length} active`;
 
@@ -1460,7 +1460,8 @@
             <div class="agent-head">
               <div class="agent-identity">
                 <span class="agent-avatar">${escapeHtml(a.name.slice(0, 1))}</span>
-                <span class="agent-name">${escapeHtml(a.name)}</span>
+                <span class="agent-name" title="Last seen: ${escapeHtml(a.last_seen || "unknown")}">${escapeHtml(a.name)}</span>
+                ${a.stale ? '<span class="status-pill status-stale">stale</span>' : ""}
               </div>
               <span class="agent-counts">${openTaskObjs.length}t · ${agentClaims.length}f</span>
             </div>
@@ -1531,6 +1532,7 @@
     conflict: "#ef4444",
     contract: "#a5b4fc",
     release: "#94a3b8",
+    reclaim: "#fbbf24",
     decision: "#c084fc",
     handoff: "#38bdf8",
     commit: "#60a5fa",
@@ -1568,6 +1570,8 @@
         if (kind === "conflict" && Array.isArray(d.alternatives) && d.alternatives.length) {
           const alts = d.alternatives.map((a) => (typeof a === "string" ? a : a.id)).join(", ");
           detailText = `alternatives: ${alts}`;
+        } else if (kind === "reclaim") {
+          detailText = [`idle ${d.idle_seconds}s`, ...(d.task_ids || []), ...(d.paths || [])].join(" · ");
         } else if (kind === "handoff" && d.tasks && d.tasks.length) {
           detailText = `transferred tasks=[${d.tasks.join(", ")}] files=[${(d.paths || []).join(", ")}]`;
         } else if (kind === "decision" && d.about_paths && d.about_paths.length) {

@@ -1197,6 +1197,10 @@ class Board:
         """Find importers/callers within three hops and their live work and decisions."""
         if agent is not None and not self.read_only:
             self.heartbeat(agent)
+        return self.inspect_impact(path_or_symbol, agent, min_confidence)
+
+    def inspect_impact(self, path_or_symbol: str, agent: str | None = None, min_confidence: str = "INFERRED") -> dict[str, Any]:
+        """Inspect impact using an optional owner filter, including from a dashboard."""
         target = _file_path(path_or_symbol)
         with self._tx(write=False):
             result = {"target": target, **codegraph.dependents(self._conn, target, min_confidence)}

@@ -35,10 +35,12 @@ class DBWorker:
         *,
         read_only: bool = False,
         embedder: Embedder | None = None,
+        lease_seconds: int | None = None,
     ) -> None:
         self._store_path = Path(store_path) if str(store_path) != ":memory:" else ":memory:"
         self._read_only = read_only
         self._embedder = embedder
+        self._lease_seconds = lease_seconds
         self._queue: queue.Queue[_WorkItem | None] = queue.Queue()
         self._thread: threading.Thread | None = None
         self._thread_id: int | None = None
@@ -94,6 +96,7 @@ class DBWorker:
                 self._store_path,
                 read_only=self._read_only,
                 embedder=self._embedder,
+                lease_seconds=self._lease_seconds,
             )
         except BaseException as exc:  # pragma: no cover - surfaced to start()
             self._start_error = exc
@@ -112,7 +115,8 @@ class DBWorker:
                     # snapshot. Give each dashboard request a current snapshot.
                     if self._read_only and isinstance(self._store_path, Path) and self._store_path.is_dir():
                         board.close()
-                        board = Board.open(self._store_path, read_only=True, embedder=self._embedder)
+                        board = Board.open(self._store_path, read_only=True, embedder=self._embedder,
+                                           lease_seconds=self._lease_seconds)
                     if isinstance(target, str):
                         fn = getattr(board, target)
                         res = fn(*args, **kwargs)

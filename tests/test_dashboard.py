@@ -155,6 +155,7 @@ def test_dashboard_static_and_api_endpoints(tmp_path: Path) -> None:
             assert key in snap
         assert snap["store"]["mode"] == "Relate directory store"
         assert len(snap["agents"]) == 3
+        assert all(a["last_seen"].endswith("Z") and not a["stale"] for a in snap["agents"])
         assert len(snap["tasks"]) == 8
         assert len(snap["claims"]) == 5
         assert len(snap["decisions"]) == 4

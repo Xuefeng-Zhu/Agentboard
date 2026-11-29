@@ -9,7 +9,7 @@ import subprocess
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 from starlette.requests import Request
@@ -56,12 +56,15 @@ def create_server(
     *,
     worker: DBWorker | None = None,
     read_only: bool = False,
+    lease_seconds: int | None = None,
     advertise_url: str | None = None,
     repo: str | Path | None = None,
 ) -> tuple[MCPServer, DBWorker]:
     """Build the AgentBoard MCPServer + dashboard HTTP routes and its single-thread DBWorker."""
     owns_worker = worker is None
-    db_worker = worker if worker is not None else DBWorker(store_path, read_only=read_only)
+    db_worker = worker if worker is not None else DBWorker(
+        store_path, read_only=read_only, lease_seconds=lease_seconds,
+    )
     effective_store_path = db_worker.store_path
     effective_read_only = db_worker.read_only
     caption_state: dict[str, Any] = {"text": "", "seq": 0, "updated_at": None}
@@ -113,6 +116,7 @@ def create_server(
         instructions=(
             "Shared coordination graph for parallel coding agents. "
             "Register yourself, use take_next() to take ready work and claim its files, "
+            "call heartbeat(agent) during long stretches of local work, "
             "declare shared interfaces with declare_interface(), "
             "log architectural decisions, check why() before refactoring, "
             "find blockers with whats_blocking_me(), and hand off work cleanly."
@@ -124,6 +128,16 @@ def create_server(
     async def register_agent(agent: str) -> dict[str, Any]:
         """Register an agent on the board (idempotent)."""
         return await db_worker.acall("register_agent", agent)
+
+    @mcp.tool()
+    async def heartbeat(agent: str) -> dict[str, str]:
+        """Renew your agent lease during long-running work."""
+        return await db_worker.acall("heartbeat", agent)
+
+    @mcp.tool()
+    async def reclaim_stale(agent: str | None = None) -> dict[str, Any]:
+        """Release expired agents' work. Optionally limit reclaim to one named owner."""
+        return await db_worker.acall("reclaim_stale", agent)
 
     @mcp.tool()
     async def plan_tasks(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -140,7 +154,7 @@ def create_server(
         """Resume your oldest in-progress task, including work handed off to you.
         On resume, claim available files and report conflicts in skipped. If you have
         no in-progress assignment, take the ready task with the most downstream
-        dependents and claim its files."""
+        dependents and claim its files. A reclaimed pickup includes reclaimed_from and idle_seconds."""
         return await db_worker.acall("take_next", agent)
 
     @mcp.tool()
@@ -274,6 +288,7 @@ def create_server(
         files: list[str],
         task_id: str | None = None,
         agent: str | None = None,
+        source: Literal["agent", "hook"] = "agent",
     ) -> dict[str, Any]:
         """Record a SHA once with its changed files, optional task ID, and author (agent)."""
         await _ingest_pending()
@@ -284,6 +299,7 @@ def create_server(
             files,
             task_id=task_id,
             agent=agent,
+            source=source,
         )
 
     @mcp.tool()
@@ -347,7 +363,7 @@ def create_server(
         if not target:
             return JSONResponse({"error": "Missing required query parameter 'target'"}, status_code=400)
         try:
-            result = await db_worker.acall("impact", target, request.query_params.get("agent"),
+            result = await db_worker.acall("inspect_impact", target, request.query_params.get("agent"),
                                            request.query_params.get("min_confidence", "INFERRED"))
         except ValueError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
@@ -441,6 +457,7 @@ def serve(
     port: int = DEFAULT_PORT,
     path: str = DEFAULT_MCP_PATH,
     read_only: bool = False,
+    lease_seconds: int | None = None,
     repo: Path | None = None,
 ) -> None:
     """Start the AgentBoard MCP + Dashboard server over streamable HTTP."""
@@ -452,6 +469,7 @@ def serve(
         store_path,
         repo=repo,
         read_only=read_only,
+        lease_seconds=lease_seconds,
         advertise_url=format_server_url(host, port, path),
     )
     mcp.run(

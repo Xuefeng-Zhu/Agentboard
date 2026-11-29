@@ -1012,6 +1012,8 @@ code {
 .kind-decision { background: rgba(192, 132, 252, 0.18); color: #e9d5ff; }
 .kind-handoff { background: rgba(56, 189, 248, 0.2); color: #bae6fd; }
 .kind-commit { background: rgba(96, 165, 250, 0.18); color: #bfdbfe; }
+.status-stale,
+.kind-pill.kind-reclaim,
 .kind-task { background: rgba(251, 191, 36, 0.16); color: #fde68a; }
 
 .agent-dot-tag {

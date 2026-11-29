@@ -204,7 +204,11 @@ def format_status(snapshot: dict[str, Any]) -> str:
     for a in agents:
         tasks_str = ", ".join(a["open_tasks"]) if a["open_tasks"] else "none"
         claims_str = ", ".join(a["active_claims"]) if a["active_claims"] else "none"
-        lines.append(f"  - {a['name']}: open_tasks=[{tasks_str}] claims=[{claims_str}]")
+        state = "stale" if a["stale"] else "live"
+        if a["last_seen"] is None:
+            state = "unknown"
+        lines.append(f"  - {a['name']} ({state}) last_seen={a['last_seen'] or 'unknown'} "
+                     f"open_tasks=[{tasks_str}] claims=[{claims_str}]")
 
     tasks = snapshot["tasks"]
     lines.append(f"\nTasks ({len(tasks)}):")
@@ -337,7 +341,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         f"  Store:     Relate directory store: {store_path}",
         flush=True,
     )
-    serve(store_path, host=args.host, port=args.port, path=args.path,
+    serve(store_path, host=args.host, port=args.port, path=args.path, lease_seconds=args.lease_seconds,
           repo=resolve_git_root(args.repo) if args.repo else None)
     return 0
 
@@ -604,6 +608,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--host", default=DEFAULT_HOST, help="Bind host (default 127.0.0.1).")
     p_serve.add_argument("--port", type=int, default=DEFAULT_PORT, help="Bind port (default 8765).")
     p_serve.add_argument("--path", default=DEFAULT_MCP_PATH, help="HTTP path (default /mcp).")
+    p_serve.add_argument("--lease-seconds", type=int, help="Agent lease duration (default $AGENTBOARD_LEASE_SECONDS or 600).")
     p_serve.set_defaults(func=_cmd_serve)
 
     p_dash = sub.add_parser(

@@ -59,6 +59,8 @@ def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
             tool_names = {t.name for t in tools}
             expected = {
                 "register_agent",
+                "heartbeat",
+                "reclaim_stale",
                 "plan_tasks",
                 "take_task",
                 "take_next",
@@ -81,6 +83,8 @@ def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
             assert expected.issubset(tool_names)
 
             await mcp.call_tool("register_agent", {"agent": "claude"})
+            assert "last_seen" in str(await mcp.call_tool("heartbeat", {"agent": "claude"}))
+            assert "reclaimed" in str(await mcp.call_tool("reclaim_stale", {"agent": "claude"}))
             await mcp.call_tool(
                 "plan_tasks",
                 {"tasks": [{"id": "T-1", "title": "MCP task", "touches": ["app.py"]}]},
@@ -128,6 +132,7 @@ def test_cli_init_seed_and_status(tmp_path: Path, capsys: pytest.CaptureFixture[
     assert "codex" in out
     assert "gemini" in out
     assert "SUPERSEDED" in out
+    assert "(live) last_seen=" in out
 
     assert cli_main(["status", "--db", str(store), "--json"]) == 0
     snap = json.loads(capsys.readouterr().out)
@@ -272,3 +277,23 @@ def test_cli_rejects_mismatched_live_store_and_repo(tmp_path, monkeypatch, capsy
     assert str(tmp_path) in json.loads(capsys.readouterr().out)["error"]
     assert cli_main(["dashboard", "--db", str(tmp_path / "other")]) == 1
     assert "different store" in capsys.readouterr().err
+
+
+def test_serve_lease_flag_reaches_writer(tmp_path, monkeypatch):
+    from agentboard import server
+
+    store = tmp_path / "board"
+    create = server.create_server
+
+    def check_worker(*args, **kwargs):
+        mcp, worker = create(*args, **kwargs)
+        with worker:
+            assert worker.call(lambda board: board.lease_seconds) == 42
+        return mcp, worker
+
+    monkeypatch.setenv("AGENTBOARD_LEASE_SECONDS", "24")
+    monkeypatch.setattr(server, "create_server", check_worker)
+    monkeypatch.setattr(server.MCPServer, "run", lambda *args, **kwargs: None)
+    assert cli_main(["serve", "--db", str(store), "--lease-seconds", "42"]) == 0
+    with Board.open(store, read_only=True) as reader:
+        assert reader.lease_seconds == 42

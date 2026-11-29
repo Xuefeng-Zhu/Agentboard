@@ -135,3 +135,15 @@ def test_owner_can_renew_before_reclaim():
         assert board.take_next("owner")["resumed"]
         assert board.reclaim_stale("owner") == {"reclaimed": []}
         assert board.take_next("other")["task"] is None
+
+
+def test_viewing_filtered_impact_and_ingesting_git_history_dont_renew_owner():
+    clock = Clock()
+    with Board.open(":memory:", clock=clock) as board:
+        board.take_next("old")
+        clock.advance(seconds=601)
+        board.inspect_impact("missing", agent="old")
+        board.record_commit("abcdef0", "Catch up", [], agent="old", source="hook")
+        assert board.board_snapshot()["agents"][0]["stale"]
+        board.record_commit("abcdef0", "Catch up", [], agent="old")
+        assert not board.board_snapshot()["agents"][0]["stale"]
