@@ -617,6 +617,7 @@
       const id = g.dataset.node;
       g.classList.toggle("dimmed", focus.size > 0 && !focus.has(id));
       g.classList.toggle("selected", id === selected);
+      g.classList.toggle("impact-origin", !selected && id === state.impactOrigin);
       g.classList.toggle("focused", focus.has(id));
     }
     for (const g of graph.scene.querySelectorAll("[data-edge]")) {
@@ -1052,6 +1053,10 @@
     if (snap.store && snap.store.label) {
       elStoreLabel.textContent = snap.store.path;
       elStoreLabel.title = snap.store.label;
+      const repo = snap.store.repo;
+      const workspace = document.getElementById("workspace-name");
+      workspace.textContent = repo?.split(/[\\/]/).filter(Boolean).pop() || repo || "";
+      workspace.parentElement.hidden = !repo;
     }
 
     const agents = snap.agents || [];
@@ -1385,6 +1390,7 @@
     state.codePath = route;
     state.queryNodes = null;
     state.impactEdges = null;
+    state.impactOrigin = null;
     state.queryFocus = route ? new Set(route.nodes.map(n => n.kind + ":" + n.id)) : null;
     if (state.snapshot) syncGraphFromSnapshot(state.snapshot);
     if (route) fitGraphToView();
@@ -1429,6 +1435,7 @@
     });
     state.queryNodes = nodes;
     const origin = data.target === data.path || !data.symbols.length ? "file:" + data.path : "symbol:" + data.symbols[0];
+    state.impactOrigin = origin;
     // Impact supplies depth and confidence, but no intermediate route. Only
     // represent direct dependencies as edges. Deeper hits still receive focus.
     state.impactEdges = data.dependents.filter(hit => hit.depth === 1).map(hit => ({
@@ -1473,7 +1480,7 @@
       .join("");
     const commitsHtml = (d.commits || [])
       .slice(0, 3)
-      .map((c) => `<span>commit:${escapeHtml(c.sha.slice(0, 7))}</span>`)
+      .map((c) => `<span class="commit-id">commit:${escapeHtml(c.sha.slice(0, 7))}</span>`)
       .join("");
 
     return `
