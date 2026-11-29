@@ -55,6 +55,7 @@
   }
 
   const IS_DEMO_MODE = new URLSearchParams(window.location.search).get("demo") === "1";
+  const EVENT_WINDOW = 250;
   const POLL_INTERVAL_MS = IS_DEMO_MODE ? 500 : 1000;
 
   // ---- Application State ----
@@ -884,19 +885,76 @@
     }
   }
 
-  // Map timestamps to a common clock axis. Compress a long idle tail behind an
-  // explicit axis break so a burst of events remains inspectable.
+  function gapDuration(ms) {
+    const minutes = Math.floor(ms / 60000);
+    const hours = Math.floor(minutes / 60);
+    return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+  }
+
+  // Give each idle interval a labeled gutter, then distribute the remaining
+  // pixels by elapsed time within each active interval. Include Now so open
+  // tasks and the trailing idle period use the same scale as historical events.
+  function timelineScale(times, clock) {
+    const sessions = [];
+    let first = 0;
+    for (let i = 1; i <= times.length; i++) {
+      const gap = times[i] - times[i - 1];
+      if (i < times.length && gap <= 2 * 60 * 1000) continue;
+      const end = i - 1;
+      const label = i < times.length ? "// " + gapDuration(gap) : "";
+      sessions.push({ first, end, elapsed: times[end] - times[first],
+        minimum: first === end ? 26 : 86, label, gutter: label ? label.length * 6 + 14 : 0 });
+      first = i;
+    }
+    const minimum = sessions.reduce((sum, s) => sum + s.minimum + s.gutter, 0);
+    const duration = sessions.reduce((sum, s) => sum + s.elapsed, 0);
+    document.getElementById("timeline-lanes").style.setProperty("--clock-min", minimum + "px");
+    const width = clock.clientWidth;
+    const free = Math.max(0, width - minimum);
+    const positions = [];
+    const bands = [];
+    const ticks = [];
+    let x = 0;
+    for (const s of sessions) {
+      const size = s.minimum + free * (duration ? s.elapsed / duration : 1 / sessions.length);
+      for (let i = s.first; i <= s.end; i++) {
+        const fraction = s.elapsed ? (times[i] - times[s.first]) / s.elapsed : 0;
+        positions[i] = x + 6 + fraction * (size - 12);
+      }
+      if (size >= 86 && s.first < times.length - 1) {
+        ticks.push(`<span style="left:${x}px">${formatTime(new Date(times[s.first]).toISOString())}</span>`);
+      }
+      if (size >= 175 && s.label) {
+        ticks.push(`<span class="end-tick" style="left:${x + size}px">${formatTime(new Date(times[s.end]).toISOString())}</span>`);
+      }
+      x += size;
+      if (s.label) {
+        const style = `left:${x}px;width:${s.gutter}px`;
+        bands.push(`<i class="idle-band" style="${style}" aria-hidden="true"></i>`);
+        ticks.push(`<span class="axis-break" style="${style}" title="Idle interval">${s.label}</span>`);
+        x += s.gutter;
+      }
+    }
+    positions[times.length - 1] = width;
+    clock.innerHTML = ticks.join("") + '<b>Now</b>';
+    return { positions, width, bands: bands.join("") };
+  }
+
   function renderTimeline() {
-    const el = document.getElementById("timeline-lanes");
-    const events = state.events.filter(ev => Number.isFinite(Date.parse(ev.ts)));
+    if (timeline.hidden) return;
+    const clock = document.getElementById("timeline-clock");
+    const el = document.getElementById("timeline-rows");
+    const events = state.events.filter(ev => Number.isFinite(Date.parse(ev.ts)))
+      .sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts) || a.seq - b.seq);
+    clock.parentElement.hidden = !events.length;
+    if (!events.length) {
+      el.innerHTML = '<p class="empty-state">No agent activity yet.</p>';
+      state.timelineMarkup = null;
+      return;
+    }
     const times = events.map(ev => Date.parse(ev.ts));
-    const start = Math.min(...times);
-    const last = Math.max(...times);
-    const now = Math.max(Date.parse(state.snapshot?.generated_at) || Date.now(), last);
-    const observed = Math.max(1, last - start);
-    const idleBreak = times.length && now - last > observed;
-    const duration = idleBreak ? observed / .86 : Math.max(1, now - start);
-    const position = i => i === times.length ? 100 : Math.min(99, 100 * (times[i] - start) / duration);
+    const now = Math.max(Date.parse(state.snapshot?.generated_at) || Date.now(), times.at(-1));
+    const { positions, width, bands } = timelineScale([...times, now], clock);
     const lanes = new Map((state.snapshot?.agents || []).map(a => [a.name, []]));
     const open = new Map();
     const count = events.length;
@@ -945,35 +1003,30 @@
       // Keep coincident events independently hoverable, including millisecond
       // bursts. Their vertical offsets never change the timestamp on the x-axis.
       const markerRows = [];
-      const gap = 100 * 10 / Math.max(120, el.clientWidth - 130);
       const pins = marks.filter(m => m.kind !== "span").map(m => {
-        const left = position(m.start);
-        let row = markerRows.findIndex(x => left >= x + gap);
+        const left = positions[m.start];
+        let row = markerRows.findIndex(x => left >= x + 14);
         if (row < 0) row = markerRows.length;
         markerRows[row] = left;
         const title = escapeHtml(m.title);
-        return `<i class="time-mark ${m.kind}" style="left:${left}%;top:${2 + row*10}px" title="${title}" aria-label="${title}" tabindex="0"></i>`;
+        return `<i class="time-mark ${m.kind}" style="left:${left}px;top:${3 + row*14}px" title="${title}" aria-label="${title}" tabindex="0"></i>`;
       }).join("");
       const tracks = [];
-      const markerHeight = markerRows.length * 10;
+      const markerHeight = markerRows.length * 14;
       const items = marks.filter(m => m.kind === "span").map(m => {
         const title = escapeHtml(m.title);
-        const left = position(m.start);
-        let track = tracks.findIndex(end => end <= m.start);
+        const minWidth = Math.min(width, Math.max(36, m.id.length * 6 + 14));
+        const left = Math.min(positions[m.start], width - minWidth);
+        const right = Math.max(left + minWidth, positions[m.end]);
+        let track = tracks.findIndex(end => end <= left);
         if (track < 0) track = tracks.length;
-        tracks[track] = m.end;
-        return `<span class="task-span" tabindex="0" title="${title}" style="left:${left}%;width:${Math.max(0, position(m.end)-left)}%;top:${markerHeight+track*16+3}px">${escapeHtml(m.id)}</span>`;
+        tracks[track] = right;
+        return `<span class="task-span" tabindex="0" title="${title}" style="left:${left}px;width:${right-left-1}px;top:${markerHeight+track*16+3}px">${escapeHtml(m.id)}</span>`;
       }).join("");
       return `<div class="timeline-row" style="--lane:${agentColor(agent)}"><span class="lane-name"><i></i>${escapeHtml(agent)}</span>
-        <div class="lane-track" style="height:${markerHeight+Math.max(1,tracks.length)*16+6}px">${pins}${items}</div></div>`;
+        <div class="lane-track" style="height:${markerHeight+Math.max(1,tracks.length)*16+6}px">${bands}${pins}${items}</div></div>`;
     }).join("");
-    const midTime = count ? new Date(start + duration / 2) : null;
-    const middle = midTime ? (duration < 1000 ? "+" + Math.round(duration / 2) + " ms" : formatTime(midTime.toISOString())) : "";
-    const axis = `<div class="timeline-axis"><span>Local time</span><div>${count ? formatTime(new Date(start).toISOString()) : ""}
-      <span class="axis-mid">${middle}</span>${idleBreak ? '<span class="axis-break" title="Idle interval compressed">∕∕</span>' : ""}
-      <b title="${escapeHtml(new Date(now).toLocaleString())}">Now</b></div></div>`;
-    const html = lanes.size ? axis + rows : '<p class="empty-state">No agent activity yet.</p>';
-    if (state.timelineMarkup !== html) { el.innerHTML = html; state.timelineMarkup = html; }
+    if (state.timelineMarkup !== rows) { el.innerHTML = rows; state.timelineMarkup = rows; }
   }
 
   function renderSuggestions(snap, recentDecisions) {
@@ -1616,7 +1669,7 @@
     try {
       const url = state.initialEventsLoaded
         ? `/api/events?since=${encodeURIComponent(state.latestSeq)}`
-        : `/api/events?limit=100`;
+        : `/api/events?limit=${EVENT_WINDOW}`;
       const res = await fetch(url);
       if (!res.ok) throw new Error(`events HTTP ${res.status}`);
       const data = await res.json();
@@ -1644,8 +1697,8 @@
             gotNew = true;
           }
         }
-        if (state.events.length > 250) {
-          state.events = state.events.slice(-250);
+        if (state.events.length > EVENT_WINDOW) {
+          state.events = state.events.slice(-EVENT_WINDOW);
         }
         state.latestSeq = Math.max(state.latestSeq, ...incoming.map(ev => ev.seq));
         renderEventsFeed();

@@ -106,7 +106,12 @@
 
           <section id="timeline" class="panel timeline"><div class="panel-header">
               <h2><svg class="ui-icon" aria-hidden="true"><use href="#i-timeline"/></svg>Timeline</h2><div class="timeline-key"><i class="span-key"></i>Task span <i class="dot-key"></i>Commit <i class="diamond-key"></i>Decision</div>
-            </div><div id="timeline-lanes"></div></section>
+            </div>
+            <div id="timeline-lanes">
+              <div class="timeline-axis"><span>Local time</span><div id="timeline-clock"></div></div>
+              <div id="timeline-rows"></div>
+            </div>
+          </section>
           <section id="board-view" class="panel" aria-label="Task board" hidden></section>
           <section class="panel feed-section">
               <div class="panel-header">
