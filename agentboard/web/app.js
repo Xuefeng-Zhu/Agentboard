@@ -3,14 +3,16 @@
 
   // ---- Agent Color Palette ----
   const KNOWN_AGENT_COLORS = {
-    claude: "#c084fc",
-    codex: "#38bdf8",
-    gemini: "#fbbf24",
+    claude: "var(--claude)",
+    antigravity: "var(--antigravity)",
+    opencode: "var(--opencode)",
+    codex: "var(--codex)",
+    gemini: "var(--gemini)",
   };
-  const FALLBACK_COLORS = ["#34d399", "#fb7185", "#818cf8", "#f97316", "#2dd4bf", "#a3e635"];
+  const FALLBACK_COLORS = Object.values(KNOWN_AGENT_COLORS);
 
   function agentColor(name) {
-    if (!name) return "#94a3b8";
+    if (!name) return "var(--muted)";
     const key = String(name).toLowerCase();
     if (Object.hasOwn(KNOWN_AGENT_COLORS, key)) return KNOWN_AGENT_COLORS[key];
     let hash = 0;
@@ -182,7 +184,6 @@
           type: "CLAIMS",
           source: s,
           target: t,
-          color: agentColor(c.agent),
           dashed: false,
           data: c,
         });
@@ -195,7 +196,6 @@
         type: "IMPORTS",
         source: `file:${link.source}`,
         target: `file:${link.target}`,
-        color: "#65c9bd",
         data: link,
       });
     }
@@ -209,7 +209,6 @@
         nextEdges.push(edge);
       }
       edge.onPath = true;
-      edge.color = "#38bdf8";
     }
 
     for (const edge of state.impactEdges || []) {
@@ -225,7 +224,6 @@
           type: "ASSIGNED_TO",
           source: tid,
           target: `agent:${task.assigned_to}`,
-          color: agentColor(task.assigned_to),
           dashed: false,
           data: task,
         });
@@ -238,7 +236,6 @@
             type: "DEPENDS_ON",
             source: tid,
             target: depNode,
-            color: "#fbbf24",
             dashed: true,
             data: { from: task.id, to: depId },
           });
@@ -253,7 +250,6 @@
             type: "TOUCHES",
             source: tid,
             target: fid,
-            color: "rgba(148, 163, 184, 0.25)",
             dashed: true,
             data: { task: task.id, path: fpath },
           });
@@ -273,7 +269,6 @@
             type: "ABOUT",
             source: did,
             target: fid,
-            color: isSuperseded ? "rgba(100, 116, 139, 0.45)" : "#2dd4bf",
             dashed: isSuperseded,
             data: d,
           });
@@ -287,7 +282,6 @@
             type: "ABOUT",
             source: did,
             target: tid,
-            color: isSuperseded ? "rgba(100, 116, 139, 0.4)" : "rgba(45, 212, 191, 0.65)",
             dashed: isSuperseded,
             data: d,
           });
@@ -301,7 +295,6 @@
             type: "SUPERSEDES",
             source: did,
             target: oldNode,
-            color: "#f87171",
             dashed: true,
             data: { newer: d.id, older: olderId },
           });
@@ -328,7 +321,7 @@
         }
         nextEdges.push({
           id: `${d.kind}:${key}`, type: d.kind, source: `task:${d.task_id}`, target,
-          color: conflict ? "#f87171" : "#a5b4fc", dashed: d.kind === "REQUIRES",
+          dashed: d.kind === "REQUIRES",
           data: d, conflict, label,
         });
       }
@@ -507,7 +500,6 @@
     graph.hasTasks = tasks.length > 0;
   }
 
-  const clusterColors = ["#aad9ac", "#80cbc2", "#acb6ed", "#e3bc8a"];
   const fileIcon = '<path d="M-5 -7h6l4 4v10H-5z M1 -7v4h4" fill="none" stroke="currentColor" stroke-linejoin="round"/>';
   const folderIcon = '<path d="M-7 -5h5l2 2h7v8H-7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>';
   function clipped(value, length) {
@@ -519,24 +511,24 @@
     const left = -n.w / 2;
     let inner, color;
     if (n.kind === "decision") {
-      color = n.data.active ? "#eec580" : "#76808f";
+      color = n.data.active ? "var(--decision)" : "var(--superseded)";
       inner = '<path class="diamond" d="M0 -6.5 6.5 0 0 6.5 -6.5 0Z"/>';
     } else {
       const r = n.kind === "agent" ? 12 : 5;
       let content;
       if (n.kind === "file" || n.kind === "symbol") {
-        color = n.data.claim ? agentColor(n.data.claim.agent) : "#98a5b6";
+        color = n.data.claim ? agentColor(n.data.claim.agent) : "var(--muted)";
         content = `<g transform="translate(${left+13} 0) scale(.75)">${fileIcon}</g><text x="${left+25}">${clipped(n.label, 16)}</text>`;
       } else if (n.kind === "agent") {
         color = agentColor(n.label);
         content = `<circle cx="${left+13}" r="3.5" fill="currentColor"/><text x="${left+24}">${clipped(n.label, 11)}</text>`;
       } else if (n.kind === "task") {
-        color = ({ done: "#8fd2aa", in_progress: "#80bcf6", blocked: "#efaa89" })[n.data.status] || "#a5adbc";
+        color = ({ done: "var(--success)", in_progress: "var(--codex)", blocked: "var(--warning)" })[n.data.status] || "var(--muted)";
         content = `<circle cx="${left+12}" cy="-7" r="3" fill="currentColor"/><text x="${left+22}" y="-7">${clipped(n.label, 12)}</text>
           <text class="node-task-title" x="${left+9}" y="8">${clipped(n.data.title, 24)}</text>
           <text class="task-state" y="-7" x="${-left-9}" text-anchor="end">${escapeHtml(n.data.status.replace("_", " "))}</text>`;
       } else {
-        color = "#b4a5e6";
+        color = "var(--muted)";
         content = `<text text-anchor="middle">${clipped(n.label, 23)}</text>`;
       }
       inner = `<rect class="node-body" x="${left}" y="${-n.h/2}" width="${n.w}" height="${n.h}" rx="${r}"/>${content}`;
@@ -583,14 +575,14 @@
     }
     const primary = (e.type === "ASSIGNED_TO" && t.anchor === s.id) || e.type === "DEPENDS_ON" || e.type === "CLAIMS" || e.type === "REQUIRES" || e.type === "PROVIDES" || (e.type === "ABOUT" && s.anchor === t.id);
     const label = escapeHtml(e.label || e.type);
-    return `<g data-edge="${escapeHtml(e.id)}" class="graph-edge ${primary ? "primary" : "secondary"} ${e.conflict ? "contract-conflict" : ""}" style="color:${e.conflict ? "#ff767e" : e.type === "DEPENDS_ON" ? "#87968b" : e.color}">
+    return `<g data-edge="${escapeHtml(e.id)}" class="graph-edge ${primary ? "primary" : "secondary"} ${e.conflict ? "contract-conflict" : ""}">
       <title>${escapeHtml(e.type)} · ${escapeHtml(e.source)} → ${escapeHtml(e.target)}</title>
       <path class="wire" d="${path}" ${e.dashed && e.type !== "DEPENDS_ON" ? 'stroke-dasharray="5 4"' : ""} ${e.type === "DEPENDS_ON" ? 'marker-end="url(#arrow)"' : ""}/>
       <text class="edge-label" text-anchor="middle" x="${labelX}" y="${labelY}">${label}</text></g>`;
   }
 
   function renderGraph() {
-    const clusters = [...graph.clusters.values()].map(c => `<g class="file-cluster" style="color:${clusterColors[c.slot % 4]}">
+    const clusters = [...graph.clusters.values()].map(c => `<g class="file-cluster">
       <rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="9"/>
       <g transform="translate(${c.x+18} ${c.y+18})">${folderIcon}</g>
       <text x="${c.x+32}" y="${c.y+22}"><title>${escapeHtml(c.dir)}</title>${clipped(c.dir, 21)}</text>
@@ -1182,7 +1174,7 @@
 
           const node = graph.nodes.get(`file:${path}`);
           if (node) {
-            pulseNode(node.id, "#38bdf8", 2000);
+            pulseNode(node.id, "var(--accent)", 2000);
             selectNode(node);
           }
         }
@@ -1194,7 +1186,7 @@
         const nid = el.getAttribute("data-focus-node");
         const node = nid ? graph.nodes.get(nid) : null;
         if (node) {
-          pulseNode(node.id, "#38bdf8", 2000);
+          pulseNode(node.id, "var(--accent)", 2000);
           if (state.view === "board") setView("graph", true);
           selectNode(node);
         }
@@ -1204,15 +1196,15 @@
 
   // ---- Activity Feed Rendering & Live Event Effects ----
   const FEED_KIND_COLORS = {
-    claim: "#34d399",
-    conflict: "#ef4444",
-    contract: "#a5b4fc",
-    release: "#94a3b8",
-    reclaim: "#fbbf24",
-    decision: "#c084fc",
-    handoff: "#38bdf8",
-    commit: "#60a5fa",
-    task: "#fbbf24",
+    claim: "var(--success)",
+    conflict: "var(--danger)",
+    contract: "var(--accent)",
+    release: "var(--muted)",
+    reclaim: "var(--warning)",
+    decision: "var(--decision)",
+    handoff: "var(--accent)",
+    commit: "var(--codex)",
+    task: "var(--warning)",
   };
 
   function pulseNode(nodeId, color, durationMs = 2000) {
@@ -1235,7 +1227,7 @@
     elFeedList.innerHTML = ordered
       .map((ev) => {
         const kind = ev.kind || "event";
-        const color = FEED_KIND_COLORS[kind] || "#64748b";
+        const color = FEED_KIND_COLORS[kind] || "var(--muted)";
         const d = ev.details || {};
         let detailText = "";
         if (kind === "conflict" && Array.isArray(d.alternatives) && d.alternatives.length) {
@@ -1286,32 +1278,32 @@
           startedAt: now,
           until: now + 5500,
         });
-        pulseNode(`file:${path}`, "#ef4444", 3500);
+        pulseNode(`file:${path}`, "var(--danger)", 3500);
       }
-      if (ev.agent) pulseNode(`agent:${ev.agent}`, "#ef4444", 2000);
-      if (d.holder) pulseNode(`agent:${d.holder}`, "#ef4444", 2000);
-      if (d.task_id) pulseNode(`task:${d.task_id}`, "#ef4444", 2000);
+      if (ev.agent) pulseNode(`agent:${ev.agent}`, "var(--danger)", 2000);
+      if (d.holder) pulseNode(`agent:${d.holder}`, "var(--danger)", 2000);
+      if (d.task_id) pulseNode(`task:${d.task_id}`, "var(--danger)", 2000);
       renderGraph();
       setTimeout(renderGraph, 5500);
       showGraphBanner("conflict", `CONFLICT: ${ev.summary}`, 5500);
     } else if (ev.kind === "handoff") {
-      if (d.from_agent) pulseNode(`agent:${d.from_agent}`, "#f87171", 2000);
-      if (d.to_agent) pulseNode(`agent:${d.to_agent}`, "#38bdf8", 2000);
+      if (d.from_agent) pulseNode(`agent:${d.from_agent}`, "var(--danger)", 2000);
+      if (d.to_agent) pulseNode(`agent:${d.to_agent}`, "var(--accent)", 2000);
       for (const tid of d.tasks || []) {
-        pulseNode(`task:${tid}`, "#38bdf8", 2000);
+        pulseNode(`task:${tid}`, "var(--accent)", 2000);
       }
       for (const path of d.paths || []) {
-        pulseNode(`file:${path}`, "#38bdf8", 2000);
+        pulseNode(`file:${path}`, "var(--accent)", 2000);
       }
       showGraphBanner("handoff", `HANDOFF: ${ev.summary}`, 4800);
     } else if (ev.kind === "decision") {
-      if (d.decision_id) pulseNode(`decision:${d.decision_id}`, "#c084fc", 2000);
-      if (ev.agent) pulseNode(`agent:${ev.agent}`, "#c084fc", 2000);
+      if (d.decision_id) pulseNode(`decision:${d.decision_id}`, "var(--decision)", 2000);
+      if (ev.agent) pulseNode(`agent:${ev.agent}`, "var(--decision)", 2000);
       for (const path of d.about_paths || []) {
-        pulseNode(`file:${path}`, "#2dd4bf", 2000);
+        pulseNode(`file:${path}`, "var(--antigravity)", 2000);
       }
-      if (d.about_task) pulseNode(`task:${d.about_task}`, "#2dd4bf", 2000);
-      if (d.supersedes) pulseNode(`decision:${d.supersedes}`, "#f87171", 2000);
+      if (d.about_task) pulseNode(`task:${d.about_task}`, "var(--antigravity)", 2000);
+      if (d.supersedes) pulseNode(`decision:${d.supersedes}`, "var(--danger)", 2000);
       showGraphBanner("decision", `DECISION: ${ev.summary}`, 4500);
     } else if (ev.kind === "claim") {
       const col = agentColor(ev.agent);
@@ -1321,19 +1313,19 @@
         pulseNode(`file:${path}`, col, 2000);
       }
     } else if (ev.kind === "release") {
-      if (ev.agent) pulseNode(`agent:${ev.agent}`, "#94a3b8", 2000);
-      if (d.task_id) pulseNode(`task:${d.task_id}`, "#94a3b8", 2000);
+      if (ev.agent) pulseNode(`agent:${ev.agent}`, "var(--muted)", 2000);
+      if (d.task_id) pulseNode(`task:${d.task_id}`, "var(--muted)", 2000);
       for (const path of d.paths || []) {
-        pulseNode(`file:${path}`, "#94a3b8", 2000);
+        pulseNode(`file:${path}`, "var(--muted)", 2000);
       }
     } else if (ev.kind === "task") {
-      if (ev.agent) pulseNode(`agent:${ev.agent}`, "#fbbf24", 2000);
-      if (d.task_id) pulseNode(`task:${d.task_id}`, "#fbbf24", 2000);
+      if (ev.agent) pulseNode(`agent:${ev.agent}`, "var(--warning)", 2000);
+      if (d.task_id) pulseNode(`task:${d.task_id}`, "var(--warning)", 2000);
     } else if (ev.kind === "commit") {
-      if (ev.agent) pulseNode(`agent:${ev.agent}`, "#60a5fa", 2000);
-      if (d.task_id) pulseNode(`task:${d.task_id}`, "#60a5fa", 2000);
+      if (ev.agent) pulseNode(`agent:${ev.agent}`, "var(--codex)", 2000);
+      if (d.task_id) pulseNode(`task:${d.task_id}`, "var(--codex)", 2000);
       for (const path of d.files || []) {
-        pulseNode(`file:${path}`, "#60a5fa", 2000);
+        pulseNode(`file:${path}`, "var(--codex)", 2000);
       }
     }
   }
@@ -1441,7 +1433,7 @@
     // represent direct dependencies as edges. Deeper hits still receive focus.
     state.impactEdges = data.dependents.filter(hit => hit.depth === 1).map(hit => ({
       id: "impact:" + hit.id, type: "DEPENDS_ON_CODE", source: hit.kind + ":" + hit.id, target: origin,
-      color: "#99cdef", dashed: true, label: hit.confidence,
+      dashed: true, label: hit.confidence,
     }));
     state.queryFocus = new Set([...nodes.map(n => n.kind + ":" + n.id),
       ...data.decisions.map(d => "decision:" + d.id),

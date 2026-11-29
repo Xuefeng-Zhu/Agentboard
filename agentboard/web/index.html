@@ -5,6 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>AgentBoard — Live Coordination Graph</title>
     <link rel="icon" href="data:," />
+    <script>
+      if (new URLSearchParams(location.search).get("theme") === "dark") {
+        document.documentElement.dataset.theme = "dark";
+      }
+    </script>
     <link rel="stylesheet" href="/static/style.css" />
   </head>
   <body>
@@ -95,7 +100,7 @@
 
             <div class="graph-stage" id="graph-stage">
               <svg id="graph-canvas" role="group" aria-label="Interactive coordination graph">
-                <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="m0 0 8 4-8 4" fill="#87968b"/></marker></defs>
+                <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="m0 0 8 4-8 4" fill="context-stroke"/></marker></defs>
                 <g id="graph-scene"></g></svg>
               <div id="graph-empty" class="graph-empty">No graph activity yet.</div>
               <div class="graph-banner hidden" id="graph-banner"></div>
