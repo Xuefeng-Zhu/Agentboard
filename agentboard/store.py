@@ -8,6 +8,7 @@ import posixpath
 import re
 import uuid
 from collections import defaultdict
+from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PureWindowsPath
@@ -28,6 +29,7 @@ SCHEMA_PATH = Path(__file__).with_name("schema.cypher")
 DECISION_VECTOR_INDEX = "decision_embedding_idx"
 VALID_TASK_STATUSES = frozenset({"todo", "in_progress", "blocked", "done"})
 DEFAULT_CLAIM_MINUTES = 30.0
+DEFAULT_LEASE_SECONDS = 600
 MAX_QUERY_LIMIT = 200
 
 _WRITE_KEYWORD_RE = re.compile(
@@ -126,15 +128,35 @@ class Board:
         *,
         read_only: bool = False,
         embedder: Embedder | None = None,
+        lease_seconds: int | None = None,
+        clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._conn = conn
         self._read_only = read_only
         self._embedder = embedder if embedder is not None else get_default_embedder()
+        self._clock = clock
         self._event_seq = 0
+        if read_only and lease_seconds is None:
+            # The CLI and read-only dashboard must use the writer's lease length.
+            policy = conn.execute("MATCH (p:LeasePolicy) RETURN p.seconds AS seconds").fetchone()
+            if policy:
+                lease_seconds = policy["seconds"]
+        self.lease_seconds = (
+            int(os.environ.get("AGENTBOARD_LEASE_SECONDS", DEFAULT_LEASE_SECONDS))
+            if lease_seconds is None else lease_seconds
+        )
+        if self.lease_seconds < 0:
+            raise ValueError("lease_seconds must be non-negative")
         if not read_only:
             self.apply_schema()
             self._ensure_vector_index()
             self._conn.autocommit = False
+            with self._tx():
+                self._conn.execute("MERGE (p:LeasePolicy {name: 'agent'}) SET p.seconds = $seconds",
+                                   {"seconds": self.lease_seconds})
+                # Start a single grace period for agents in pre-lease stores.
+                self._conn.execute("MATCH (a:Agent) WHERE a.last_seen IS NULL SET a.last_seen = $now",
+                                   {"now": fmt_ts(self._clock())})
             self.backfill_embeddings()
             self._event_seq = self._load_max_event_seq()
 
@@ -161,6 +183,8 @@ class Board:
         *,
         read_only: bool = False,
         embedder: Embedder | None = None,
+        lease_seconds: int | None = None,
+        clock: Callable[[], datetime] = utc_now,
     ) -> "Board":
         """Open (or create with JSON snapshot codec) a directory store."""
         store_path = str(path)
@@ -170,7 +194,11 @@ class Board:
                 parent.mkdir(parents=True, exist_ok=True)
             os.environ["RELATE_SNAPSHOT_FORMAT"] = "json"
         conn = relate.connect(store_path, read_only=read_only)
-        return cls(conn, read_only=read_only, embedder=embedder)
+        try:
+            return cls(conn, read_only=read_only, embedder=embedder, lease_seconds=lease_seconds, clock=clock)
+        except BaseException:
+            conn.close()
+            raise
 
     @property
     def embedder(self) -> Embedder:
@@ -187,7 +215,7 @@ class Board:
     def clear(self) -> None:
         """Remove all graph data under the store's writer lock."""
         with self._tx():
-            self._conn.execute("MATCH (n) DETACH DELETE n")
+            self._conn.execute("MATCH (n) WHERE NOT n:LeasePolicy DETACH DELETE n")
         self._event_seq = 0
         self._path_aliases.clear()
 
@@ -345,7 +373,7 @@ class Board:
         self._event_seq += 1
         seq = self._event_seq
         event_id = f"E-{seq:06d}-{uuid.uuid4().hex[:6]}"
-        event_ts = ts or fmt_ts(utc_now())
+        event_ts = ts or fmt_ts(self._clock())
         payload = details or {}
         details_json = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
         self._conn.execute(
@@ -473,19 +501,25 @@ class Board:
 
     def register_agent(self, name: str) -> dict[str, Any]:
         """Register an agent idempotently."""
-        if not name or not name.strip():
+        self.heartbeat(name)
+        return {"name": name}
+
+    def heartbeat(self, agent: str) -> dict[str, str]:
+        """Renew the caller's lease, including when it has no current assignment."""
+        if not agent or not agent.strip():
             raise ValueError("Agent name must be non-empty")
-        with self._tx(write=True):
-            row = self._conn.execute(
-                "MERGE (a:Agent {name: $name}) RETURN a.name AS name",
-                {"name": name},
-            ).single()
-            return {"name": row["name"]}
+        now = fmt_ts(self._clock())
+        with self._tx():
+            self._conn.execute(
+                "MERGE (a:Agent {name: $agent}) SET a.last_seen = $now",
+                {"agent": agent, "now": now},
+            )
+        return {"agent": agent, "last_seen": now}
 
     def plan_tasks(self, tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Create or update a batch of tasks with optional depends_on and touches."""
         prepared: list[dict[str, Any]] = []
-        now_iso = fmt_ts(utc_now())
+        now_iso = fmt_ts(self._clock())
         for spec in tasks:
             title = spec.get("title")
             if not title or not str(title).strip():
@@ -554,9 +588,10 @@ class Board:
                         DELETE old
                         WITH t
                         MERGE (a:Agent {name: $agent})
+                        ON CREATE SET a.last_seen = $now
                         CREATE (t)-[:ASSIGNED_TO]->(a)
                         """,
-                        {"id": item["id"], "agent": item["assigned_to"]},
+                        {"id": item["id"], "agent": item["assigned_to"], "now": now_iso},
                     )
 
                 results.append(
@@ -616,6 +651,7 @@ class Board:
 
     def take_task(self, agent: str, task_id: str) -> dict[str, Any]:
         """Assign a task to an agent and mark it in_progress."""
+        self.heartbeat(agent)
         with self._tx(write=True):
             rows = self._conn.execute(
                 """
@@ -810,15 +846,14 @@ class Board:
 
         files_hint supplies additional files the agent needs along with the task's declarations.
         """
-        if not agent or not agent.strip():
-            raise ValueError("Agent name must be non-empty")
+        self.heartbeat(agent)
         hints = _file_paths(files_hint or [])
         lost: set[str] = set()
         while True:
             task_id = None
             try:
                 with self._tx(write=True):
-                    now = utc_now()
+                    now = self._clock()
                     since = fmt_ts(now)
                     result = self._next_candidate(agent, hints, lost, since)
                     if result["task"] is not None:
@@ -907,8 +942,9 @@ class Board:
         ttl_minutes: float = DEFAULT_CLAIM_MINUTES,
     ) -> dict[str, Any]:
         """Atomically claim files for an agent, or return a conflict with alternatives."""
+        self.heartbeat(agent)
         unique_paths = _file_paths(paths)
-        now_dt = utc_now()
+        now_dt = self._clock()
         now_iso = fmt_ts(now_dt)
         expires_iso = fmt_ts(now_dt + timedelta(minutes=ttl_minutes))
 
@@ -940,7 +976,6 @@ class Board:
                     "expires_at": expires_iso,
                 }
 
-            self._conn.execute("MERGE (:Agent {name: $agent})", {"agent": agent})
             conflict_rows = self._conn.execute(
                 """
                 MATCH (holder:Agent)-[r:CLAIMS]->(f:File)
@@ -1093,11 +1128,13 @@ class Board:
         with self._tx(write=False):
             result = codegraph.shortest_paths(self._conn, source, target, max_hops)
             files = sorted({node["path"] for route in result["paths"] for node in route["nodes"]})
-            claims = self._claims_on_paths(self._stored_paths(files), fmt_ts(utc_now())) if files else []
+            claims = self._claims_on_paths(self._stored_paths(files), fmt_ts(self._clock())) if files else []
             return {"source": source, "target": target, "max_hops": max_hops, **result, "claims": claims}
 
     def impact(self, path_or_symbol: str, agent: str | None = None, min_confidence: str = "INFERRED") -> dict[str, Any]:
         """Find importers/callers within three hops and their live work and decisions."""
+        if agent is not None and not self.read_only:
+            self.heartbeat(agent)
         target = _file_path(path_or_symbol)
         with self._tx(write=False):
             result = {"target": target, **codegraph.dependents(self._conn, target, min_confidence)}
@@ -1106,7 +1143,7 @@ class Board:
             hits = result["dependents"]
             paths = self._stored_paths(sorted({result["path"], *(h["path"] for h in hits)}))
             symbols = result["symbols"] + [h["id"] for h in hits if h["kind"] == "symbol"]
-            params = {"paths": paths, "symbols": symbols, "now": fmt_ts(utc_now())}
+            params = {"paths": paths, "symbols": symbols, "now": fmt_ts(self._clock())}
             result["claims"] = self._claims_on_paths(paths, params["now"])
             result["tasks"] = self._conn.execute("""
                 MATCH (a:Agent)<-[:ASSIGNED_TO]-(t:Task)-[:TOUCHES]->(f:File)
@@ -1183,6 +1220,7 @@ class Board:
         provides: list[str] | None = None, requires: list[str] | None = None,
     ) -> dict[str, Any]:
         """Replace each supplied role's fields and report current and resolved conflicts."""
+        self.heartbeat(agent)
         if not agent.strip() or not interface.strip():
             raise ValueError("Agent and interface names must be non-empty")
         if provides is None and requires is None:
@@ -1201,7 +1239,7 @@ class Board:
             if not task:
                 return {"ok": False, "reason": "task_not_found", "task_id": task_id}
             before = self._contract_conflicts_in_tx(interface)
-            at = fmt_ts(utc_now())
+            at = fmt_ts(self._clock())
             for role, fields in declarations.items():
                 self._conn.execute(
                     f"""
@@ -1267,6 +1305,7 @@ class Board:
         paths: list[str] | str | None = "all",
     ) -> dict[str, Any]:
         """Release specific claimed file paths or all claims held by an agent."""
+        self.heartbeat(agent)
         with self._tx(write=True):
             if paths is None or paths == "all":
                 rows = self._conn.execute(
@@ -1319,10 +1358,11 @@ class Board:
         about_symbols: list[str] | None = None,
     ) -> dict[str, Any]:
         """Record a design/implementation decision linked to files, tasks, and prior decisions."""
+        self.heartbeat(agent)
         if not summary or not summary.strip():
             raise ValueError("Decision summary must be non-empty")
         dec_id = decision_id or f"D-{uuid.uuid4().hex[:8]}"
-        now_iso = fmt_ts(utc_now())
+        now_iso = fmt_ts(self._clock())
         paths = _file_paths(about_paths or [])
         dim = int(self._embedder.dimensions)
         embedding = self._embedder.embed(decision_embedding_text(summary, rationale))
@@ -1434,7 +1474,7 @@ class Board:
         """Explain why a file is the way it is: decisions (with agents), commits, claim, and tasks."""
         path = _file_path(path)
         stored_paths = self._stored_paths([path])
-        now_iso = fmt_ts(utc_now())
+        now_iso = fmt_ts(self._clock())
         with self._tx(write=False):
             dec_rows = self._conn.execute(
                 """
@@ -1727,6 +1767,8 @@ class Board:
 
     def whats_blocking_me(self, agent: str) -> dict[str, Any]:
         """Traverse DEPENDS_ON*1..5 from an agent's open tasks to find deepest blockers."""
+        if not self.read_only:
+            self.heartbeat(agent)
         with self._tx(write=False):
             contract_conflicts = [
                 c for c in self._contract_conflicts_in_tx()
@@ -1802,12 +1844,14 @@ class Board:
         note: str = "",
     ) -> dict[str, Any]:
         """Transfer open tasks and active claims to another agent and return a context bundle."""
-        now_iso = fmt_ts(utc_now())
+        self.heartbeat(from_agent)
+        now_iso = fmt_ts(self._clock())
         with self._tx(write=True):
             self._conn.execute(
                 """
                 MERGE (src:Agent {name: $from_agent})
                 MERGE (dst:Agent {name: $to_agent})
+                ON CREATE SET dst.last_seen = $now
                 CREATE (src)-[:HANDED_OFF {at: $now, note: $note}]->(dst)
                 """,
                 {
@@ -1986,6 +2030,8 @@ class Board:
         release_claims: bool = True,
     ) -> dict[str, Any]:
         """Mark a task as done and optionally release claims associated with it."""
+        if agent is not None:
+            self.heartbeat(agent)
         with self._tx(write=True):
             rows = self._conn.execute(
                 """
@@ -2053,9 +2099,11 @@ class Board:
         created_at: str | None = None,
     ) -> dict[str, Any]:
         """Record a SHA once, preserving its original links and event on replay."""
+        if agent is not None and source == "agent":
+            self.heartbeat(agent)
         if not sha or not sha.strip():
             raise ValueError("Commit sha must be non-empty")
-        now_iso = fmt_ts(utc_now())
+        now_iso = fmt_ts(self._clock())
 
         sha = sha.strip()
         with self._tx(write=True):
@@ -2164,7 +2212,9 @@ class Board:
 
     def board_snapshot(self) -> dict[str, Any]:
         """Return a complete snapshot of the board for dashboards and status views."""
-        now_iso = fmt_ts(utc_now())
+        now = self._clock()
+        now_iso = fmt_ts(now)
+        cutoff = fmt_ts(now - timedelta(seconds=self.lease_seconds))
         with self._tx(write=False):
             agent_rows = self._conn.execute(
                 """
@@ -2174,7 +2224,7 @@ class Board:
                 WITH a,
                      collect(DISTINCT CASE WHEN t IS NOT NULL AND t.status <> 'done' THEN t.id ELSE NULL END) AS open_tasks,
                      collect(DISTINCT CASE WHEN c IS NOT NULL AND c.expires_at > $now THEN f.path ELSE NULL END) AS active_claims
-                RETURN a.name AS name, open_tasks, active_claims
+                RETURN a.name AS name, a.last_seen AS last_seen, open_tasks, active_claims
                 ORDER BY a.name ASC
                 """,
                 {"now": now_iso},
@@ -2183,6 +2233,8 @@ class Board:
             agents = [
                 {
                     "name": r["name"],
+                    "last_seen": r["last_seen"],
+                    "stale": r["last_seen"] is not None and r["last_seen"] < cutoff,
                     "open_tasks": sorted(_clean_list(r["open_tasks"])),
                     "active_claims": sorted(_clean_list(r["active_claims"])),
                 }
