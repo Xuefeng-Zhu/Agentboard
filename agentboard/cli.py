@@ -401,6 +401,21 @@ def _cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_why(args: argparse.Namespace) -> int:
+    with Board.open(args.db, read_only=True) as board:
+        result = board.why(args.path)
+    if args.json:
+        print(json.dumps(result, indent=2))
+    elif result["decisions"]:
+        for decision in reversed(result["decisions"]):
+            status = "active" if decision["active"] else "superseded by " + ", ".join(decision["superseded_by"])
+            print(f"{decision['id']} ({decision['agent']}, {status})  {decision['summary']}")
+            print(f"  {decision['rationale']}")
+    else:
+        print(f"No decisions recorded about {args.path}.")
+    return 0
+
+
 async def _call_via_mcp(url: str, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
     async with httpx2.AsyncClient(trust_env=False) as client:
         async with streamable_http_client(url, http_client=client) as streams:
@@ -635,6 +650,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_status.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")
     p_status.add_argument("--json", action="store_true", help="Output raw JSON snapshot.")
     p_status.set_defaults(func=_cmd_status)
+
+    why = sub.add_parser("why", help="Read decisions about a file, most recent first.")
+    why.add_argument("path", help="Repository-relative file path.")
+    why.add_argument("--db", type=Path, default=DEFAULT_STORE_PATH)
+    why.add_argument("--json", action="store_true", help="Include commits, tasks, claims and related decisions.")
+    why.set_defaults(func=_cmd_why)
 
     p_next = sub.add_parser("next", help="Take the highest-ranked ready task and claim its files.")
     p_next.add_argument("--agent", required=True, help="Agent taking the task.")
