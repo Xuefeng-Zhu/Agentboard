@@ -583,6 +583,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
+    from agentboard.eval.coord import run as run_coord_eval
+
+    evaluation = sub.add_parser("eval", help="Replay historical workloads.")
+    suites = evaluation.add_subparsers(dest="suite", required=True)
+    coord = suites.add_parser("coord", help="Replay pinned coordination windows across three repositories.")
+    coord.add_argument("--split", choices=("older", "newer"), default="newer")
+    coord.add_argument("--fast", action="store_true", help="First two windows and seeds per repository.")
+    coord.add_argument("--output", type=Path, help="Output root (default docs/eval/coord).")
+    coord.set_defaults(func=run_coord_eval)
+
     quick = sub.add_parser("quickstart", help="Import Git history and discover files that change together.")
     quick.add_argument("repo", nargs="?", type=Path, default=Path("."), help="Git repository (default cwd).")
     quick.add_argument("--db", type=Path, help="Store path (default REPO/.agentboard/board).")
