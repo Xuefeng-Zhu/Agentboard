@@ -50,6 +50,70 @@ The final run-14 checkpoint also returns 36 dependent files and symbols for the 
 
 **Run 8** is an older recording of the initial build. It finished seven tasks and logged four decisions. Its store predates the commit-hook fix and contains six distinct revisions from seven task commits. Git commit `6693e33` is missing, `38affc7` appears in short and full form, and `1804e0d` is linked to both T-3 and T-4. [Run-8 Git log](demo/realrun/commits.txt) · [Run-8 recording](demo/realrun/agentboard-realrun.mp4)
 
+## Evaluation
+
+### Coordination on held-out repository history
+
+Exact file locks reduced direct collisions from **3.26 to zero per eight-task schedule**. They still admitted 0.95 verified indirect collisions and 5.54 prerequisite violations per schedule. AgentBoard with dependencies and workers that waited on warnings eliminated both in this replay. Mean makespan rose from 10.59 ticks with locks to 14.15 with full coordination.
+
+The held-out set contains **192 distinct task commits in 24 windows** from Flask, HTTPX and Ky. Each window runs with eight seeds, each at two, three and four workers. That gives 576 paired cases and 2,880 schedules across five arms. Every arm sees the same backlog, random priority and task durations for a given case. [Raw cases and summaries](docs/eval/coord/)
+
+From this checkout in a Python 3.12+ virtual environment with Git and network access, reproduce the held-out tables with one command. It fetches three pinned public histories and uses embedded Relate without accounts or model calls.
+
+```bash
+python -m pip install -c docs/eval/coord-constraints.txt -e . && agentboard eval coord
+```
+
+```bash
+agentboard eval coord --fast --output /tmp/agentboard-coord-fast
+agentboard eval coord --split older
+git diff --exit-code -- docs/eval/coord
+```
+
+The fast run uses the first two windows per repository and two of the eight seeds, retaining every worker count and arm. The held-out command took 9 min 4 s here, including fetch and indexing. The fast command took 55 s. Installation is additional.
+
+**Held-out means per eight-task schedule, with 95% intervals.** Direct and indirect are counts of distinct overlapping task pairs. Violations count prerequisite edges. Makespan is elapsed simulated ticks. Idle is unused worker-ticks, including time waiting on warnings. Bare zeros abbreviate 0.00 [0.00, 0.00].
+
+Each repository contributes 64 tasks and 192 paired cases. Across 672 distinct within-window task pairs, 205 share a path and 121 have a verified graph link. The order metric has 239 declared edges. Every case contributes to every mean, including windows with zero eligible pairs. All 121 published indirect witnesses are extracted imports. Eleven witnesses also have a co-change in their confirmation block.
+
+| Repository | Arm | Direct | Indirect | Order violations | Makespan | Idle |
+|---|---|---:|---:|---:|---:|---:|
+| pallets/flask | git | 3.48 [1.81, 5.36] | 1.48 [0.51, 2.76] | 7.92 [5.28, 10.43] | 8.11 [7.82, 8.42] | 3.12 [2.81, 3.47] |
+| pallets/flask | locks | 0 | 0.49 [0.15, 0.86] | 6.23 [4.17, 8.14] | 11.20 [9.09, 13.64] | 13.11 [6.77, 20.32] |
+| pallets/flask | full | 0 | 0 | 0 | 14.47 [12.11, 17.08] | 23.40 [16.09, 31.11] |
+| pallets/flask | no_deps | 0 | 0 | 5.98 [3.99, 7.77] | 12.04 [9.79, 14.59] | 15.77 [8.99, 23.48] |
+| pallets/flask | no_impact | 0 | 0.01 [0.00, 0.03] | 0 | 14.30 [11.77, 16.96] | 22.90 [15.19, 30.78] |
+| encode/httpx | git | 2.58 [2.02, 3.13] | 1.43 [0.77, 2.31] | 4.23 [3.48, 5.26] | 8.37 [8.03, 8.72] | 3.43 [2.99, 3.81] |
+| encode/httpx | locks | 0 | 0.94 [0.55, 1.39] | 3.37 [2.71, 4.21] | 9.99 [9.11, 11.02] | 8.96 [6.53, 11.66] |
+| encode/httpx | full | 0 | 0 | 0 | 12.37 [10.99, 13.83] | 16.71 [12.86, 20.95] |
+| encode/httpx | no_deps | 0 | 0 | 3.18 [2.50, 3.99] | 11.29 [10.26, 12.32] | 13.13 [10.44, 15.99] |
+| encode/httpx | no_impact | 0 | 0.66 [0.17, 1.29] | 0 | 11.56 [10.19, 13.26] | 14.24 [10.22, 19.16] |
+| sindresorhus/ky | git | 3.72 [2.47, 5.08] | 2.58 [1.22, 4.11] | 8.31 [6.48, 10.17] | 8.20 [7.81, 8.53] | 3.73 [3.52, 3.93] |
+| sindresorhus/ky | locks | 0 | 1.43 [0.55, 2.56] | 7.02 [5.43, 8.65] | 10.58 [9.24, 12.02] | 11.71 [8.10, 15.64] |
+| sindresorhus/ky | full | 0 | 0 | 0 | 15.60 [12.56, 18.68] | 27.18 [18.57, 35.72] |
+| sindresorhus/ky | no_deps | 0 | 0 | 6.68 [5.26, 8.10] | 12.34 [10.24, 14.45] | 17.19 [11.18, 23.40] |
+| sindresorhus/ky | no_impact | 0 | 0.31 [0.00, 0.74] | 0 | 15.14 [12.32, 17.92] | 25.78 [17.69, 33.79] |
+
+| Ablation (paired difference) | direct | indirect | violations | makespan | idle |
+|---|---:|---:|---:|---:|---:|
+| no_deps − full | 0 | 0 | 5.28 [4.37, 6.09] | -2.26 [-3.12, -1.38] | -7.07 [-9.69, -4.38] |
+| no_impact − full | 0 | 0.33 [0.11, 0.59] | 0 | -0.48 [-0.87, -0.16] | -1.46 [-2.62, -0.51] |
+
+| Parallelism cost (paired difference) | makespan | idle | throughput |
+|---|---:|---:|---:|
+| locks − git | 2.36 [1.52, 3.32] | 7.83 [5.16, 10.85] | -0.22 [-0.29, -0.16] |
+| full − locks | 3.56 [2.58, 4.46] | 11.17 [8.19, 13.88] | -0.21 [-0.25, -0.16] |
+
+**How to read the ablations and cost.** Git takes the first task in a seeded shuffle. Locks takes the first task with every exact path free. All three AgentBoard arms call the production scheduler on an in-memory Relate board. Full uses the `take_next` transaction to choose a ready task and claim its paths. The simulated worker holds those claims and delays edits until the holders named by one-hop warnings finish. `no_deps` omits prerequisite edges from the board and keeps that warning policy. `no_impact` keeps the task graph and ignores warnings. The paired differences above average over all three repositories. Throughput is eight divided by makespan, calculated in each replay and then averaged.
+
+**What counts.** Each repository contributes 16 disjoint blocks of 16 first-parent commits ending at a pinned release. The first eight blocks form the older split. All policy choices were fixed before scoring the newer split. In each block, the first eight commits supply tasks and the next eight supply confirmation evidence. `index_code` reads the Git index at the parent of the first task. A prerequisite links a task to the most recent earlier writer in its window for each shared path or path that co-changed at least twice in the preceding 32 commits. Each task declares its complete first-parent diff, including docs, tests and both sides of renames. Empty diffs and merges stay in the denominator.
+
+A direct collision requires a shared path during overlapping edits. An indirect collision requires distinct paths linked by a one-hop import or cross-file call in that snapshot, plus either `EXTRACTED` confidence or a later confirmation commit changing both paths. Each task pair counts at most once in each category. A dependency violation occurs when editing starts before a prerequisite finishes, even if the two edits never overlap. The raw data includes file paths, SHAs, eligible pairs, witnesses and every edit interval. [Window example](docs/eval/coord/newer-flask-08.json) · [Held-out summary](docs/eval/coord/newer-summary.json) · [Older summary](docs/eval/coord/older-summary.json)
+
+**Uncertainty and limits.** The 95% percentile bootstrap uses 2,000 draws. Within a window it resamples seeds, keeping the three worker counts together. Repository intervals resample whole windows. Pooled intervals resample windows within each repository, keeping arms paired. Eight windows per repository give limited precision, and neighboring windows can be correlated. The file sets and inferred prerequisites are supplied in advance. Uniform random durations of one to four ticks stand in for editing time, and agents always honor the selected warnings. Zero collisions under these assumptions measures enforcement. Actual merge conflicts, semantic breakage, incomplete declarations, rework, and developer time saved remain unmeasured.
+
+One Flask case illustrates the cost. At seed 2973260060 with two workers, waiting on warnings increased makespan from 11 to 15 ticks. Both schedules recorded zero verified indirect collisions. [Inspect the paired traces](docs/eval/coord/newer-flask-10.json) · [Detailed report](docs/eval/coord/REPORT.md)
+
 ## How it uses Relate
 
 **In short:** AgentBoard's state is a graph, and agents need to ask graph questions about it: *which ready task has all its dependencies done and no claimed files?*, *what decisions touched this file, and were they superseded?*, *which task needs an interface nobody provides?* Relate gives us those as Cypher queries plus native vector search in one embedded store, with no database server to run. It lives in the repo as diffable JSON, so the agents' coordination history ships and reviews with the code it produced.
