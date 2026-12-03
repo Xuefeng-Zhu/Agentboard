@@ -72,7 +72,7 @@ Window files record ordered task SHAs, parent SHAs, exact files, 32 context comm
 
 For each seed, the shuffled priority and per-task durations are reused at all three worker counts. Each trace row contains the worker number, acquisition tick, edit-start tick and finish tick, in task-index order. Editing occupies the half-open interval from start to finish. Finishing tasks release their claims before workers acquire new tasks at the same tick. The baseline schedulers use an uncoordinated queue or an exact-path lock set. All three AgentBoard arms run the production plan, acquisition, and completion transactions on the historical Relate graph. A warning wait consumes worker capacity and keeps claims live. The fixed board clock keeps leases valid throughout each replay. Idle equals worker count × makespan minus editing ticks. Throughput equals eight divided by makespan. Each estimates array contains the mean, lower bound and upper bound.
 
-In Flask window 10, seed 2973260060 with two workers, the full arm spent seven worker-ticks waiting on warnings. Its makespan was 15 ticks and idle was nine worker-ticks. Ignoring warnings yielded 11 ticks and one idle worker-tick. Both runs had zero direct collisions, verified indirect collisions and order violations. [Raw case](docs/eval/coord/newer-flask-10.json)
+In Flask window 10, seed 2973260060 with two workers, the full arm spent seven worker-ticks waiting on warnings. Its makespan was 15 ticks and idle was nine worker-ticks. Ignoring warnings yielded 11 ticks and one idle worker-tick. Both runs had zero direct collisions, verified indirect collisions and order violations. [Raw case](newer-flask-10.json)
 
 ## Interpretation
 
@@ -93,4 +93,4 @@ agentboard eval coord --fast --output /tmp/agentboard-coord-fast
 git diff --exit-code -- docs/eval/coord
 ```
 
-The held-out command took 9 min 4 s here, including fetch and indexing. The fast command took 55 s. Installation is additional. Runs used Python 3.12.16, Relate 1.5.0 and tree-sitter 0.26.1 on Linux ARM64. The older and newer runs shared the machine. [Newer summary](docs/eval/coord/newer-summary.json) · [Older summary](docs/eval/coord/older-summary.json)
+The held-out command took 9 min 4 s here, including fetch and indexing. The fast command took 55 s. Installation is additional. Runs used Python 3.12.16, Relate 1.5.0 and tree-sitter 0.26.1 on Linux ARM64. The older and newer runs shared the machine. [Newer summary](newer-summary.json) · [Older summary](older-summary.json)
