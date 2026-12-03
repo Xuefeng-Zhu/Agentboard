@@ -1,10 +1,54 @@
 # AgentBoard
 
-**Shared coordination graph for parallel coding agents, powered by Relate (embedded Cypher DB) over MCP.**
+AgentBoard gives parallel coding agents a shared place to ask “who owns this file?” and “why was it built this way?” Agents take tasks and claim files in one Relate transaction over MCP. When a session ends, the next agent can recover its work, the relevant decisions and the reasons behind them from the repository.
+
+## Try it in under two minutes
+
+From this checkout in a Python 3.12+ virtual environment, install AgentBoard and run the scripted demo. It starts a local server against a temporary copy of the sample board. Three MCP clients connect without model accounts or API keys.
+
+```bash
+python -m pip install -e .
+python scripts/demo.py
+```
+
+Expected lines from the demo, in order:
+
+```text
+✗ CONFLICT: backend/api/todos.py is held by [claude] on T-3 (Implement CRUD /api/todos endpoints)
+backend=relate_vector_index embedder=hash-256
+T-4 requires items[] from T-3. Click the red dashed edge to inspect.
+T-3 now provides items[]. The conflict is cleared.
+✓ Transferred tasks:  T-3 (Implement CRUD /api/todos endpoints)
+✓ Transferred claims: backend/api/todos.py, backend/schemas.py
+↳ Rejected history:  ['D-1 (superseded by D-3)']
+```
+
+Now ask why the API in the **real day-two run** combined tag filtering with text search:
+
+```bash
+agentboard why linkshelf/api.py --db demo/day2/board
+```
+
+The first result is Antigravity’s run-14 decision `D-28da57ee`. Its rationale starts with “Building on D-b6994e22, D-d21730f7, and D-1298acfa”. The first two IDs identify the day-one API and search decisions. The third identifies the day-two storage filter. These references are mentions in the author’s rationale. The same output shows an explicit `SUPERSEDES` relationship for a separate day-one blocker on this file.
 
 ## Use case
 
-When multiple coding agents (Codex, Claude Code, Antigravity, opencode) work in parallel on the same repository, they share no working state—leading to overlapping file edits, duplicate work, invisible blockers, and lost architectural rationale. AgentBoard exposes a shared coordination graph over MCP so agents can take ready tasks and claim their files atomically with `take_next(agent)`, log and supersede decisions, recall prior rationale semantically with `recall_decisions(query)`, ask `why(path)` before refactoring, trace `whats_blocking_me(agent)`, automatically record git commits via a post-commit hook, and hand off open work cleanly.
+A team building LinkShelf had to agree on a bookmark record, an HTTP response shape and CLI behavior while editing the same working tree. When fresh sessions added tag filtering, they could ask which decisions applied to each file before changing the interface. The recorded work is inspectable locally.
+
+| Recorded session | Agents | Completed tasks | Distinct Git commits linked to tasks | Decisions added | Of those, superseded |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Run 13 · day one · build LinkShelf | 3 | 7 | 8 | 7 | 1 |
+| Run 14 · day two · add tag filtering | 3 | 5 | 5 | 5 | 0 |
+
+Each session lasted about 12 minutes from first client launch to the launcher finishing its wait. The combined store includes one additional, unassigned skeleton commit. Four of the five day-two decisions mention day-one IDs directly. The test decision mentions only day-two IDs. Check the counts, every task-to-commit link and the ID mentions against the shipped evidence:
+
+```bash
+python scripts/verify_demo_claims.py
+```
+
+The final run-14 checkpoint also returns 36 dependent files and symbols for the storage module with `agentboard impact linkshelf/store.py --db demo/day2/board`. The seeds, prompts, launcher timings and full Git history are included with the checkpoint. [Run 13/14 evidence](demo/day2/)
+
+**Run 8** is an older recording of the initial build. It finished seven tasks and logged four decisions. Its store predates the commit-hook fix and contains six distinct revisions from seven task commits. Git commit `6693e33` is missing, `38affc7` appears in short and full form, and `1804e0d` is linked to both T-3 and T-4. [Run-8 Git log](demo/realrun/commits.txt) · [Run-8 recording](demo/realrun/agentboard-realrun.mp4)
 
 ## How it uses Relate
 
@@ -22,7 +66,7 @@ When multiple coding agents (Codex, Claude Code, Antigravity, opencode) work in 
   - **Code dependencies** include `(File)-[:IMPORTS]->(File)`, `(File)-[:DEFINES]->(Symbol)`, and `(Symbol)-[:CALLS]->(Symbol)`. Each edge records its confidence and extraction or resolution method.
   - **Relationships:** `(Task)-[:PROVIDES|REQUIRES {fields, agent, at}]->(Interface)`, `(Agent)-[:CLAIMS {file_path, since, expires_at, task_id}]->(File)`, `(Task)-[:ASSIGNED_TO]->(Agent)`, `(Task)-[:DEPENDS_ON]->(Task)`, `(Task)-[:TOUCHES]->(File)`, `(Agent)-[:DECIDED]->(Decision)-[:ABOUT]->(File|Task|Symbol)`, `(Decision)-[:SUPERSEDES]->(Decision)`, `(Task)-[:PRODUCED]->(Commit)-[:TOUCHES]->(File)`, `(Agent)-[:HANDED_OFF {at, note}]->(Agent)`
 
-## Quickstart in your own repository
+## Setup and run in your own repository
 
 Install AgentBoard with Python 3.12 or later by running `pip install -e .` from this checkout. In the Git repository you want to explore, run
 
@@ -39,7 +83,7 @@ By default `agentboard serve` listens on `http://127.0.0.1:8765/`:
 
 ## Browser dashboard
 
-AgentBoard ships with a zero-build, dark-theme live browser dashboard served directly from `agentboard serve` (and `agentboard dashboard`) alongside `/mcp`:
+The live dashboard defaults to Light Minimal. Both `agentboard serve` and `agentboard dashboard` serve it alongside `/mcp`. To watch the scripted demo with the dashboard, run `python scripts/demo.py --dashboard --slow`.
 
 ```bash
 # Start the server + dashboard (or connect to an already running server)
@@ -64,31 +108,6 @@ Read-only HTTP JSON endpoints (all serialized onto the single DB thread):
 - `GET /api/recall?q=<query>&k=5` — native Relate vector search + 1-hop graph expansion with similarity scores.
 - `GET /api/events?since=<seq|ts>` — persisted append-only `Event` feed (`claim`, `conflict`, `contract`, `release`, `reclaim`, `decision`, `handoff`, `commit`, `task`, `take_next`).
 
-### Real 3-agent run (unscripted)
-
-[`demo/realrun/agentboard-realrun.mp4`](demo/realrun/agentboard-realrun.mp4) (1:51, 3x speed, voiceover) shows three different coding agent CLIs (Codex, Antigravity on Gemini 4 Neon, and opencode on GLM-5.3) building a small bookmark app, `linkshelf`, in one shared working tree, coordinated only through AgentBoard over MCP. Nothing is scripted: each agent got the same prompt ([`agent-prompt.md`](demo/realrun/agent-prompt.md)) and looped on `take_next`.
-
-- 7 tasks with dependencies, finished in about 5 minutes, with 7 commits split across all three agents ([`commits.txt`](demo/realrun/commits.txt)). The committed run-8 store predates the race fix. Its hook linked 6 of the 7 commits after two agents committed in the same second. The hook now recovers missed commits from first-parent history.
-- 4 design decisions logged, 8 interface contracts declared, and one real contract conflict (opencode's CLI search) that was flagged and cleared.
-- Zero file collisions; all tests pass.
-- The resulting Relate store is committed at [`demo/realrun/board`](demo/realrun/board). Open it with `agentboard status --db demo/realrun/board` or point the dashboard at it.
-
-Reproduce it with `demo/realrun/run.sh <empty linkshelf repo>` (see the script header for the CLIs it needs).
-
-### End-to-end 3-agent demo (scripted)
-
-Run the scripted end-to-end demo (`scripts/demo.py`), which boots `agentboard serve` in a subprocess against a temp copy of `.agentboard/board` and drives three live MCP HTTP clients (`claude`, `codex`, `gemini`) through claim conflict + alternatives, `whats_blocking_me`, `log_decision`, semantic `recall_decisions`, a scripted contract mismatch and fix, and agent crash `handoff`:
-
-```bash
-# Fast terminal run
-python scripts/demo.py
-
-# Screen-recording mode (terminal + browser dashboard side by side)
-python scripts/demo.py --dashboard --slow
-```
-
-`--slow` pauses ~2.5s between steps so each conflict flash, new decision node, and handoff transfer is clearly visible in the browser, and `--dashboard` prints the live dashboard URL and keeps the server alive at the end until Ctrl-C.
-
 ### CLI commands
 
 | Command | Description |
@@ -99,6 +118,7 @@ python scripts/demo.py --dashboard --slow
 | `agentboard path SOURCE TARGET [--max-hops N] [--db PATH] [--json]` | Trace shortest directed dependency paths with evidence for each hop. |
 | `agentboard init [--db PATH]` | Initialize a Relate JSON directory store at `.agentboard/board`. |
 | `agentboard seed-demo --db /tmp/agentboard-demo [--reset]` | Seed a separate 3-agent demo board with 30-day claims. `--reset` clears the graph before seeding. |
+| `agentboard why PATH [--db PATH] [--json]` | Read file decisions and rationale, newest first. JSON includes tasks, commits, claims and related decisions. |
 | `agentboard status [--json] [--db PATH]` | Read-only board summary (safe to run alongside `agentboard serve`). |
 | `agentboard next --agent NAME [--db PATH]` | Take a ready task and claim its files. Prints the scheduler result as JSON and uses the local MCP server when it owns the store. |
 | `agentboard serve [--host HOST] [--port PORT] [--path PATH] [--db PATH] [--repo REPO] [--lease-seconds N]` | Run the MCP streamable-HTTP server and live browser dashboard owning the single writer connection. |
@@ -221,4 +241,14 @@ url = "http://127.0.0.1:8765/mcp"
 
 ## Where the data lives
 
-All coordination state lives in `.agentboard/board` (a Relate JSON directory store containing `graph.json`, `manifest.json`, `.relate/schema/schema.cypher`, `wal/`, and lock markers). It is intentionally tracked in git rather than ignored.
+The default board is a Relate JSON directory at `.agentboard/board`. Each shipped checkpoint contains `graph.json`, `manifest.json` and `.relate/schema/schema.cypher`. The working database also uses a write-ahead log and process markers. When the markers are absent from a shipped checkpoint, AgentBoard initializes a temporary copy and opens it read-only.
+
+From the AgentBoard checkout, inspect the scripted sample, run 8, and the cumulative run-13/14 checkpoint respectively:
+
+```bash
+agentboard status --db .agentboard/board
+agentboard status --db demo/realrun/board
+agentboard status --db demo/day2/board
+```
+
+`scripts/verify_fresh_clone.sh` clones the current commit into a temporary directory, installs it, and exercises these reads and the demo.
