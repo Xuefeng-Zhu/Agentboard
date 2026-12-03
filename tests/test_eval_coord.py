@@ -40,3 +40,17 @@ def test_collision_counts_pairs_once_and_excludes_touching_interval_boundaries()
     evidence = {"direct": [{"pair": [0, 1]}, {"pair": [1, 2]}], "indirect": []}
     assert score(trace, 2, [[0, 1], [1, 2]], evidence) == dict(
         direct=1, indirect=0, violations=1, makespan=3, idle=1, overlapping_pairs=1, warning_wait=0, throughput=1.0)
+
+
+def test_exact_locks_allow_reverse_order_and_admit_disjoint_work():
+    tasks = [{"sha": str(i), "files": [p]} for i, p in enumerate(["a", "a", "b"])]
+    deps = [[0, 1]]
+    evidence = {"direct": [{"pair": [0, 1]}], "indirect": []}
+    with new_board() as board:
+        outcomes = {arm: score(schedule(board, arm, tasks, deps, [1, 0, 2], [2] * 3, 3),
+                               3, deps, evidence) for arm in ("git", "locks", "no_deps", "full")}
+    assert outcomes["git"]["direct"] == 1
+    assert outcomes["locks"] == outcomes["no_deps"]
+    assert (outcomes["locks"]["direct"], outcomes["locks"]["violations"]) == (0, 1)
+    assert outcomes["full"]["violations"] == 0
+    assert outcomes["full"]["overlapping_pairs"] == 1
