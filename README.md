@@ -11,6 +11,8 @@ python -m pip install -e .
 python scripts/demo.py
 ```
 
+For a slow first run, raise the 60-second startup timeout with `python scripts/demo.py --startup-timeout 120` or set `AGENTBOARD_DEMO_STARTUP_TIMEOUT=120`.
+
 Expected lines from the demo, in order:
 
 ```text

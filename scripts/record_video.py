@@ -92,7 +92,9 @@ async def assert_no_error_state(page: Page, step_label: str) -> None:
         raise RuntimeError(f"[{step_label}] Error visible in search panel: {search_text}")
 
 
-async def record_demo(output_mp4: Path) -> dict[str, Any]:
+async def record_demo(
+    output_mp4: Path, startup_timeout: float = demo_mod.DEFAULT_STARTUP_TIMEOUT,
+) -> dict[str, Any]:
     ffmpeg_exe = find_ffmpeg()
     source_board = REPO_ROOT / ".agentboard" / "board"
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
@@ -112,7 +114,7 @@ async def record_demo(output_mp4: Path) -> dict[str, Any]:
         dashboard_url = f"{base_url}/?demo=1"
 
         os.environ.setdefault("AGENTBOARD_DISPLAY_PATH", ".agentboard/board")
-        proc = demo_mod.start_demo_server(tmp_board, host="127.0.0.1", port=port)
+        proc = demo_mod.start_demo_server(tmp_board, port=port, timeout=startup_timeout)
         try:
             async with httpx2.AsyncClient(trust_env=False, timeout=10.0) as http:
                 # Set intro caption BEFORE opening the page so frame 1 is never blank
@@ -356,6 +358,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Record the AgentBoard 1080p demo video with Playwright + ffmpeg.",
     )
+    demo_mod.add_startup_timeout(parser)
     parser.add_argument(
         "--output",
         type=Path,
@@ -368,7 +371,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     print("Recording AgentBoard demo video at 1920x1080...", flush=True)
-    info = asyncio.run(record_demo(args.output))
+    info = asyncio.run(record_demo(args.output, args.startup_timeout))
     print(f"Done: {json.dumps(info, indent=2)}", flush=True)
     return 0
 

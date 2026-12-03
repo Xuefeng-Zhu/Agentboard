@@ -11,6 +11,8 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
+import os
 import shutil
 import signal
 import socket
@@ -18,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections import deque
 from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import Any
@@ -45,6 +48,24 @@ AGENT_COLORS = {
     "codex": CYAN,
     "gemini": YELLOW,
 }
+
+DEFAULT_STARTUP_TIMEOUT = 60.0
+
+
+def add_startup_timeout(parser: argparse.ArgumentParser) -> None:
+    def seconds(value: str) -> float:
+        timeout = float(value)
+        if not math.isfinite(timeout) or timeout <= 0:
+            raise argparse.ArgumentTypeError("expected a positive, finite number of seconds")
+        return timeout
+
+    parser.add_argument(
+        "--startup-timeout",
+        metavar="SECONDS",
+        type=seconds,
+        default=os.getenv("AGENTBOARD_DEMO_STARTUP_TIMEOUT", DEFAULT_STARTUP_TIMEOUT),
+        help="Seconds to wait for the server (default: AGENTBOARD_DEMO_STARTUP_TIMEOUT or 60).",
+    )
 
 
 def _badge(agent: str) -> str:
@@ -74,15 +95,25 @@ def free_port(preferred: int | None = None) -> int:
         return int(sock.getsockname()[1])
 
 
-def wait_for_port(host: str, port: int, timeout: float = 10.0) -> None:
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+def wait_for_port(host: str, port: int, proc: subprocess.Popen[str], timeout: float) -> None:
+    started = time.monotonic()
+    reported = False
+    while True:
+        code = proc.poll()
+        if code is not None:
+            raise RuntimeError(f"AgentBoard server exited with code {code} during startup")
+        elapsed = time.monotonic() - started
+        if elapsed >= 5 and not reported:
+            print(f"waiting for AgentBoard server... ({int(elapsed)}s)", flush=True)
+            reported = True
+        remaining = timeout - elapsed
+        if remaining <= 0:
+            raise RuntimeError(f"Timed out after {timeout:g}s waiting for AgentBoard server on {host}:{port}")
         try:
-            with socket.create_connection((host, port), timeout=0.2):
+            with socket.create_connection((host, port), timeout=min(0.2, remaining)):
                 return
         except OSError:
-            time.sleep(0.05)
-    raise RuntimeError(f"AgentBoard server did not become ready on {host}:{port} within {timeout}s")
+            time.sleep(min(0.05, remaining))
 
 
 def prepare_temp_board(source_board: Path, target_board: Path) -> Path:
@@ -105,32 +136,32 @@ def start_demo_server(
     *,
     host: str = "127.0.0.1",
     port: int,
-    timeout: float = 10.0,
+    timeout: float = DEFAULT_STARTUP_TIMEOUT,
 ) -> subprocess.Popen[str]:
     """Spawn `agentboard serve` against `board_path` and wait until it listens."""
-    proc = subprocess.Popen(
-        [
-            sys.executable,
-            "-m",
-            "agentboard.cli",
-            "serve",
-            "--db",
-            str(board_path),
-            "--host",
-            host,
-            "--port",
-            str(port),
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
-    try:
-        wait_for_port(host, port, timeout=timeout)
-    except Exception:
-        stop_demo_server(proc)
-        raise
-    return proc
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as log:
+        proc = subprocess.Popen(
+            [
+                sys.executable, "-u", "-m", "agentboard.cli", "serve",
+                "--db", str(board_path),
+                "--host", host,
+                "--port", str(port),
+            ],
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        try:
+            wait_for_port(host, port, proc, timeout)
+        except RuntimeError as exc:
+            stop_demo_server(proc)
+            log.seek(0)
+            tail = "".join(deque(log, maxlen=40)).rstrip()
+            raise RuntimeError(f"{exc}\nServer output (last 40 lines):\n{tail or '(no output)'}") from None
+        except BaseException:
+            stop_demo_server(proc)
+            raise
+        return proc
 
 
 def stop_demo_server(proc: subprocess.Popen[str]) -> None:
@@ -394,6 +425,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Run the 3-agent AgentBoard live MCP demo.",
     )
+    add_startup_timeout(parser)
     parser.add_argument(
         "--slow",
         action="store_true",
@@ -431,7 +463,7 @@ def main(argv: list[str] | None = None) -> int:
         dashboard_url = f"http://127.0.0.1:{port}/"
         mcp_url = f"http://127.0.0.1:{port}/mcp"
 
-        proc = start_demo_server(tmp_board, host="127.0.0.1", port=port)
+        proc = start_demo_server(tmp_board, port=port, timeout=args.startup_timeout)
         try:
             if args.dashboard:
                 print(
