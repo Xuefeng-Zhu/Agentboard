@@ -6,7 +6,7 @@ from statistics import fmean
 
 from .replay import ARMS
 
-METRICS = ("direct", "indirect", "violations", "makespan", "idle", "overlapping_pairs", "warning_wait")
+METRICS = ("direct", "indirect", "violations", "makespan", "idle", "overlapping_pairs", "warning_wait", "throughput")
 DRAWS = 2000
 
 
@@ -53,8 +53,19 @@ def summarize_window(runs):
     return estimates([units])
 
 
-def window_mean(window):
-    return {arm: averages([run["arms"][arm]["metrics"] for run in window["runs"]]) for arm in ARMS}
+def summarize(groups):
+    """Combine seeds/K within window before resampling windows within repository."""
+    means = [[{arm: averages([r["arms"][arm]["metrics"] for r in case["runs"]]) for arm in ARMS}
+              for case in group] for group in groups]
+    cases = [case for group in groups for case in group]
+    paired_runs = sum(len(c["runs"]) for c in cases)
+    counts = dict(windows=len(cases), tasks=sum(len(c["tasks"]) for c in cases),
+                  paired_runs=paired_runs, arm_runs=paired_runs * len(ARMS),
+                  task_pairs=sum(len(c["tasks"]) * (len(c["tasks"]) - 1) // 2 for c in cases),
+                  direct_pairs=sum(len(c["evidence"]["direct"]) for c in cases),
+                  verified_indirect_pairs=sum(len(c["evidence"]["indirect"]) for c in cases),
+                  prerequisite_edges=sum(len(c["dependencies"]) for c in cases))
+    return dict(counts=counts, **estimates(means))
 
 
 def markdown(report):
@@ -68,7 +79,7 @@ def markdown(report):
             print("|", repo, "|", arm, "|", " | ".join(cell(metrics[m]) for m in METRICS[:5]), "|")
     for title, pairs, metrics in [
         ("Ablation", ["no_deps-full", "no_impact-full"], METRICS[:5]),
-        ("Parallelism cost", ["locks-git", "full-locks"], ("makespan", "idle", "overlapping_pairs")),
+        ("Parallelism cost", ["locks-git", "full-locks"], ("makespan", "idle", "throughput")),
     ]:
         print(f"\n| {title} (paired difference) | " + " | ".join(metrics) + " |")
         print("|---|" + "---:|" * len(metrics))

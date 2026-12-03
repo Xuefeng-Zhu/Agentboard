@@ -93,4 +93,4 @@ def score(trace, k, deps, evidence):
                 indirect=sum(tuple(e["pair"]) in overlap for e in evidence["indirect"]),
                 violations=sum(trace[p][3] > trace[q][2] for p, q in deps),
                 makespan=span, idle=k * span - effort, overlapping_pairs=len(overlap),
-                warning_wait=sum(row[2] - row[1] for row in trace))
+                warning_wait=sum(row[2] - row[1] for row in trace), throughput=len(trace) / span)

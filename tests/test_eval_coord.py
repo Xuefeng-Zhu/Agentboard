@@ -39,4 +39,4 @@ def test_collision_counts_pairs_once_and_excludes_touching_interval_boundaries()
     trace = [[0, 0, 0, 2], [1, 0, 0, 2], [0, 2, 2, 3]]
     evidence = {"direct": [{"pair": [0, 1]}, {"pair": [1, 2]}], "indirect": []}
     assert score(trace, 2, [[0, 1], [1, 2]], evidence) == dict(
-        direct=1, indirect=0, violations=1, makespan=3, idle=1, overlapping_pairs=1, warning_wait=0)
+        direct=1, indirect=0, violations=1, makespan=3, idle=1, overlapping_pairs=1, warning_wait=0, throughput=1.0)

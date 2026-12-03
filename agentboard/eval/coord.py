@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 
 from . import history
 from .replay import ARMS, new_board, scenario, schedule, score
-from .summary import estimates, markdown, summarize_window, window_mean
+from .summary import markdown, summarize, summarize_window
 
 SEEDS = 8
 
@@ -51,7 +51,7 @@ def evaluate(repo, slug, split, fast, out, prefix):
                         dependencies=deps, evidence=evidence, estimates=summarize_window(runs), runs=runs)
             filename = f"{prefix}-{slug.split('/')[1]}-{window:02}.json"
             write_window(out / filename, case)
-            windows.append(window_mean(case))
+            windows.append(case)
             print(f"{slug} {split} window {window}: {len(runs)} paired cases", file=sys.stderr, flush=True)
     return windows
 
@@ -66,8 +66,8 @@ def run(args):
                   for slug in history.REPOS}
     report = dict(split=split, fast=args.fast, windows=sum(map(len, groups.values())),
                   seeds=2 if args.fast else SEEDS, agents=[2, 3, 4],
-                  repositories={slug: estimates([windows]) for slug, windows in groups.items()},
-                  pooled=estimates(list(groups.values())))
+                  repositories={slug: summarize([windows]) for slug, windows in groups.items()},
+                  pooled=summarize(list(groups.values())))
     (out / f"{prefix}-summary.json").write_text(json.dumps(report, indent=2) + "\n")
     markdown(report)
     return 0
