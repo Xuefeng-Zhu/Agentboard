@@ -1220,9 +1220,16 @@ class Board:
         target = _file_path(path_or_symbol)
         with self._tx(write=False):
             result = {"target": target, **codegraph.dependents(self._conn, target, min_confidence)}
+            result["decisions_on_dependents"] = []
             if result["status"] != "ok":
                 return result
             hits = result["dependents"]
+            if hits:
+                neighbors = self._decisions_via_code(
+                    result["path"], 3, dependents_only=True, min_confidence=min_confidence,
+                    symbol=None if target == result["path"] else result["symbols"][0],
+                )
+                result["decisions_on_dependents"] = [d for d in neighbors if d["active"]][:3]
             paths = self._stored_paths(sorted({result["path"], *(h["path"] for h in hits)}))
             symbols = result["symbols"] + [h["id"] for h in hits if h["kind"] == "symbol"]
             params = {"paths": paths, "symbols": symbols, "now": fmt_ts(self._clock())}
@@ -1563,8 +1570,64 @@ class Board:
             "supersedes": supersedes,
         }
 
-    def why(self, path: str) -> dict[str, Any]:
-        """Explain why a file is the way it is: decisions (with agents), commits, claim, and tasks."""
+    def _decisions_via_code(
+        self, path: str, depth: int, *, dependents_only: bool = False,
+        min_confidence: str | None = None, symbol: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Find one shortest directed import or call receipt per decision in the read transaction."""
+        seeds = ("MATCH (root:Symbol {id: $symbol})" if symbol else
+                 "MATCH (root) WHERE (root:File OR root:Symbol) AND root.path IN $paths")
+        edges = f"[:IMPORTS|CALLS*1..{depth}]"
+        walks = [f"WITH root MATCH p=(root)<-{edges}-(hit) RETURN p, hit, 'dependent' AS direction"]
+        if not dependents_only:
+            walks.append(f"WITH root MATCH p=(root)-{edges}->(hit) RETURN p, hit, 'dependency' AS direction")
+
+        # A call reaches a specific symbol and its owning file. Other symbols in
+        # that file may have unrelated decisions and need their own call receipt.
+        allowed = None
+        if min_confidence is not None:
+            allowed = list(codegraph.CONFIDENCE[codegraph.CONFIDENCE.index(min_confidence):])
+        rows = self._conn.execute(f"""
+            {seeds}
+            CALL {{ {' UNION ALL '.join(walks)} }}
+            WITH root, p, hit, direction
+            WHERE hit <> root AND ($symbol IS NOT NULL OR NOT hit.path IN $paths)
+              AND ($allowed IS NULL OR all(r IN relationships(p) WHERE r.confidence IN $allowed))
+            CALL {{
+                WITH hit RETURN hit AS subject
+                UNION ALL
+                WITH hit
+                UNWIND [hit.path] + coalesce($aliases[hit.path], []) AS stored_path
+                MATCH (subject:File {{path: stored_path}})
+                WHERE subject <> hit AND NOT stored_path IN $paths
+                RETURN subject
+            }}
+            MATCH (subject)<-[:ABOUT]-(d:Decision)
+            RETURN d.id AS id, d.summary AS summary, d.rationale AS rationale,
+                   hit.path AS file, coalesce(subject.id, subject.path) AS about,
+                   length(p) AS hops, direction,
+                   [r IN relationships(p) | {{source: coalesce(startNode(r).id, startNode(r).path),
+                       target: coalesce(endNode(r).id, endNode(r).path), type: type(r),
+                       confidence: r.confidence, via: r.via}}] AS route,
+                   [(d)-[:SUPERSEDES]->(old:Decision) | old.id] AS supersedes,
+                   [(newer:Decision)-[:SUPERSEDES]->(d) | newer.id] AS superseded_by
+            ORDER BY hops, id, (subject = hit) DESC, file, about, direction,
+                     [n IN nodes(p) | coalesce(n.id, n.path)]
+        """, {"paths": self._stored_paths([path]), "symbol": symbol,
+              "aliases": dict(self._path_aliases), "allowed": allowed})
+        decisions = {}
+        for row in rows.data():
+            if row["id"] not in decisions:
+                row["supersedes"] = sorted(row["supersedes"])
+                row["superseded_by"] = sorted(row["superseded_by"])
+                row["active"] = not row["superseded_by"]
+                decisions[row["id"]] = row
+        return list(decisions.values())
+
+    def why(self, path: str, depth: int = 0) -> dict[str, Any]:
+        """Read a file's history and optionally follow imports and calls to neighboring decisions."""
+        if type(depth) is not int or not 0 <= depth <= 3:
+            raise ValueError("depth must be an integer between 0 and 3")
         path = _file_path(path)
         stored_paths = self._stored_paths([path])
         now_iso = fmt_ts(self._clock())
@@ -1710,7 +1773,7 @@ class Board:
                 if len(related) >= 3:
                     break
 
-            return {
+            result = {
                 "path": path,
                 "decisions": decisions,
                 "related": related,
@@ -1720,6 +1783,12 @@ class Board:
                 "tasks": tasks,
                 "contract_conflicts": contract_conflicts,
             }
+
+            if depth:
+                neighbors = self._decisions_via_code(path, depth)
+                result["related_decisions"] = [d for d in neighbors if d["active"]]
+                result["superseded_related_decisions"] = [d for d in neighbors if not d["active"]]
+            return result
 
     @staticmethod
     def _format_recall_row(row: Any) -> dict[str, Any]:

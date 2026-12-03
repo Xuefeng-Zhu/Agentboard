@@ -211,6 +211,16 @@ def test_server_indexes_empty_board_and_exposes_impact(repo):
         assert result.structured_content == path
         result = client.portal.call(mcp.call_tool, "impact", {"path_or_symbol": "show", "min_confidence": "RESOLVED"})
         assert result.structured_content["dependents"] == []
+        worker.call("log_decision", "alice", "Keep the engine API", "Used by the runner",
+                    about_paths=["pkg/core.py"], decision_id="core")
+        args = {"path": "pkg/use.py"}
+        direct = client.portal.call(mcp.call_tool, "why", args).structured_content
+        assert "related_decisions" not in direct
+        expanded = client.portal.call(mcp.call_tool, "why", {**args, "depth": 1}).structured_content
+        decision, = expanded["related_decisions"]
+        assert decision["id"] == "core" and decision["route"][0]["type"] == "IMPORTS"
+        assert client.get("/api/why", params={**args, "depth": 1}).json() == expanded
+        assert client.get("/api/why", params={**args, "depth": 4}).status_code == 400
 
 
 def test_partial_index_resolves_new_module_and_invalidates_ambiguous_import(repo):
@@ -267,7 +277,11 @@ def test_edge_evidence_and_confidence_filter(repo, monkeypatch, parser):
         hits = {r["id"]: r["confidence"] for r in board.impact("exercise")["dependents"]}
         assert hits == {"extra.py::speculative": "INFERRED", "extra.py::downstream": "INFERRED",
                         "four.py::beyond": "RESOLVED"}
+        board.log_decision("dev", "Keep speculative call", "", about_symbols=["speculative"], decision_id="hint")
+        hint, = board.impact("exercise")["decisions_on_dependents"]
+        assert hint["id"] == "hint" and hint["route"][0]["confidence"] == "INFERRED"
         filtered = board.impact("exercise", min_confidence="RESOLVED")
+        assert filtered["decisions_on_dependents"] == []
         assert [r["id"] for r in filtered["dependents"]] == ["four.py::beyond"]
         assert not filtered["claims"]
         assert not board.impact("exercise", min_confidence="EXTRACTED")["dependents"]
@@ -432,3 +446,82 @@ def test_decision_recall_follows_code_commit_and_import_edges(repo):
         why = board.why("pkg/core.py")
         assert {"symbol", "commit"} == {d["id"] for d in why["decisions"]}
         assert "caller" in {d["id"] for d in why["related"]}
+
+
+def test_why_includes_active_neighbor_decisions_with_shortest_receipts(repo):
+    with Board.open(":memory:") as board:
+        board.index_code(repo=repo)
+        board.log_decision("a", "Old API", "", about_paths=["pkg/use.py"], decision_id="old")
+        board.log_decision("a", "Keep the API", "Clients rely on it", about_paths=["pkg/use.py"],
+                           decision_id="api", supersedes="old")
+        board.log_decision("a", "Keep tick", "", about_symbols=["tick"], decision_id="symbol")
+        board.log_decision("a", "Entry point", "", about_paths=["app.py"], decision_id="entry")
+
+        direct = board.why("app.py")
+        assert direct == board.why("app.py", depth=0)
+        assert set(direct) == {"path", "decisions", "related", "commits", "current_claim",
+                               "co_changes", "tasks", "contract_conflicts"}
+        one = board.why("app.py", depth=1)
+        assert {key: one[key] for key in direct} == direct
+        api, = one["related_decisions"]
+        assert api == dict(id="api", summary="Keep the API", rationale="Clients rely on it",
+                           file="pkg/use.py", about="pkg/use.py", hops=1, direction="dependency",
+                           route=[dict(source="app.py", target="pkg/use.py", type="IMPORTS",
+                                       confidence="RESOLVED", via="import-path")],
+                           active=True, supersedes=["old"], superseded_by=[])
+        old, = one["superseded_related_decisions"]
+        assert (old["id"], old["active"], old["superseded_by"]) == ("old", False, ["api"])
+
+        two = board.why("app.py", 2)["related_decisions"]
+        assert [d["id"] for d in two] == ["api", "symbol"]
+        assert two[1]["hops"] == 2 and two[1]["file"] == "pkg/core.py"
+        assert two[1]["route"] == [
+            dict(source="app.py::main", target="pkg/use.py::run", type="CALLS",
+                 confidence="RESOLVED", via="import-path"),
+            dict(source="pkg/use.py::run", target="pkg/core.py::Engine.tick", type="CALLS",
+                 confidence="RESOLVED", via="import-path"),
+        ]
+        dependents = board.impact("pkg/core.py")["decisions_on_dependents"]
+        assert dependents == board.why("pkg/core.py", 3)["related_decisions"]
+        assert [d["id"] for d in dependents] == ["api", "entry"]
+        assert all(d["direction"] == "dependent" for d in dependents)
+        assert [e["source"] for e in dependents[1]["route"]] == ["pkg/use.py", "app.py"]
+        assert board.why("four.py", 2)["related_decisions"][0]["id"] == "entry"
+        assert [d["id"] for d in board.why("four.py", 3)["related_decisions"]] == ["entry", "api"]
+        for invalid in (-1, 4, 1.5):
+            with pytest.raises(ValueError, match="depth"):
+                board.why("app.py", invalid)
+
+
+def test_why_cli_depth(repo, capsys):
+    db = repo / "board"
+    with Board.open(db) as board:
+        board.index_code(repo=repo)
+        board.log_decision("a", "Use the shared API", "Keep callers compatible", about_paths=["pkg/use.py"],
+                           decision_id="D-api")
+    args = ["why", "app.py", "--db", str(db)]
+    assert main(args) == 0
+    assert capsys.readouterr().out == "No decisions recorded about app.py.\n"
+    assert main(args + ["--depth", "1"]) == 0
+    output = capsys.readouterr().out
+    assert "D-api" in output and "Keep callers compatible" in output
+    assert "app.py —IMPORTS [RESOLVED · import-path]→ pkg/use.py" in output
+    assert main(args + ["--depth", "1", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["related_decisions"][0]["id"] == "D-api"
+
+
+def test_why_follows_legacy_import_to_aliased_file_history(tmp_path):
+    db = tmp_path / "board"
+    with Board.open(db) as board:
+        board.log_decision("a", "Legacy policy", "", about_paths=["b.py"], decision_id="old")
+        board.log_decision("a", "Current policy", "", about_paths=["other.py"], supersedes="old",
+                           decision_id="current")
+        with board._tx():
+            board._conn.execute("MATCH (f:File {path:'b.py'}) SET f.path = './b.py'")
+            board._conn.execute("CREATE (:File {path:'a.py'})-[:IMPORTS]->(:File {path:'b.py'})")
+    with Board.open(db, read_only=True) as board:
+        result = board.why("a.py", 1)
+        assert result["related_decisions"] == []
+        old, = result["superseded_related_decisions"]
+        assert old["file"] == "b.py" and old["superseded_by"] == ["current"]
+        assert old["route"] == [dict(source="a.py", target="b.py", type="IMPORTS", confidence=None, via=None)]

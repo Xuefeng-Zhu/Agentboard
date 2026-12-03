@@ -240,9 +240,11 @@ def create_server(
         return await db_worker.acall("code_path", source, target, max_hops)
 
     @mcp.tool()
-    async def why(path: str) -> dict[str, Any]:
-        """Ask why a file is the way it is: returns decisions (with agent & active/superseded status), up to 3 graph-ranked related decisions on other files, commits, active claim, and tasks."""
-        return await db_worker.acall("why", path)
+    async def why(path: str, depth: int = 0) -> dict[str, Any]:
+        """Read file decisions, supersession, ranked recall, commits, claim and tasks.
+        Set depth to 1–3 to include decisions on dependencies and dependents with their import or call routes.
+        """
+        return await db_worker.acall("why", path, depth)
 
     @mcp.tool()
     async def co_changes(path: str) -> list[dict[str, Any]]:
@@ -389,7 +391,10 @@ def create_server(
                 {"error": "Missing required query parameter 'path'"},
                 status_code=400,
             )
-        result = await db_worker.acall("why", path)
+        try:
+            result = await db_worker.acall("why", path, int(request.query_params.get("depth", 0)))
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
         return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
     @mcp.custom_route("/api/recall", methods=["GET"])

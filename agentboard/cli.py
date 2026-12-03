@@ -401,18 +401,34 @@ def _cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_decision_routes(decisions):
+    for decision in decisions:
+        status = "" if decision["active"] else " (superseded by " + ", ".join(decision["superseded_by"]) + ")"
+        unit = "hop" if decision["hops"] == 1 else "hops"
+        print(f"{decision['id']}{status} on {decision['about']} "
+              f"({decision['direction']}, {decision['hops']} {unit})  {decision['summary']}")
+        print(f"  {decision['rationale']}")
+        for edge in decision["route"]:
+            print(f"  {edge['source']} —{edge['type']} "
+                  f"[{edge['confidence'] or 'unknown'} · {edge['via'] or 'unrecorded'}]→ {edge['target']}")
+
+
 def _cmd_why(args: argparse.Namespace) -> int:
     with Board.open(args.db, read_only=True) as board:
-        result = board.why(args.path)
+        result = board.why(args.path, args.depth)
     if args.json:
         print(json.dumps(result, indent=2))
-    elif result["decisions"]:
+        return 0
+    if result["decisions"]:
         for decision in reversed(result["decisions"]):
             status = "active" if decision["active"] else "superseded by " + ", ".join(decision["superseded_by"])
             print(f"{decision['id']} ({decision['agent']}, {status})  {decision['summary']}")
             print(f"  {decision['rationale']}")
     else:
         print(f"No decisions recorded about {args.path}.")
+    if args.depth:
+        _print_decision_routes(result["related_decisions"])
+        _print_decision_routes(result["superseded_related_decisions"])
     return 0
 
 
@@ -499,6 +515,7 @@ def _cmd_impact(args: argparse.Namespace) -> int:
                 print(f"  {label}  {row['path']} — {row['agent']} ({row['task_id'] or 'no task'})")
         for row in result["decisions"]:
             print(f"  {row['id']} on {row['about']} — {row['summary']}")
+        _print_decision_routes(result["decisions_on_dependents"])
     return 0 if result["status"] == "ok" else 1
 
 
@@ -691,6 +708,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     why = sub.add_parser("why", help="Read decisions about a file, most recent first.")
     why.add_argument("path", help="Repository-relative file path.")
+    why.add_argument("--depth", type=int, choices=range(4), default=0,
+                     help="Follow imports and calls up to this many hops in either direction.")
     why.add_argument("--db", type=Path, default=DEFAULT_STORE_PATH)
     why.add_argument("--json", action="store_true", help="Include commits, tasks, claims and related decisions.")
     why.set_defaults(func=_cmd_why)
