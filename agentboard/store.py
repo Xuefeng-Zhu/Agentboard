@@ -6,10 +6,12 @@ import json
 import os
 import posixpath
 import re
+import shutil
+import tempfile
 import uuid
 from collections import defaultdict
 from collections.abc import Callable
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PureWindowsPath
 from typing import Any, Iterator
@@ -132,6 +134,7 @@ class Board:
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._conn = conn
+        self._close = conn.close
         self._read_only = read_only
         self._embedder = embedder if embedder is not None else get_default_embedder()
         self._clock = clock
@@ -193,12 +196,25 @@ class Board:
             if str(parent) not in ("", "."):
                 parent.mkdir(parents=True, exist_ok=True)
             os.environ["RELATE_SNAPSHOT_FORMAT"] = "json"
-        conn = relate.connect(store_path, read_only=read_only)
-        try:
-            return cls(conn, read_only=read_only, embedder=embedder, lease_seconds=lease_seconds, clock=clock)
-        except BaseException:
-            conn.close()
-            raise
+        with ExitStack() as resources:
+            try:
+                conn = relate.connect(store_path, read_only=read_only)
+            except relate.OperationalError as exc:
+                source = Path(store_path)
+                if not (read_only and "read-only open requires an existing database" in str(exc)
+                        and (source / "manifest.json").is_file() and (source / "graph.json").is_file()
+                        and not (source / ".relate.lock").exists()):
+                    raise
+                # Git snapshots omit process markers. Let Relate create them on
+                # a private copy, then give the caller a read-only connection.
+                tmp = resources.enter_context(tempfile.TemporaryDirectory(prefix="agentboard-read-"))
+                copy = shutil.copytree(source, Path(tmp) / "board")
+                relate.connect(str(copy)).close()
+                conn = relate.connect(str(copy), read_only=True)
+            resources.callback(conn.close)
+            board = cls(conn, read_only=read_only, embedder=embedder, lease_seconds=lease_seconds, clock=clock)
+            board._close = resources.pop_all().close
+            return board
 
     @property
     def embedder(self) -> Embedder:
@@ -225,7 +241,7 @@ class Board:
 
     def close(self) -> None:
         """Checkpoint and close the underlying Relate connection."""
-        self._conn.close()
+        self._close()
 
     def __enter__(self) -> "Board":
         return self

@@ -33,3 +33,9 @@ demo/frames/
 # Runtime sidecars next to the committed store (not board data)
 .agentboard/*.server.json
 .agentboard/*.pending.jsonl*
+
+# Relate process markers (store root and WAL, current and legacy engines)
+.relate.lock
+.relate.writer
+.cypherlite.lock
+.cypherlite.writer
