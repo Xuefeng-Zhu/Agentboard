@@ -416,6 +416,19 @@ def _cmd_why(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_recall(args: argparse.Namespace) -> int:
+    with Board.open(args.db, read_only=True) as board:
+        result = board.recall_decisions(args.query, args.k, ranker=args.ranker)
+    if args.json:
+        print(json.dumps(result, indent=2))
+    elif result["results"]:
+        for item in result["results"]:
+            print(f"{item['score']:.4f}  {item['id']}  {item['summary']}")
+    else:
+        print("No decisions found.")
+    return 0
+
+
 async def _call_via_mcp(url: str, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
     async with httpx2.AsyncClient(trust_env=False) as client:
         async with streamable_http_client(url, http_client=client) as streams:
@@ -660,6 +673,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_status.add_argument("--db", default=str(DEFAULT_STORE_PATH), help="Path to directory store.")
     p_status.add_argument("--json", action="store_true", help="Output raw JSON snapshot.")
     p_status.set_defaults(func=_cmd_status)
+
+    recall = sub.add_parser("recall", help="Rank prior decisions using the code graph.")
+    recall.add_argument("query")
+    recall.add_argument("-k", type=int, default=5, help="Number of results.")
+    recall.add_argument("--ranker", choices=("graph", "no_impact", "vector"), default="graph")
+    recall.add_argument("--db", type=Path, default=DEFAULT_STORE_PATH)
+    recall.add_argument("--json", action="store_true", help="Include rationale and graph context.")
+    recall.set_defaults(func=_cmd_recall)
 
     why = sub.add_parser("why", help="Read decisions about a file, most recent first.")
     why.add_argument("path", help="Repository-relative file path.")

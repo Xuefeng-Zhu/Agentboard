@@ -209,8 +209,9 @@ def create_server(
         about_task: str | None = None,
         supersedes: str | None = None,
         about_symbols: list[str] | None = None,
+        about_commit: str | None = None,
     ) -> dict[str, Any]:
-        """Record a decision about paths, indexed symbols (unique names or full IDs), or a task."""
+        """Record a decision about paths, indexed symbols, a task, or a recorded commit SHA."""
         return await db_worker.acall(
             "log_decision",
             agent,
@@ -220,6 +221,7 @@ def create_server(
             about_task=about_task,
             supersedes=supersedes,
             about_symbols=about_symbols,
+            about_commit=about_commit,
         )
 
     @mcp.tool()
@@ -239,7 +241,7 @@ def create_server(
 
     @mcp.tool()
     async def why(path: str) -> dict[str, Any]:
-        """Ask why a file is the way it is: returns decisions (with agent & active/superseded status), up to 3 semantically related decisions on other files, commits, active claim, and tasks."""
+        """Ask why a file is the way it is: returns decisions (with agent & active/superseded status), up to 3 graph-ranked related decisions on other files, commits, active claim, and tasks."""
         return await db_worker.acall("why", path)
 
     @mcp.tool()
@@ -250,7 +252,7 @@ def create_server(
 
     @mcp.tool()
     async def recall_decisions(query: str, k: int = 5) -> dict[str, Any]:
-        """Semantically search decisions by vector similarity and expand 1 hop in Cypher to include agent, files/tasks, supersession status, and commits on those files."""
+        """Rank decisions using semantic similarity, code symbols, touched files and their importers."""
         return await db_worker.acall("recall_decisions", query, k=k)
 
     @mcp.tool()

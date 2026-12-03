@@ -11,7 +11,9 @@ from functools import lru_cache
 from pathlib import Path
 
 CORPUS = Path(__file__).with_name("corpus")
+DEVELOPMENT_REPOS = ("flask", "httpx")
 PINS = {
+    "more-itertools": "4998a257373f36e91edef7324572ed8df10f39d1",
     "flask": "ab8149664182b662453a563161aa89013c806dc9",
     "httpx": "26d48e0634e6ee9cdc0533996db289ce4b430177",
 }

@@ -18,7 +18,7 @@ from typing import Any, Iterator
 
 import relate
 
-from agentboard import codegraph
+from agentboard import codegraph, decision_recall
 from agentboard.embeddings import (
     Embedder,
     cosine_similarity_01,
@@ -1438,6 +1438,7 @@ class Board:
         supersedes: str | None = None,
         decision_id: str | None = None,
         about_symbols: list[str] | None = None,
+        about_commit: str | None = None,
     ) -> dict[str, Any]:
         """Record a design/implementation decision linked to files, tasks, and prior decisions."""
         self.heartbeat(agent)
@@ -1499,6 +1500,14 @@ class Board:
                     MERGE (d)-[:ABOUT]->(s)
                 """, {"id": dec_id, "symbols": symbol_ids})
 
+            if about_commit is not None:
+                linked = self._conn.execute("""
+                    MATCH (d:Decision {id:$id}), (c:Commit {sha:$sha})
+                    MERGE (d)-[:DOCUMENTS]->(c) RETURN c.sha AS sha
+                """, {"id": dec_id, "sha": about_commit}).fetchone()
+                if not linked:
+                    raise ValueError(f"Commit not found: {about_commit}")
+
             if about_task is not None:
                 task_rows = self._conn.execute(
                     """
@@ -1533,6 +1542,7 @@ class Board:
                     "summary": summary,
                     "about_paths": paths,
                     "about_symbols": symbol_ids,
+                    "about_commit": about_commit,
                     "about_task": about_task,
                     "supersedes": supersedes,
                 },
@@ -1542,6 +1552,7 @@ class Board:
         return {
             "id": dec_id,
             "about_symbols": symbol_ids,
+            "about_commit": about_commit,
             "unresolved_symbols": unresolved_symbols,
             "agent": agent,
             "summary": summary,
@@ -1560,8 +1571,15 @@ class Board:
         with self._tx(write=False):
             dec_rows = self._conn.execute(
                 """
-                MATCH (a:Agent)-[:DECIDED]->(d:Decision)-[:ABOUT]->(f:File)
-                WHERE f.path IN $paths
+                CALL {
+                    MATCH (d:Decision)-[:ABOUT]->(n)
+                    WHERE (n:File OR n:Symbol) AND n.path IN $paths RETURN d
+                    UNION
+                    MATCH (d:Decision)-[:DOCUMENTS]->(:Commit)-[:TOUCHES]->(f:File)
+                    WHERE f.path IN $paths RETURN d
+                }
+                MATCH (a:Agent)-[:DECIDED]->(d)
+                WITH DISTINCT a, d
                 OPTIONAL MATCH (d)-[:SUPERSEDES]->(older:Decision)
                 OPTIONAL MATCH (newer:Decision)-[:SUPERSEDES]->(d)
                 RETURN d.id AS id, d.summary AS summary, d.rationale AS rationale,
@@ -1677,9 +1695,8 @@ class Board:
                 query_parts.append(cm["message"])
             query_vec = self._embedder.embed("\n".join(p for p in query_parts if p))
 
-            _, candidates = self._vector_recall_in_tx(
-                query_vec,
-                limit=max(10, len(direct_ids) + 6),
+            _, candidates = self._recall_in_tx(
+                path, query_vec, limit=max(10, len(direct_ids) + 6), ranker="graph"
             )
             related: list[dict[str, Any]] = []
             for item in candidates:
@@ -1705,7 +1722,7 @@ class Board:
             }
 
     @staticmethod
-    def _format_recall_row(row: Any, *, score: float | None = None) -> dict[str, Any]:
+    def _format_recall_row(row: Any) -> dict[str, Any]:
         superseded_by = sorted(_clean_list(row["superseded_by"]))
         raw_commits = [
             {
@@ -1717,13 +1734,12 @@ class Board:
             if isinstance(cm, dict) and cm.get("sha") is not None
         ]
         raw_commits.sort(key=lambda c: (c.get("created_at") or "", c["sha"]))
-        sc = float(row["score"]) if score is None else float(score)
         return {
             "id": row["id"],
             "summary": row["summary"],
             "rationale": row["rationale"],
             "created_at": row["created_at"],
-            "score": round(sc, 4),
+            "score": round(float(row["score"]), 4),
             "agent": row["agent"],
             "about_paths": sorted(_clean_list(row["about_paths"])),
             "about_tasks": sorted(_clean_list(row["about_tasks"])),
@@ -1734,97 +1750,82 @@ class Board:
             "commits": raw_commits,
         }
 
-    def _vector_recall_in_tx(
-        self,
-        query_vec: list[float],
-        limit: int,
-    ) -> tuple[str, list[dict[str, Any]]]:
-        """Run native Relate vector SEARCH + 1-hop expansion, with Python cosine fallback."""
-        if limit <= 0:
-            return "relate_vector_index", []
+    def _decision_vectors_in_tx(self, query_vec, limit):
         try:
-            rows = self._conn.execute(
-                f"""
+            rows = self._conn.execute(f"""
                 MATCH (d:Decision)
                 SEARCH d IN (VECTOR INDEX {DECISION_VECTOR_INDEX} FOR $vec LIMIT $k) SCORE AS score
-                OPTIONAL MATCH (a:Agent)-[:DECIDED]->(d)
-                OPTIONAL MATCH (d)-[:ABOUT]->(f:File)
-                OPTIONAL MATCH (d)-[:ABOUT]->(t:Task)
-                OPTIONAL MATCH (d)-[:SUPERSEDES]->(older:Decision)
-                OPTIONAL MATCH (newer:Decision)-[:SUPERSEDES]->(d)
-                OPTIONAL MATCH (c:Commit)-[:TOUCHES]->(f)
-                WITH d, score, a,
-                     collect(DISTINCT f.path) AS about_paths,
-                     collect(DISTINCT t.id) AS about_tasks,
-                     collect(DISTINCT older.id) AS supersedes,
-                     collect(DISTINCT newer.id) AS superseded_by,
-                     collect(DISTINCT CASE WHEN c IS NOT NULL
-                         THEN {{sha: c.sha, message: c.message, created_at: c.created_at}}
-                         ELSE NULL END) AS raw_commits
-                RETURN d.id AS id,
-                       d.summary AS summary,
-                       d.rationale AS rationale,
-                       d.created_at AS created_at,
-                       score,
-                       a.name AS agent,
-                       about_paths,
-                       about_tasks,
-                       supersedes,
-                       superseded_by,
-                       raw_commits
-                ORDER BY score DESC, d.created_at DESC, d.id ASC
-                """,
-                {"vec": query_vec, "k": int(limit)},
-            ).fetchall()
-            return "relate_vector_index", [self._format_recall_row(r) for r in rows]
+                RETURN d.id AS id, score ORDER BY score DESC, d.created_at DESC, id
+            """, {"vec": query_vec, "k": limit}).fetchall()
+            return "relate_vector_index", rows
         except relate.Error:
-            # Fallback for legacy read-only stores created without the vector index.
-            rows = self._conn.execute(
-                """
+            # Read-only stores created before the vector index can still recall.
+            rows = self._conn.execute("""
                 MATCH (d:Decision)
-                OPTIONAL MATCH (a:Agent)-[:DECIDED]->(d)
-                OPTIONAL MATCH (d)-[:ABOUT]->(f:File)
-                OPTIONAL MATCH (d)-[:ABOUT]->(t:Task)
-                OPTIONAL MATCH (d)-[:SUPERSEDES]->(older:Decision)
-                OPTIONAL MATCH (newer:Decision)-[:SUPERSEDES]->(d)
-                OPTIONAL MATCH (c:Commit)-[:TOUCHES]->(f)
-                WITH d, a,
-                     collect(DISTINCT f.path) AS about_paths,
-                     collect(DISTINCT t.id) AS about_tasks,
-                     collect(DISTINCT older.id) AS supersedes,
-                     collect(DISTINCT newer.id) AS superseded_by,
-                     collect(DISTINCT CASE WHEN c IS NOT NULL
-                         THEN {sha: c.sha, message: c.message, created_at: c.created_at}
-                         ELSE NULL END) AS raw_commits
-                RETURN d.id AS id,
-                       d.summary AS summary,
-                       d.rationale AS rationale,
-                       d.created_at AS created_at,
-                       d.embedding AS embedding,
-                       a.name AS agent,
-                       about_paths,
-                       about_tasks,
-                       supersedes,
-                       superseded_by,
-                       raw_commits
-                """
-            ).fetchall()
-            scored: list[tuple[float, dict[str, Any]]] = []
-            for r in rows:
-                raw_emb = r["embedding"]
-                if raw_emb is not None and len(raw_emb) == len(query_vec):
-                    emb_list = [float(x) for x in raw_emb]
-                else:
-                    emb_list = self._embedder.embed(
-                        decision_embedding_text(r["summary"] or "", r["rationale"] or "")
-                    )
-                sc = cosine_similarity_01(query_vec, emb_list)
-                scored.append((sc, self._format_recall_row(r, score=sc)))
-            scored.sort(key=lambda pair: (-pair[0], pair[1]["created_at"] or "", pair[1]["id"]))
-            return "python_cosine_fallback", [item for _, item in scored[:limit]]
+                RETURN d.id AS id, d.summary AS summary, d.rationale AS rationale,
+                       d.embedding AS embedding, d.created_at AS created_at
+            """).fetchall()
+            scored = []
+            for row in rows:
+                embedding = row["embedding"]
+                if embedding is None or len(embedding) != len(query_vec):
+                    embedding = self._embedder.embed(decision_embedding_text(row["summary"] or "", row["rationale"] or ""))
+                scored.append({"id": row["id"], "created_at": row["created_at"],
+                               "score": cosine_similarity_01(query_vec, embedding)})
+            scored.sort(key=lambda r: (-r["score"], r["created_at"] or "", r["id"]))
+            return "python_cosine_fallback", scored[:limit]
 
-    def recall_decisions(self, query: str, k: int = 5) -> dict[str, Any]:
-        """Semantic search over decisions using Relate's vector index + 1-hop graph expansion."""
+    def _recall_in_tx(self, query, query_vec, limit, ranker):
+        backend, vectors = self._decision_vectors_in_tx(
+            query_vec, limit if ranker == "vector" else MAX_QUERY_LIMIT
+        )
+        if ranker == "vector":
+            ranked = vectors
+        else:
+            ranked = decision_recall.rank(self._conn, query, vectors, impact=ranker == "graph")[:limit]
+        results = self._conn.execute("""
+            UNWIND $items AS item MATCH (d:Decision {id:item.id})
+            OPTIONAL MATCH (a:Agent)-[:DECIDED]->(d)
+            OPTIONAL MATCH (d)-[:ABOUT]->(s:Symbol)
+            WITH d, item, a, collect(DISTINCT s.path) AS symbol_paths
+            OPTIONAL MATCH (d)-[:DOCUMENTS]->(documented:Commit)
+            OPTIONAL MATCH (documented)-[:TOUCHES]->(cf:File)
+            WITH d, item, a, symbol_paths, collect(DISTINCT cf.path) AS commit_paths,
+                 collect(DISTINCT CASE WHEN documented IS NOT NULL THEN
+                     {sha:documented.sha, message:documented.message, created_at:documented.created_at}
+                     ELSE NULL END) AS documented_commits
+            OPTIONAL MATCH (d)-[:ABOUT]->(f:File)
+            OPTIONAL MATCH (d)-[:ABOUT]->(t:Task)
+            OPTIONAL MATCH (d)-[:SUPERSEDES]->(older:Decision)
+            OPTIONAL MATCH (newer:Decision)-[:SUPERSEDES]->(d)
+            OPTIONAL MATCH (c:Commit)-[:TOUCHES]->(f)
+            RETURN d.id AS id, d.summary AS summary, d.rationale AS rationale, d.created_at AS created_at,
+                   item.score AS score, item.position AS position, a.name AS agent,
+                   collect(DISTINCT f.path) AS about_paths, symbol_paths, commit_paths, documented_commits,
+                   collect(DISTINCT t.id) AS about_tasks,
+                   collect(DISTINCT older.id) AS supersedes, collect(DISTINCT newer.id) AS superseded_by,
+                   collect(DISTINCT CASE WHEN c IS NOT NULL
+                        THEN {sha:c.sha, message:c.message, created_at:c.created_at} ELSE NULL END) AS raw_commits
+            ORDER BY position
+        """, {"items": [{"id": row["id"], "score": row["score"], "position": i}
+                        for i, row in enumerate(ranked)]}).fetchall()
+        formatted = []
+        for row in results:
+            item = self._format_recall_row(row)
+            if ranker != "vector":
+                paths = set(item["about_paths"])
+                paths.update(_clean_list(row["symbol_paths"]))
+                paths.update(_clean_list(row["commit_paths"]))
+                item["about_paths"] = sorted(paths)
+                commits = {c["sha"]: c for c in item["commits"] + _clean_list(row["documented_commits"])}
+                item["commits"] = sorted(commits.values(), key=lambda c: (c["created_at"] or "", c["sha"]))
+            formatted.append(item)
+        return backend, formatted
+
+    def recall_decisions(self, query: str, k: int = 5, *, ranker: str = "graph") -> dict[str, Any]:
+        """Rank decisions by vector similarity and weighted code-graph evidence."""
+        if ranker not in ("graph", "no_impact", "vector"):
+            raise ValueError("Unknown decision ranker")
         if not query or not query.strip():
             raise ValueError("Query must be non-empty")
         limit = max(0, min(int(k), MAX_QUERY_LIMIT))
@@ -1832,16 +1833,18 @@ class Board:
             return {
                 "query": query,
                 "k": 0,
+                "ranker": ranker,
                 "backend": "relate_vector_index",
                 "embedder": self._embedder.name,
                 "results": [],
             }
         query_vec = self._embedder.embed(query)
         with self._tx(write=False):
-            backend, results = self._vector_recall_in_tx(query_vec, limit)
+            backend, results = self._recall_in_tx(query, query_vec, limit, ranker)
         return {
             "query": query,
             "k": limit,
+            "ranker": ranker,
             "backend": backend,
             "embedder": self._embedder.name,
             "results": results,

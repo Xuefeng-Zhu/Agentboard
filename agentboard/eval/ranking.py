@@ -85,7 +85,7 @@ def decision_votes(files, about):
 
 
 def board_predictions(board, query, terms, candidates):
-    recall = board.recall_decisions(query, k=SEEDS)
+    recall = board.recall_decisions(query, k=SEEDS, ranker="vector")
     if recall["backend"] != "relate_vector_index":
         raise RuntimeError("Evaluation requires Relate native vector SEARCH")
     vector = [r["id"] for r in recall["results"]]
@@ -124,9 +124,9 @@ def board_predictions(board, query, terms, candidates):
         return ranked(result)
 
     file_lists = {
-        "full": expand(vectors, True),
+        "previous_full": expand(vectors, True),
         "vector_only": ranked(vectors),
-        "no_impact": expand(vectors, False),
+        "previous_no_impact": expand(vectors, False),
         "no_vector": expand(keywords, True),
     }
     lookup = sorted({p for files in file_lists.values() for p in files[:SEEDS]})
@@ -145,6 +145,13 @@ def board_predictions(board, query, terms, candidates):
                 scores[sha] += 1 / rank
             decisions = ranked(scores)
         arms[arm] = {"files": files, "decisions": decisions}
+    # E2b changes decision recall. Both new arms use the original full file list.
+    for arm, ranker in [("full", "graph"), ("no_impact", "no_impact")]:
+        result = board.recall_decisions(query, k=200, ranker=ranker)
+        if result["backend"] != "relate_vector_index":
+            raise RuntimeError("Evaluation requires Relate native vector SEARCH")
+        arms[arm] = {"files": arms["previous_full"]["files"],
+                     "decisions": [row["id"] for row in result["results"]]}
     return arms
 
 

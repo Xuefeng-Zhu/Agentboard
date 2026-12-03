@@ -1494,7 +1494,7 @@
         ? `<span class="score-pill">score ${d.score.toFixed(4)}</span>`
         : "";
     const scoreBar = Number.isFinite(d.score)
-      ? `<div class="score-track" title="Similarity ${d.score.toFixed(4)}"><i style="width:${Math.max(0, Math.min(100, d.score*100))}%"></i></div>` : "";
+      ? `<div class="score-track" title="Recall score ${d.score.toFixed(4)}"><i style="width:${Math.max(0, Math.min(100, d.score*100))}%"></i></div>` : "";
     const statusBadge = isSuperseded
       ? `<span class="badge-superseded">SUPERSEDED${d.superseded_by && d.superseded_by.length ? " by " + escapeHtml(d.superseded_by.join(",")) : ""}</span>`
       : `<span class="badge-active">ACTIVE</span>`;

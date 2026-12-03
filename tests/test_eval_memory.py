@@ -72,8 +72,24 @@ def test_labels_require_specific_evidence_and_report_empty_denominator():
 
 def test_fallback_cannot_be_scored_as_native():
     class Fallback:
-        def recall_decisions(self, query, k):
+        def recall_decisions(self, query, k, *, ranker):
             return {"backend": "python_cosine"}
 
     with pytest.raises(RuntimeError, match="native"):
         board_predictions(Fallback(), "query", [], set())
+
+
+def test_independent_repo_cannot_enter_development(tmp_path):
+    with pytest.raises(ValueError, match="excluded"):
+        memory.replay(tmp_path, "more-itertools", "older", False)
+
+
+def test_paired_sign_test_counts_discordant_queries_only():
+    def case(full, frequent, truth=("a",)):
+        return {"relevant": truth, "rankings": {
+            "full": {"decisions": full}, "frequent": {"decisions": frequent},
+        }}
+    cases = [case(["a"], [])] * 4 + [case(["a"], ["a"]), case([], []), case([], [], ())]
+    assert memory.paired_hit5(cases, "decisions", "frequent") == {
+        "wins": 4, "losses": 0, "both": 1, "neither": 1, "p_two_sided": 0.125,
+    }
