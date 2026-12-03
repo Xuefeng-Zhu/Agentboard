@@ -50,6 +50,86 @@ The final run-14 checkpoint also returns 36 dependent files and symbols for the 
 
 **Run 8** is an older recording of the initial build. It finished seven tasks and logged four decisions. Its store predates the commit-hook fix and contains six distinct revisions from seven task commits. Git commit `6693e33` is missing, `38affc7` appears in short and full form, and `1804e0d` is linked to both T-3 and T-4. [Run-8 Git log](demo/realrun/commits.txt) · [Run-8 recording](demo/realrun/agentboard-realrun.mp4)
 
+## Evaluation
+
+Given only a commit message, AgentBoard placed a changed file in its first five suggestions on **55 of 80** held-out commits. Grep found one on **49 of 80**. The board gained seven hits over grep on Flask and lost one on HTTPX. For prior decisions, the strongest baseline started from frequently changed files. It surfaced a qualifying commit on **25 of 31** labeled queries. AgentBoard full did so on **14 of 31**.
+
+### Reproduce the memory backtest
+
+With AgentBoard installed from this checkout (`python -m pip install -e .`), run this command from the repository root. It rebuilds both boards and writes the raw rankings and summary. Two runs took 2m16s and 2m25s on the evaluation host. Git objects, the hash embedder and the Relate database are local. No account, model download, or network connection is needed after installation.
+
+```sh
+agentboard eval memory
+```
+
+For a five-query smoke test (32 seconds here) with the same parent snapshots, or to inspect the older development split, run
+
+```sh
+agentboard eval memory --fast
+agentboard eval memory --split older
+```
+
+For an independent comparison against the published newer results, run
+
+```sh
+out=$(mktemp -d)
+python -m agentboard.cli eval memory --output "$out"
+for name in flask httpx summary; do cmp "docs/eval/memory/$name.json" "$out/$name.json" || exit 1; done
+```
+
+### Held-out results
+
+**Changed files, pooled across 80 queries.** Hit@k counts a query once if any true path appears in its first k suggestions. Recall@5 averages the fraction of each commit's changed paths recovered. MRR averages the reciprocal rank of the first hit over the complete returned lists, with zero for a miss.
+
+| Arm | Hit@5 | Hit@10 | Recall@5 | MRR | 1/MRR |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| AgentBoard full | 55/80 | 78.8% | 45.5% | 0.585 | 1.71 |
+| Vector only | 56/80 | 73.8% | 45.9% | 0.550 | 1.82 |
+| No impact hop | 55/80 | 78.8% | 46.9% | 0.587 | 1.70 |
+| No vector | 52/80 | 71.2% | 45.4% | 0.520 | 1.92 |
+| Grep | 49/80 | 73.8% | 38.2% | 0.423 | 2.37 |
+| Most recent | 38/80 | 71.2% | 25.7% | 0.398 | 2.51 |
+| Most frequent | 53/80 | 78.8% | 39.9% | 0.426 | 2.35 |
+| BM25 | 54/80 | 71.2% | 46.4% | 0.541 | 1.85 |
+
+**Files opened before first hit.** The Groundwork-style `1/MRR` proxy is **1.71** for AgentBoard full and **2.37** for grep. The literal mean first-hit positions among successful lists were **3.77** and **6.31**, respectively. Both full and grep returned a hit somewhere on 70/80 queries. These are rankings in a replay. Agent file opens, time saved, and token usage were unmeasured.
+
+**Prior decisions, pooled across 31 queries with evidence.** Each positive is an earlier first-parent commit that touched a common file and either has a unique SHA prefix in the query message (including a revert) or changed the same path-qualified Python function. A function change means its parsed definition changed, appeared, or disappeared. The labels omit ambiguous functions and edits to enclosing functions with nested definitions. On this split all 119 positive query–decision pairs came from shared functions. The other 49 queries had no positive in the replay window and remain in file scoring.
+
+| Arm | Hit@5 | Hit@10 | Recall@5 | MRR |
+| --- | ---: | ---: | ---: | ---: |
+| AgentBoard full | 14/31 | 77.4% | 18.3% | 0.304 |
+| Vector only | 12/31 | 51.6% | 16.3% | 0.250 |
+| No impact hop | 15/31 | 77.4% | 21.5% | 0.299 |
+| No vector | 14/31 | 77.4% | 24.7% | 0.287 |
+| Grep | 22/31 | 96.8% | 45.0% | 0.503 |
+| Most recent | 18/31 | 77.4% | 29.3% | 0.330 |
+| Most frequent | 25/31 | 80.6% | 46.6% | 0.607 |
+| BM25 | 9/31 | 41.9% | 10.0% | 0.289 |
+
+**Hit@5 by repository.** The effect of the graph depends on the target. Adding graph expansion to vector retrieval found a prior decision in two more top-five lists overall. Its top-five file count fell by one, while its top-ten file count rose from 59 to 63. Removing the import impact hop alone left file Hit@5 unchanged.
+
+| Arm | Flask files | HTTPX files | Flask decisions | HTTPX decisions |
+| --- | ---: | ---: | ---: | ---: |
+| AgentBoard full | 32/40 | 23/40 | 4/10 | 10/21 |
+| Vector only | 31/40 | 25/40 | 5/10 | 7/21 |
+| No impact hop | 32/40 | 23/40 | 4/10 | 11/21 |
+| No vector | 25/40 | 27/40 | 1/10 | 13/21 |
+| Grep | 25/40 | 24/40 | 7/10 | 15/21 |
+| Most recent | 19/40 | 19/40 | 6/10 | 12/21 |
+| Most frequent | 28/40 | 25/40 | 6/10 | 19/21 |
+| BM25 | 29/40 | 25/40 | 0/10 | 9/21 |
+
+The CLI prints all metrics for each repository. Both per-case files include the query, parent SHA, truth, shared-function or citation evidence, and every arm's complete rankings. File rankings contain zero-based IDs into `file_dictionary`, and decision rankings contain zero-based IDs into `history`. The first `prior_count` entries of `history` are visible to that query. [Flask cases](docs/eval/memory/flask.json) · [HTTPX cases](docs/eval/memory/httpx.json) · [All metrics and counts](docs/eval/memory/summary.json)
+
+### What the replay measures
+
+- **History and split.** Take the last 120 consecutive first-parent commits ending at Flask 3.1.0 and HTTPX 0.28.1. Replay 40 as warm-up, reserve 40 for development, and report the final 40 in each repo. Ranking constants were fixed before running the newer split. There was no parameter sweep. Merges contribute the diff against their first parent. One older Flask merge had an empty diff and was skipped for scoring. All 80 newer commits qualified. [Pinned input objects and licenses](agentboard/eval/corpus/)
+- **Prediction boundary.** Index the base tree with AgentBoard's codegraph. For each query, search the previous decisions and the Git index of its parent. After predicting, read the target diff, advance the Git index, refresh changed code, and record a Decision with the full message as rationale. It links to its Commit, all touched files and surviving indexed changed functions. Earlier held-out commits become history for subsequent queries. The 308 changed-path instances include docs, tests, configs, releases and 13 paths absent from the parent. One commit changed only previously absent paths. Renames count as deletion plus addition.
+- **AgentBoard arms.** The evaluation ranker starts from native `recall_decisions`, which supplies ten decisions and their `ABOUT` files. Each decision votes for its files by reciprocal rank, divided by the square root of its file count. The full arm expands five file seeds through historical co-changes and one incoming `IMPORTS` hop. Each hop has weight 0.5. Co-change uses shared-commit ratio and requires two shared commits. Importers share the seed's impact vote equally. The resulting top ten files vote back through `ABOUT` for prior decisions, added to the original reciprocal-rank votes. Vector only returns the seeds and their files. No impact keeps co-change and file-to-decision voting. No vector uses keyword overlap on stored decision messages and keeps both hops. The run fails if native vector recall falls back. [Ranking code](agentboard/eval/ranking.py)
+- **Baselines.** Grep searches tracked nonbinary parent blobs for the query's case-insensitive whole words. It weights matches by term rarity and log occurrence count. Recent and frequent rank parent files by their last touch or touch count in visible history. These three file-first methods rank prior decisions by splitting each top-ten file's reciprocal-rank vote among its earlier commits. BM25 ranks past messages with `k1=1.2` and `b=0.75`, then uses the same direct file vote as vector only. Hash embedding is lexical and fixed at 256 dimensions.
+- **Limits.** The sample covers two Python projects near releases. Commit messages are written after implementation and can name exact code or SHAs. Frequent release files can make file prediction easier. Shared-function labels approximate relevance and miss architectural decisions that span functions, paths or older history. Only 10 Flask and 21 HTTPX queries support prior-decision scoring. The small, temporally related samples limit generalization to live agents and other repositories.
+
 ## How it uses Relate
 
 **In short:** AgentBoard's state is a graph, and agents need to ask graph questions about it: *which ready task has all its dependencies done and no claimed files?*, *what decisions touched this file, and were they superseded?*, *which task needs an interface nobody provides?* Relate gives us those as Cypher queries plus native vector search in one embedded store, with no database server to run. It lives in the repo as diffable JSON, so the agents' coordination history ships and reviews with the code it produced.
