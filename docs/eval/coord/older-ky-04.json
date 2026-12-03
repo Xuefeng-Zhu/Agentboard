@@ -1,0 +1,1024 @@
+{
+  "repo": "sindresorhus/ky",
+  "tip": "f9a9f3889752d033f06335868fc44877fca04953",
+  "split": "older",
+  "window": 4,
+  "snapshot": "588f45331a4e98872e74d628a04deeeb7bd601e0",
+  "tasks": [
+    {
+      "parent": "588f45331a4e98872e74d628a04deeeb7bd601e0",
+      "sha": "2c5d6dda8ac889048408a337c3f5d068769981b2",
+      "files": [
+        "package.json"
+      ]
+    },
+    {
+      "parent": "2c5d6dda8ac889048408a337c3f5d068769981b2",
+      "sha": "b9dbd19a533fd61fbadaa44b1803995dc782e839",
+      "files": [
+        "index.d.ts",
+        "index.js",
+        "index.test-d.ts"
+      ]
+    },
+    {
+      "parent": "b9dbd19a533fd61fbadaa44b1803995dc782e839",
+      "sha": "f67304ee71ab2cc675a5590e414c2daf695b337d",
+      "files": [
+        "package.json"
+      ]
+    },
+    {
+      "parent": "f67304ee71ab2cc675a5590e414c2daf695b337d",
+      "sha": "71a8d59dc500102ce94030ec88b28f0288fd6b9e",
+      "files": [
+        "index.js",
+        "test/headers.js"
+      ]
+    },
+    {
+      "parent": "71a8d59dc500102ce94030ec88b28f0288fd6b9e",
+      "sha": "95e7fd7cec8bed8bbeaf300e4fd1b6fb521ca145",
+      "files": [
+        "index.d.ts",
+        "index.js",
+        "readme.md",
+        "test/main.js"
+      ]
+    },
+    {
+      "parent": "95e7fd7cec8bed8bbeaf300e4fd1b6fb521ca145",
+      "sha": "c9e52061a40396ae1408ef9177ea9fd94a36f98f",
+      "files": [
+        "index.js",
+        "package.json",
+        "test/browser.js",
+        "test/fetch.js",
+        "test/helpers/with-page.js"
+      ]
+    },
+    {
+      "parent": "c9e52061a40396ae1408ef9177ea9fd94a36f98f",
+      "sha": "6e0294035bb32675e92bd471176e0543b63e774e",
+      "files": [
+        "package.json"
+      ]
+    },
+    {
+      "parent": "6e0294035bb32675e92bd471176e0543b63e774e",
+      "sha": "ccda3b98935ac26ffee70fb24d8e9fb28f89bbeb",
+      "files": [
+        "index.d.ts",
+        "index.js",
+        "readme.md",
+        "test/fetch.js"
+      ]
+    }
+  ],
+  "context": [
+    {
+      "parent": "4e0528951a36ebc858db0a0a0a4c62ee032bce56",
+      "sha": "a1c000e06ab80f3e669402fd5b9f7fa9492c988a",
+      "files": [
+        "index.d.ts",
+        "index.js",
+        "readme.md",
+        "test/main.js"
+      ]
+    },
+    {
+      "parent": "a1c000e06ab80f3e669402fd5b9f7fa9492c988a",
+      "sha": "65f38f9f000413525d19d16599512b24e0a496aa",
+      "files": [
+        "index.js",
+        "test/main.js"
+      ]
+    },
+    {
+      "parent": "65f38f9f000413525d19d16599512b24e0a496aa",
+      "sha": "b08f351eafd990cd2097021caaa42bd23f40a701",
+      "files": [
+        ".github/funding.yml"
+      ]
+    },
+    {
+      "parent": "b08f351eafd990cd2097021caaa42bd23f40a701",
+      "sha": "c0d9d2bb07e4c122a08f019b39e9c55a4c9324f3",
+      "files": [
+        "index.js"
+      ]
+    },
+    {
+      "parent": "c0d9d2bb07e4c122a08f019b39e9c55a4c9324f3",
+      "sha": "0bc6fb1a84b343c4b151595a3bde4e7fd939c7a1",
+      "files": [
+        "index.d.ts",
+        "index.js",
+        "index.test-d.ts",
+        "readme.md",
+        "test/hooks.js"
+      ]
+    },
+    {
+      "parent": "0bc6fb1a84b343c4b151595a3bde4e7fd939c7a1",
+      "sha": "0b93fa8cbe334aaf7625993e7a566b2452144696",
+      "files": [
+        "index.d.ts",
+        "index.js",
+        "index.test-d.ts",
+        "package.json",
+        "readme.md",
+        "test/browser.js"
+      ]
+    },
+    {
+      "parent": "0b93fa8cbe334aaf7625993e7a566b2452144696",
+      "sha": "1a86d5bf16f9282e00cd35b149d2ec00826dbef7",
+      "files": [
+        "package.json"
+      ]
+    },
+    {
+      "parent": "1a86d5bf16f9282e00cd35b149d2ec00826dbef7",
+      "sha": "449468a82f038238d4efc49ae662b33ca66bfb6e",
+      "files": [
+        "package.json"
+      ]
+    },
+    {
+      "parent": "449468a82f038238d4efc49ae662b33ca66bfb6e",
+      "sha": "2f37c3f999efb36db9108893b8b3d4b3a7f5ec45",
+      "files": [
+        "readme.md"
+      ]
+    },
+    {
+      "parent": "2f37c3f999efb36db9108893b8b3d4b3a7f5ec45",
+      "sha": "2078a151370af3ce692d201b19c5fe4b5f00a456",
+      "files": [
+        "index.js",
+        "readme.md",
+        "test/browser.js",
+        "test/main.js"
+      ]
+    },
+    {
+      "parent": "2078a151370af3ce692d201b19c5fe4b5f00a456",
+      "sha": "d6ff489b62468b0fb3af3a23bfb4533888b20b57",
+      "files": [
+        "package.json"
+      ]
+    },
+    {
+      "parent": "d6ff489b62468b0fb3af3a23bfb4533888b20b57",
+      "sha": "b34276f2dabc17e44ea8e82ff6b04de08184bc72",
+      "files": [
+        "package.json"
+      ]
+    },
+    {
+      "parent": "b34276f2dabc17e44ea8e82ff6b04de08184bc72",
+      "sha": "3a2922ac5df7219e52358e3bcc0d259a733b2d47",
+      "files": [
+        "package.json",
+        "test/headers.js"
+      ]
+    },
+    {
+      "parent": "3a2922ac5df7219e52358e3bcc0d259a733b2d47",
+      "sha": "b20779bd23d8a2d2f610d7406c1a6a56297ee8b6",
+      "files": [
+        "index.d.ts",
+        "index.js",
+        "readme.md",
+        "test/main.js"
+      ]
+    },
+    {
+      "parent": "b20779bd23d8a2d2f610d7406c1a6a56297ee8b6",
+      "sha": "bb46ca86e36d8998c0425ac1fa3b3faf9972c82b",
+      "files": [
+        "package.json"
+      ]
+    },
+    {
+      "parent": "bb46ca86e36d8998c0425ac1fa3b3faf9972c82b",
+      "sha": "78814e74efaaab65728103a13541820441b05d93",
+      "files": [
+        "test/retry.js"
+      ]
+    },
+    {
+      "parent": "78814e74efaaab65728103a13541820441b05d93",
+      "sha": "55b2535ab02446c8f1ef93140495cc9f4ed61731",
+      "files": [
+        "index.js",
+        "test/browser.js"
+      ]
+    },
+    {
+      "parent": "55b2535ab02446c8f1ef93140495cc9f4ed61731",
+      "sha": "cf6ca955266674a6dac7c0429c3a6cdf24d7322c",
+      "files": [
+        "index.d.ts",
+        "index.js",
+        "index.test-d.ts",
+        "readme.md",
+        "test/browser.js",
+        "test/main.js",
+        "umd.d.ts"
+      ]
+    },
+    {
+      "parent": "cf6ca955266674a6dac7c0429c3a6cdf24d7322c",
+      "sha": "7c1d37146197508a11e4dcff432682f199e38cc7",
+      "files": [
+        "package.json",
+        "readme.md",
+        "test/browser.js",
+        "test/hooks.js",
+        "test/main.js",
+        "test/prefix-url.js",
+        "test/retry.js"
+      ]
+    },
+    {
+      "parent": "7c1d37146197508a11e4dcff432682f199e38cc7",
+      "sha": "9f09e0622352a11d9f8b74016e08fd73ea63be36",
+      "files": [
+        "package.json"
+      ]
+    },
+    {
+      "parent": "9f09e0622352a11d9f8b74016e08fd73ea63be36",
+      "sha": "d5cb15a362519232b6f6203359070a10dfabfdb0",
+      "files": [
+        "package.json",
+        "test/browser.js"
+      ]
+    },
+    {
+      "parent": "d5cb15a362519232b6f6203359070a10dfabfdb0",
+      "sha": "3f3e14d3b8accd065b622738b0e7f3d57d7db2b1",
+      "files": [
+        "index.d.ts",
+        "index.js",
+        "index.test-d.ts",
+        "readme.md",
+        "test/hooks.js"
+      ]
+    },
+    {
+      "parent": "3f3e14d3b8accd065b622738b0e7f3d57d7db2b1",
+      "sha": "041e93589caf4726a2a5c8edfa6b5abaac793fed",
+      "files": [
+        "index.js"
+      ]
+    },
+    {
+      "parent": "041e93589caf4726a2a5c8edfa6b5abaac793fed",
+      "sha": "3f8969f8ee022bc16ee40bd7f3f8489c75991919",
+      "files": [
+        "package.json"
+      ]
+    },
+    {
+      "parent": "3f8969f8ee022bc16ee40bd7f3f8489c75991919",
+      "sha": "d547e89fba92b13333f5b714bf79fb59b4690253",
+      "files": [
+        "index.js",
+        "test/_require.js",
+        "test/browser.js",
+        "test/headers.js"
+      ]
+    },
+    {
+      "parent": "d547e89fba92b13333f5b714bf79fb59b4690253",
+      "sha": "9c9dfe9429fd9facf0807d76c88af33a83d1ff1f",
+      "files": [
+        "index.d.ts",
+        "index.test-d.ts"
+      ]
+    },
+    {
+      "parent": "9c9dfe9429fd9facf0807d76c88af33a83d1ff1f",
+      "sha": "7be6d00abde87879ab0ce1c5316ad5d75866102b",
+      "files": [
+        "package.json"
+      ]
+    },
+    {
+      "parent": "7be6d00abde87879ab0ce1c5316ad5d75866102b",
+      "sha": "fcb80099254362b30a5c8c722f1df32d0be536c4",
+      "files": [
+        "index.d.ts"
+      ]
+    },
+    {
+      "parent": "fcb80099254362b30a5c8c722f1df32d0be536c4",
+      "sha": "d5e1233c3e170187cc77820c85a35661f9d8e9e5",
+      "files": [
+        "index.js",
+        "test/http-error.js"
+      ]
+    },
+    {
+      "parent": "d5e1233c3e170187cc77820c85a35661f9d8e9e5",
+      "sha": "e4e820c4ba94651a795a4e23f79e4bdc4afd10c1",
+      "files": [
+        "package.json"
+      ]
+    },
+    {
+      "parent": "e4e820c4ba94651a795a4e23f79e4bdc4afd10c1",
+      "sha": "70826b2c56aac6ca59518d88907ffb6ddbff6f9a",
+      "files": [
+        "index.d.ts",
+        "index.js",
+        "readme.md",
+        "test/headers.js"
+      ]
+    },
+    {
+      "parent": "70826b2c56aac6ca59518d88907ffb6ddbff6f9a",
+      "sha": "588f45331a4e98872e74d628a04deeeb7bd601e0",
+      "files": [
+        "index.d.ts",
+        "index.test-d.ts",
+        "license",
+        "package.json",
+        "readme.md",
+        "test/main.js"
+      ]
+    }
+  ],
+  "confirmation": [
+    {
+      "parent": "ccda3b98935ac26ffee70fb24d8e9fb28f89bbeb",
+      "sha": "d52981efa5985f771e1ede166f11ac053db7a15e",
+      "files": [
+        "index.d.ts",
+        "readme.md"
+      ]
+    },
+    {
+      "parent": "d52981efa5985f771e1ede166f11ac053db7a15e",
+      "sha": "9076dbcdb59e756b943a3b405edf7aec7ce6e6a2",
+      "files": [
+        "package.json"
+      ]
+    },
+    {
+      "parent": "9076dbcdb59e756b943a3b405edf7aec7ce6e6a2",
+      "sha": "59dbd1dd2ce68848bc371605df5c7b45049870bd",
+      "files": [
+        "readme.md"
+      ]
+    },
+    {
+      "parent": "59dbd1dd2ce68848bc371605df5c7b45049870bd",
+      "sha": "9876da129c216b99ad9f5760d38ba0ed1876d20e",
+      "files": [
+        "index.d.ts",
+        "index.js",
+        "readme.md",
+        "test/hooks.js"
+      ]
+    },
+    {
+      "parent": "9876da129c216b99ad9f5760d38ba0ed1876d20e",
+      "sha": "1f593943b954d7279b2fef6f62549548b1eef80e",
+      "files": [
+        "package.json"
+      ]
+    },
+    {
+      "parent": "1f593943b954d7279b2fef6f62549548b1eef80e",
+      "sha": "764bc1cdabdb65bbcd9830b0f8bfbd95fed3179a",
+      "files": [
+        "readme.md"
+      ]
+    },
+    {
+      "parent": "764bc1cdabdb65bbcd9830b0f8bfbd95fed3179a",
+      "sha": "cfb75835e3adf2725abf601dbbd65e2a8cfb0d05",
+      "files": [
+        "test/browser.js"
+      ]
+    },
+    {
+      "parent": "cfb75835e3adf2725abf601dbbd65e2a8cfb0d05",
+      "sha": "599a45b25f0752e2a2224f6e5041b836d8447af3",
+      "files": [
+        "index.d.ts",
+        "index.test-d.ts",
+        "test/browser.js"
+      ]
+    }
+  ],
+  "dependencies": [
+    [
+      0,
+      1
+    ],
+    [
+      0,
+      2
+    ],
+    [
+      1,
+      2
+    ],
+    [
+      1,
+      3
+    ],
+    [
+      1,
+      4
+    ],
+    [
+      2,
+      4
+    ],
+    [
+      3,
+      4
+    ],
+    [
+      1,
+      5
+    ],
+    [
+      2,
+      5
+    ],
+    [
+      3,
+      5
+    ],
+    [
+      4,
+      5
+    ],
+    [
+      1,
+      6
+    ],
+    [
+      4,
+      6
+    ],
+    [
+      5,
+      6
+    ],
+    [
+      1,
+      7
+    ],
+    [
+      3,
+      7
+    ],
+    [
+      4,
+      7
+    ],
+    [
+      5,
+      7
+    ],
+    [
+      6,
+      7
+    ]
+  ],
+  "evidence": {
+    "direct": [
+      {
+        "pair": [
+          0,
+          2
+        ],
+        "file": "package.json"
+      },
+      {
+        "pair": [
+          0,
+          5
+        ],
+        "file": "package.json"
+      },
+      {
+        "pair": [
+          0,
+          6
+        ],
+        "file": "package.json"
+      },
+      {
+        "pair": [
+          1,
+          3
+        ],
+        "file": "index.js"
+      },
+      {
+        "pair": [
+          1,
+          4
+        ],
+        "file": "index.d.ts"
+      },
+      {
+        "pair": [
+          1,
+          5
+        ],
+        "file": "index.js"
+      },
+      {
+        "pair": [
+          1,
+          7
+        ],
+        "file": "index.d.ts"
+      },
+      {
+        "pair": [
+          2,
+          5
+        ],
+        "file": "package.json"
+      },
+      {
+        "pair": [
+          2,
+          6
+        ],
+        "file": "package.json"
+      },
+      {
+        "pair": [
+          3,
+          4
+        ],
+        "file": "index.js"
+      },
+      {
+        "pair": [
+          3,
+          5
+        ],
+        "file": "index.js"
+      },
+      {
+        "pair": [
+          3,
+          7
+        ],
+        "file": "index.js"
+      },
+      {
+        "pair": [
+          4,
+          5
+        ],
+        "file": "index.js"
+      },
+      {
+        "pair": [
+          4,
+          7
+        ],
+        "file": "index.d.ts"
+      },
+      {
+        "pair": [
+          5,
+          6
+        ],
+        "file": "package.json"
+      },
+      {
+        "pair": [
+          5,
+          7
+        ],
+        "file": "index.js"
+      }
+    ],
+    "indirect": []
+  },
+  "estimates": {
+    "arms": {
+      "git": {
+        "direct": [
+          6.0,
+          5.25,
+          6.83333
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          13.25,
+          12.08333,
+          14.375
+        ],
+        "makespan": [
+          7.41667,
+          6.79167,
+          8.0
+        ],
+        "idle": [
+          2.20833,
+          1.83333,
+          2.58333
+        ],
+        "overlapping_pairs": [
+          10.5,
+          10.25,
+          10.75
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          1.15675,
+          1.07209,
+          1.24907
+        ]
+      },
+      "locks": {
+        "direct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          9.75,
+          9.0,
+          10.5
+        ],
+        "makespan": [
+          12.125,
+          11.25,
+          13.0
+        ],
+        "idle": [
+          17.75,
+          16.125,
+          19.625
+        ],
+        "overlapping_pairs": [
+          4.125,
+          3.75,
+          4.5
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          0.66827,
+          0.61813,
+          0.72121
+        ]
+      },
+      "full": {
+        "direct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "makespan": [
+          17.5,
+          16.125,
+          18.875
+        ],
+        "idle": [
+          33.875,
+          31.125,
+          36.625
+        ],
+        "overlapping_pairs": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          0.46369,
+          0.42709,
+          0.50337
+        ]
+      },
+      "no_deps": {
+        "direct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          9.75,
+          9.0,
+          10.5
+        ],
+        "makespan": [
+          12.125,
+          11.25,
+          13.0
+        ],
+        "idle": [
+          17.75,
+          16.125,
+          19.625
+        ],
+        "overlapping_pairs": [
+          4.125,
+          3.75,
+          4.5
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          0.66827,
+          0.61813,
+          0.72121
+        ]
+      },
+      "no_impact": {
+        "direct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "makespan": [
+          17.5,
+          16.125,
+          18.875
+        ],
+        "idle": [
+          33.875,
+          31.125,
+          36.625
+        ],
+        "overlapping_pairs": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          0.46369,
+          0.42709,
+          0.50337
+        ]
+      }
+    },
+    "differences": {
+      "locks-git": {
+        "direct": [
+          -6.0,
+          -6.83333,
+          -5.25
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          -3.5,
+          -4.29167,
+          -2.66667
+        ],
+        "makespan": [
+          4.70833,
+          4.25,
+          5.25
+        ],
+        "idle": [
+          15.54167,
+          14.08333,
+          17.25
+        ],
+        "overlapping_pairs": [
+          -6.375,
+          -6.70833,
+          -6.04167
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          -0.48848,
+          -0.53759,
+          -0.44033
+        ]
+      },
+      "full-locks": {
+        "direct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          -9.75,
+          -10.5,
+          -9.0
+        ],
+        "makespan": [
+          5.375,
+          4.5,
+          6.375
+        ],
+        "idle": [
+          16.125,
+          13.5,
+          19.125
+        ],
+        "overlapping_pairs": [
+          -3.125,
+          -3.5,
+          -2.75
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          -0.20458,
+          -0.22945,
+          -0.17621
+        ]
+      },
+      "no_deps-full": {
+        "direct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          9.75,
+          9.0,
+          10.5
+        ],
+        "makespan": [
+          -5.375,
+          -6.375,
+          -4.5
+        ],
+        "idle": [
+          -16.125,
+          -19.125,
+          -13.5
+        ],
+        "overlapping_pairs": [
+          3.125,
+          2.75,
+          3.5
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          0.20458,
+          0.17582,
+          0.22939
+        ]
+      },
+      "no_impact-full": {
+        "direct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "makespan": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "idle": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "overlapping_pairs": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    }
+  },
+  "runs": [
+    {"seed":1485784371,"k":2,"priority":[3,4,5,7,2,0,6,1],"durations":[4,2,3,1,4,4,2,2],"arms":{"git":{"trace":[[1,6,6,10],[0,10,10,12],[0,5,5,8],[0,0,0,1],[1,0,0,4],[0,1,1,5],[0,8,8,10],[1,4,4,6]],"metrics":{"direct":5,"indirect":0,"violations":13,"makespan":12,"idle":2,"overlapping_pairs":6,"warning_wait":0,"throughput":0.6666666666666666}},"locks":{"trace":[[1,3,3,7],[1,11,11,13],[1,0,0,3],[0,0,0,1],[0,1,1,5],[0,7,7,11],[0,11,11,13],[0,5,5,7]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":13,"idle":4,"overlapping_pairs":5,"warning_wait":0,"throughput":0.6153846153846154}},"full":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,9],[0,6,6,7],[0,9,9,13],[0,13,13,17],[0,17,17,19],[0,19,19,21]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":21,"idle":20,"overlapping_pairs":1,"warning_wait":0,"throughput":0.38095238095238093}},"no_deps":{"trace":[[1,3,3,7],[1,11,11,13],[1,0,0,3],[0,0,0,1],[0,1,1,5],[0,7,7,11],[0,11,11,13],[0,5,5,7]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":13,"idle":4,"overlapping_pairs":5,"warning_wait":0,"throughput":0.6153846153846154}},"no_impact":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,9],[0,6,6,7],[0,9,9,13],[0,13,13,17],[0,17,17,19],[0,19,19,21]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":21,"idle":20,"overlapping_pairs":1,"warning_wait":0,"throughput":0.38095238095238093}}}},
+    {"seed":1485784371,"k":3,"priority":[3,4,5,7,2,0,6,1],"durations":[4,2,3,1,4,4,2,2],"arms":{"git":{"trace":[[1,4,4,8],[0,6,6,8],[0,3,3,6],[0,0,0,1],[1,0,0,4],[2,0,0,4],[2,4,4,6],[0,1,1,3]],"metrics":{"direct":9,"indirect":0,"violations":16,"makespan":8,"idle":2,"overlapping_pairs":11,"warning_wait":0,"throughput":1.0}},"locks":{"trace":[[1,3,3,7],[1,11,11,13],[1,0,0,3],[0,0,0,1],[0,1,1,5],[0,7,7,11],[0,11,11,13],[0,5,5,7]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":13,"idle":17,"overlapping_pairs":5,"warning_wait":0,"throughput":0.6153846153846154}},"full":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,9],[0,6,6,7],[0,9,9,13],[0,13,13,17],[0,17,17,19],[0,19,19,21]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":21,"idle":41,"overlapping_pairs":1,"warning_wait":0,"throughput":0.38095238095238093}},"no_deps":{"trace":[[1,3,3,7],[1,11,11,13],[1,0,0,3],[0,0,0,1],[0,1,1,5],[0,7,7,11],[0,11,11,13],[0,5,5,7]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":13,"idle":17,"overlapping_pairs":5,"warning_wait":0,"throughput":0.6153846153846154}},"no_impact":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,9],[0,6,6,7],[0,9,9,13],[0,13,13,17],[0,17,17,19],[0,19,19,21]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":21,"idle":41,"overlapping_pairs":1,"warning_wait":0,"throughput":0.38095238095238093}}}},
+    {"seed":1485784371,"k":4,"priority":[3,4,5,7,2,0,6,1],"durations":[4,2,3,1,4,4,2,2],"arms":{"git":{"trace":[[3,2,2,6],[1,4,4,6],[0,1,1,4],[0,0,0,1],[1,0,0,4],[2,0,0,4],[0,4,4,6],[3,0,0,2]],"metrics":{"direct":10,"indirect":0,"violations":17,"makespan":6,"idle":2,"overlapping_pairs":15,"warning_wait":0,"throughput":1.3333333333333333}},"locks":{"trace":[[1,3,3,7],[1,11,11,13],[1,0,0,3],[0,0,0,1],[0,1,1,5],[0,7,7,11],[0,11,11,13],[0,5,5,7]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":13,"idle":30,"overlapping_pairs":5,"warning_wait":0,"throughput":0.6153846153846154}},"full":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,9],[0,6,6,7],[0,9,9,13],[0,13,13,17],[0,17,17,19],[0,19,19,21]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":21,"idle":62,"overlapping_pairs":1,"warning_wait":0,"throughput":0.38095238095238093}},"no_deps":{"trace":[[1,3,3,7],[1,11,11,13],[1,0,0,3],[0,0,0,1],[0,1,1,5],[0,7,7,11],[0,11,11,13],[0,5,5,7]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":13,"idle":30,"overlapping_pairs":5,"warning_wait":0,"throughput":0.6153846153846154}},"no_impact":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,9],[0,6,6,7],[0,9,9,13],[0,13,13,17],[0,17,17,19],[0,19,19,21]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":21,"idle":62,"overlapping_pairs":1,"warning_wait":0,"throughput":0.38095238095238093}}}},
+    {"seed":1485784372,"k":2,"priority":[3,0,5,6,4,7,1,2],"durations":[4,2,1,2,1,4,3,1],"arms":{"git":{"trace":[[1,0,0,4],[1,7,7,9],[0,8,8,9],[0,0,0,2],[0,6,6,7],[0,2,2,6],[1,4,4,7],[0,7,7,8]],"metrics":{"direct":3,"indirect":0,"violations":11,"makespan":9,"idle":0,"overlapping_pairs":6,"warning_wait":0,"throughput":0.8888888888888888}},"locks":{"trace":[[1,0,0,4],[1,8,8,10],[0,11,11,12],[0,0,0,2],[0,2,2,3],[0,4,4,8],[0,8,8,11],[0,3,3,4]],"metrics":{"direct":0,"indirect":0,"violations":9,"makespan":12,"idle":6,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"full":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,7],[0,6,6,8],[0,8,8,9],[0,9,9,13],[0,13,13,16],[0,16,16,17]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":17,"idle":16,"overlapping_pairs":1,"warning_wait":0,"throughput":0.47058823529411764}},"no_deps":{"trace":[[1,0,0,4],[1,8,8,10],[0,11,11,12],[0,0,0,2],[0,2,2,3],[0,4,4,8],[0,8,8,11],[0,3,3,4]],"metrics":{"direct":0,"indirect":0,"violations":9,"makespan":12,"idle":6,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"no_impact":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,7],[0,6,6,8],[0,8,8,9],[0,9,9,13],[0,13,13,16],[0,16,16,17]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":17,"idle":16,"overlapping_pairs":1,"warning_wait":0,"throughput":0.47058823529411764}}}},
+    {"seed":1485784372,"k":3,"priority":[3,0,5,6,4,7,1,2],"durations":[4,2,1,2,1,4,3,1],"arms":{"git":{"trace":[[1,0,0,4],[0,5,5,7],[1,5,5,6],[0,0,0,2],[1,4,4,5],[2,0,0,4],[0,2,2,5],[2,4,4,5]],"metrics":{"direct":5,"indirect":0,"violations":14,"makespan":7,"idle":3,"overlapping_pairs":9,"warning_wait":0,"throughput":1.1428571428571428}},"locks":{"trace":[[1,0,0,4],[1,8,8,10],[0,11,11,12],[0,0,0,2],[0,2,2,3],[0,4,4,8],[0,8,8,11],[0,3,3,4]],"metrics":{"direct":0,"indirect":0,"violations":9,"makespan":12,"idle":18,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"full":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,7],[0,6,6,8],[0,8,8,9],[0,9,9,13],[0,13,13,16],[0,16,16,17]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":17,"idle":33,"overlapping_pairs":1,"warning_wait":0,"throughput":0.47058823529411764}},"no_deps":{"trace":[[1,0,0,4],[1,8,8,10],[0,11,11,12],[0,0,0,2],[0,2,2,3],[0,4,4,8],[0,8,8,11],[0,3,3,4]],"metrics":{"direct":0,"indirect":0,"violations":9,"makespan":12,"idle":18,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"no_impact":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,7],[0,6,6,8],[0,8,8,9],[0,9,9,13],[0,13,13,16],[0,16,16,17]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":17,"idle":33,"overlapping_pairs":1,"warning_wait":0,"throughput":0.47058823529411764}}}},
+    {"seed":1485784372,"k":4,"priority":[3,0,5,6,4,7,1,2],"durations":[4,2,1,2,1,4,3,1],"arms":{"git":{"trace":[[1,0,0,4],[3,3,3,5],[0,4,4,5],[0,0,0,2],[0,2,2,3],[2,0,0,4],[3,0,0,3],[0,3,3,4]],"metrics":{"direct":8,"indirect":0,"violations":14,"makespan":5,"idle":2,"overlapping_pairs":15,"warning_wait":0,"throughput":1.6}},"locks":{"trace":[[1,0,0,4],[1,8,8,10],[0,11,11,12],[0,0,0,2],[0,2,2,3],[0,4,4,8],[0,8,8,11],[0,3,3,4]],"metrics":{"direct":0,"indirect":0,"violations":9,"makespan":12,"idle":30,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"full":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,7],[0,6,6,8],[0,8,8,9],[0,9,9,13],[0,13,13,16],[0,16,16,17]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":17,"idle":50,"overlapping_pairs":1,"warning_wait":0,"throughput":0.47058823529411764}},"no_deps":{"trace":[[1,0,0,4],[1,8,8,10],[0,11,11,12],[0,0,0,2],[0,2,2,3],[0,4,4,8],[0,8,8,11],[0,3,3,4]],"metrics":{"direct":0,"indirect":0,"violations":9,"makespan":12,"idle":30,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"no_impact":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,7],[0,6,6,8],[0,8,8,9],[0,9,9,13],[0,13,13,16],[0,16,16,17]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":17,"idle":50,"overlapping_pairs":1,"warning_wait":0,"throughput":0.47058823529411764}}}},
+    {"seed":1485784373,"k":2,"priority":[2,4,1,0,5,6,7,3],"durations":[2,2,1,3,1,1,3,4],"arms":{"git":{"trace":[[1,1,1,3],[0,1,1,3],[0,0,0,1],[1,6,6,9],[1,0,0,1],[0,3,3,4],[1,3,3,6],[0,4,4,8]],"metrics":{"direct":2,"indirect":0,"violations":10,"makespan":9,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.8888888888888888}},"locks":{"trace":[[1,1,1,3],[0,1,1,3],[0,0,0,1],[0,8,8,11],[1,0,0,1],[0,3,3,4],[0,4,4,7],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":9,"makespan":11,"idle":5,"overlapping_pairs":3,"warning_wait":0,"throughput":0.7272727272727273}},"full":{"trace":[[0,0,0,2],[0,2,2,4],[0,4,4,5],[1,4,4,7],[0,7,7,8],[0,8,8,9],[0,9,9,12],[0,12,12,16]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":16,"idle":15,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5}},"no_deps":{"trace":[[1,1,1,3],[0,1,1,3],[0,0,0,1],[0,8,8,11],[1,0,0,1],[0,3,3,4],[0,4,4,7],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":9,"makespan":11,"idle":5,"overlapping_pairs":3,"warning_wait":0,"throughput":0.7272727272727273}},"no_impact":{"trace":[[0,0,0,2],[0,2,2,4],[0,4,4,5],[1,4,4,7],[0,7,7,8],[0,8,8,9],[0,9,9,12],[0,12,12,16]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":16,"idle":15,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5}}}},
+    {"seed":1485784373,"k":3,"priority":[2,4,1,0,5,6,7,3],"durations":[2,2,1,3,1,1,3,4],"arms":{"git":{"trace":[[0,1,1,3],[2,0,0,2],[0,0,0,1],[0,3,3,6],[1,0,0,1],[1,1,1,2],[1,2,2,5],[2,2,2,6]],"metrics":{"direct":5,"indirect":0,"violations":10,"makespan":6,"idle":1,"overlapping_pairs":11,"warning_wait":0,"throughput":1.3333333333333333}},"locks":{"trace":[[1,1,1,3],[0,1,1,3],[0,0,0,1],[0,8,8,11],[1,0,0,1],[0,3,3,4],[0,4,4,7],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":9,"makespan":11,"idle":16,"overlapping_pairs":3,"warning_wait":0,"throughput":0.7272727272727273}},"full":{"trace":[[0,0,0,2],[0,2,2,4],[0,4,4,5],[1,4,4,7],[0,7,7,8],[0,8,8,9],[0,9,9,12],[0,12,12,16]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":16,"idle":31,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5}},"no_deps":{"trace":[[1,1,1,3],[0,1,1,3],[0,0,0,1],[0,8,8,11],[1,0,0,1],[0,3,3,4],[0,4,4,7],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":9,"makespan":11,"idle":16,"overlapping_pairs":3,"warning_wait":0,"throughput":0.7272727272727273}},"no_impact":{"trace":[[0,0,0,2],[0,2,2,4],[0,4,4,5],[1,4,4,7],[0,7,7,8],[0,8,8,9],[0,9,9,12],[0,12,12,16]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":16,"idle":31,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5}}}},
+    {"seed":1485784373,"k":4,"priority":[2,4,1,0,5,6,7,3],"durations":[2,2,1,3,1,1,3,4],"arms":{"git":{"trace":[[3,0,0,2],[2,0,0,2],[0,0,0,1],[2,2,2,5],[1,0,0,1],[0,1,1,2],[1,1,1,4],[0,2,2,6]],"metrics":{"direct":7,"indirect":0,"violations":12,"makespan":6,"idle":7,"overlapping_pairs":14,"warning_wait":0,"throughput":1.3333333333333333}},"locks":{"trace":[[1,1,1,3],[0,1,1,3],[0,0,0,1],[0,8,8,11],[1,0,0,1],[0,3,3,4],[0,4,4,7],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":9,"makespan":11,"idle":27,"overlapping_pairs":3,"warning_wait":0,"throughput":0.7272727272727273}},"full":{"trace":[[0,0,0,2],[0,2,2,4],[0,4,4,5],[1,4,4,7],[0,7,7,8],[0,8,8,9],[0,9,9,12],[0,12,12,16]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":16,"idle":47,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5}},"no_deps":{"trace":[[1,1,1,3],[0,1,1,3],[0,0,0,1],[0,8,8,11],[1,0,0,1],[0,3,3,4],[0,4,4,7],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":9,"makespan":11,"idle":27,"overlapping_pairs":3,"warning_wait":0,"throughput":0.7272727272727273}},"no_impact":{"trace":[[0,0,0,2],[0,2,2,4],[0,4,4,5],[1,4,4,7],[0,7,7,8],[0,8,8,9],[0,9,9,12],[0,12,12,16]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":16,"idle":47,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5}}}},
+    {"seed":1485784374,"k":2,"priority":[7,0,4,5,2,6,1,3],"durations":[4,2,3,1,4,2,1,3],"arms":{"git":{"trace":[[1,0,0,4],[0,8,8,10],[1,6,6,9],[1,9,9,10],[0,3,3,7],[1,4,4,6],[0,7,7,8],[0,0,0,3]],"metrics":{"direct":3,"indirect":0,"violations":15,"makespan":10,"idle":0,"overlapping_pairs":7,"warning_wait":0,"throughput":0.8}},"locks":{"trace":[[1,0,0,4],[1,9,9,11],[1,4,4,7],[0,11,11,12],[0,3,3,7],[0,7,7,9],[0,9,9,10],[0,0,0,3]],"metrics":{"direct":0,"indirect":0,"violations":12,"makespan":12,"idle":4,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"full":{"trace":[[0,0,0,4],[0,4,4,6],[0,6,6,9],[1,6,6,7],[0,9,9,13],[0,13,13,15],[0,15,15,16],[0,16,16,19]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":19,"idle":18,"overlapping_pairs":1,"warning_wait":0,"throughput":0.42105263157894735}},"no_deps":{"trace":[[1,0,0,4],[1,9,9,11],[1,4,4,7],[0,11,11,12],[0,3,3,7],[0,7,7,9],[0,9,9,10],[0,0,0,3]],"metrics":{"direct":0,"indirect":0,"violations":12,"makespan":12,"idle":4,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"no_impact":{"trace":[[0,0,0,4],[0,4,4,6],[0,6,6,9],[1,6,6,7],[0,9,9,13],[0,13,13,15],[0,15,15,16],[0,16,16,19]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":19,"idle":18,"overlapping_pairs":1,"warning_wait":0,"throughput":0.42105263157894735}}}},
+    {"seed":1485784374,"k":3,"priority":[7,0,4,5,2,6,1,3],"durations":[4,2,3,1,4,2,1,3],"arms":{"git":{"trace":[[1,0,0,4],[0,5,5,7],[1,4,4,7],[2,5,5,6],[2,0,0,4],[0,3,3,5],[2,4,4,5],[0,0,0,3]],"metrics":{"direct":7,"indirect":0,"violations":16,"makespan":7,"idle":1,"overlapping_pairs":11,"warning_wait":0,"throughput":1.1428571428571428}},"locks":{"trace":[[1,0,0,4],[1,9,9,11],[1,4,4,7],[0,11,11,12],[0,3,3,7],[0,7,7,9],[0,9,9,10],[0,0,0,3]],"metrics":{"direct":0,"indirect":0,"violations":12,"makespan":12,"idle":16,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"full":{"trace":[[0,0,0,4],[0,4,4,6],[0,6,6,9],[1,6,6,7],[0,9,9,13],[0,13,13,15],[0,15,15,16],[0,16,16,19]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":19,"idle":37,"overlapping_pairs":1,"warning_wait":0,"throughput":0.42105263157894735}},"no_deps":{"trace":[[1,0,0,4],[1,9,9,11],[1,4,4,7],[0,11,11,12],[0,3,3,7],[0,7,7,9],[0,9,9,10],[0,0,0,3]],"metrics":{"direct":0,"indirect":0,"violations":12,"makespan":12,"idle":16,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"no_impact":{"trace":[[0,0,0,4],[0,4,4,6],[0,6,6,9],[1,6,6,7],[0,9,9,13],[0,13,13,15],[0,15,15,16],[0,16,16,19]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":19,"idle":37,"overlapping_pairs":1,"warning_wait":0,"throughput":0.42105263157894735}}}},
+    {"seed":1485784374,"k":4,"priority":[7,0,4,5,2,6,1,3],"durations":[4,2,3,1,4,2,1,3],"arms":{"git":{"trace":[[1,0,0,4],[0,4,4,6],[3,2,2,5],[1,4,4,5],[2,0,0,4],[3,0,0,2],[0,3,3,4],[0,0,0,3]],"metrics":{"direct":8,"indirect":0,"violations":17,"makespan":6,"idle":4,"overlapping_pairs":15,"warning_wait":0,"throughput":1.3333333333333333}},"locks":{"trace":[[1,0,0,4],[1,9,9,11],[1,4,4,7],[0,11,11,12],[0,3,3,7],[0,7,7,9],[0,9,9,10],[0,0,0,3]],"metrics":{"direct":0,"indirect":0,"violations":12,"makespan":12,"idle":28,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"full":{"trace":[[0,0,0,4],[0,4,4,6],[0,6,6,9],[1,6,6,7],[0,9,9,13],[0,13,13,15],[0,15,15,16],[0,16,16,19]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":19,"idle":56,"overlapping_pairs":1,"warning_wait":0,"throughput":0.42105263157894735}},"no_deps":{"trace":[[1,0,0,4],[1,9,9,11],[1,4,4,7],[0,11,11,12],[0,3,3,7],[0,7,7,9],[0,9,9,10],[0,0,0,3]],"metrics":{"direct":0,"indirect":0,"violations":12,"makespan":12,"idle":28,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"no_impact":{"trace":[[0,0,0,4],[0,4,4,6],[0,6,6,9],[1,6,6,7],[0,9,9,13],[0,13,13,15],[0,15,15,16],[0,16,16,19]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":19,"idle":56,"overlapping_pairs":1,"warning_wait":0,"throughput":0.42105263157894735}}}},
+    {"seed":1485784375,"k":2,"priority":[3,5,0,7,6,1,2,4],"durations":[4,2,1,1,1,1,4,1],"arms":{"git":{"trace":[[0,1,1,5],[0,5,5,7],[1,6,6,7],[0,0,0,1],[0,7,7,8],[1,0,0,1],[1,2,2,6],[1,1,1,2]],"metrics":{"direct":2,"indirect":0,"violations":11,"makespan":8,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":1.0}},"locks":{"trace":[[1,0,0,4],[0,2,2,4],[0,9,9,10],[0,0,0,1],[1,5,5,6],[0,4,4,5],[0,5,5,9],[0,1,1,2]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":10,"idle":5,"overlapping_pairs":4,"warning_wait":0,"throughput":0.8}},"full":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,7],[0,6,6,7],[0,7,7,8],[0,8,8,9],[0,9,9,13],[0,13,13,14]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":14,"idle":13,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5714285714285714}},"no_deps":{"trace":[[1,0,0,4],[0,2,2,4],[0,9,9,10],[0,0,0,1],[1,5,5,6],[0,4,4,5],[0,5,5,9],[0,1,1,2]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":10,"idle":5,"overlapping_pairs":4,"warning_wait":0,"throughput":0.8}},"no_impact":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,7],[0,6,6,7],[0,7,7,8],[0,8,8,9],[0,9,9,13],[0,13,13,14]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":14,"idle":13,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5714285714285714}}}},
+    {"seed":1485784375,"k":3,"priority":[3,5,0,7,6,1,2,4],"durations":[4,2,1,1,1,1,4,1],"arms":{"git":{"trace":[[2,0,0,4],[0,2,2,4],[0,4,4,5],[0,0,0,1],[2,4,4,5],[1,0,0,1],[1,1,1,5],[0,1,1,2]],"metrics":{"direct":4,"indirect":0,"violations":12,"makespan":5,"idle":0,"overlapping_pairs":11,"warning_wait":0,"throughput":1.6}},"locks":{"trace":[[1,0,0,4],[0,2,2,4],[0,9,9,10],[0,0,0,1],[1,5,5,6],[0,4,4,5],[0,5,5,9],[0,1,1,2]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":10,"idle":15,"overlapping_pairs":4,"warning_wait":0,"throughput":0.8}},"full":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,7],[0,6,6,7],[0,7,7,8],[0,8,8,9],[0,9,9,13],[0,13,13,14]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":14,"idle":27,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5714285714285714}},"no_deps":{"trace":[[1,0,0,4],[0,2,2,4],[0,9,9,10],[0,0,0,1],[1,5,5,6],[0,4,4,5],[0,5,5,9],[0,1,1,2]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":10,"idle":15,"overlapping_pairs":4,"warning_wait":0,"throughput":0.8}},"no_impact":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,7],[0,6,6,7],[0,7,7,8],[0,8,8,9],[0,9,9,13],[0,13,13,14]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":14,"idle":27,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5714285714285714}}}},
+    {"seed":1485784375,"k":4,"priority":[3,5,0,7,6,1,2,4],"durations":[4,2,1,1,1,1,4,1],"arms":{"git":{"trace":[[2,0,0,4],[1,1,1,3],[3,1,1,2],[0,0,0,1],[3,2,2,3],[1,0,0,1],[0,1,1,5],[3,0,0,1]],"metrics":{"direct":8,"indirect":0,"violations":16,"makespan":5,"idle":5,"overlapping_pairs":15,"warning_wait":0,"throughput":1.6}},"locks":{"trace":[[1,0,0,4],[0,2,2,4],[0,9,9,10],[0,0,0,1],[1,5,5,6],[0,4,4,5],[0,5,5,9],[0,1,1,2]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":10,"idle":25,"overlapping_pairs":4,"warning_wait":0,"throughput":0.8}},"full":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,7],[0,6,6,7],[0,7,7,8],[0,8,8,9],[0,9,9,13],[0,13,13,14]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":14,"idle":41,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5714285714285714}},"no_deps":{"trace":[[1,0,0,4],[0,2,2,4],[0,9,9,10],[0,0,0,1],[1,5,5,6],[0,4,4,5],[0,5,5,9],[0,1,1,2]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":10,"idle":25,"overlapping_pairs":4,"warning_wait":0,"throughput":0.8}},"no_impact":{"trace":[[0,0,0,4],[0,4,4,6],[1,6,6,7],[0,6,6,7],[0,7,7,8],[0,8,8,9],[0,9,9,13],[0,13,13,14]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":14,"idle":41,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5714285714285714}}}},
+    {"seed":1485784376,"k":2,"priority":[6,3,1,5,7,4,2,0],"durations":[1,3,3,1,1,2,2,4],"arms":{"git":{"trace":[[0,8,8,9],[1,1,1,4],[1,5,5,8],[1,0,0,1],[1,4,4,5],[0,2,2,4],[0,0,0,2],[0,4,4,8]],"metrics":{"direct":2,"indirect":0,"violations":11,"makespan":9,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.8888888888888888}},"locks":{"trace":[[0,5,5,6],[1,1,1,4],[0,2,2,5],[1,0,0,1],[0,10,10,11],[0,8,8,10],[0,0,0,2],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":11,"idle":5,"overlapping_pairs":5,"warning_wait":0,"throughput":0.7272727272727273}},"full":{"trace":[[0,0,0,1],[0,1,1,4],[1,4,4,7],[0,4,4,5],[0,7,7,8],[0,8,8,10],[0,10,10,12],[0,12,12,16]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":16,"idle":15,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5}},"no_deps":{"trace":[[0,5,5,6],[1,1,1,4],[0,2,2,5],[1,0,0,1],[0,10,10,11],[0,8,8,10],[0,0,0,2],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":11,"idle":5,"overlapping_pairs":5,"warning_wait":0,"throughput":0.7272727272727273}},"no_impact":{"trace":[[0,0,0,1],[0,1,1,4],[1,4,4,7],[0,4,4,5],[0,7,7,8],[0,8,8,10],[0,10,10,12],[0,12,12,16]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":16,"idle":15,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5}}}},
+    {"seed":1485784376,"k":3,"priority":[6,3,1,5,7,4,2,0],"durations":[1,3,3,1,1,2,2,4],"arms":{"git":{"trace":[[1,4,4,5],[2,0,0,3],[2,3,3,6],[1,0,0,1],[1,3,3,4],[1,1,1,3],[0,0,0,2],[0,2,2,6]],"metrics":{"direct":7,"indirect":0,"violations":13,"makespan":6,"idle":1,"overlapping_pairs":12,"warning_wait":0,"throughput":1.3333333333333333}},"locks":{"trace":[[0,5,5,6],[1,1,1,4],[0,2,2,5],[1,0,0,1],[0,10,10,11],[0,8,8,10],[0,0,0,2],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":11,"idle":16,"overlapping_pairs":5,"warning_wait":0,"throughput":0.7272727272727273}},"full":{"trace":[[0,0,0,1],[0,1,1,4],[1,4,4,7],[0,4,4,5],[0,7,7,8],[0,8,8,10],[0,10,10,12],[0,12,12,16]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":16,"idle":31,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5}},"no_deps":{"trace":[[0,5,5,6],[1,1,1,4],[0,2,2,5],[1,0,0,1],[0,10,10,11],[0,8,8,10],[0,0,0,2],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":11,"idle":16,"overlapping_pairs":5,"warning_wait":0,"throughput":0.7272727272727273}},"no_impact":{"trace":[[0,0,0,1],[0,1,1,4],[1,4,4,7],[0,4,4,5],[0,7,7,8],[0,8,8,10],[0,10,10,12],[0,12,12,16]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":16,"idle":31,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5}}}},
+    {"seed":1485784376,"k":4,"priority":[6,3,1,5,7,4,2,0],"durations":[1,3,3,1,1,2,2,4],"arms":{"git":{"trace":[[0,3,3,4],[2,0,0,3],[3,2,2,5],[1,0,0,1],[0,2,2,3],[3,0,0,2],[0,0,0,2],[1,1,1,5]],"metrics":{"direct":9,"indirect":0,"violations":17,"makespan":5,"idle":3,"overlapping_pairs":16,"warning_wait":0,"throughput":1.6}},"locks":{"trace":[[0,5,5,6],[1,1,1,4],[0,2,2,5],[1,0,0,1],[0,10,10,11],[0,8,8,10],[0,0,0,2],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":11,"idle":27,"overlapping_pairs":5,"warning_wait":0,"throughput":0.7272727272727273}},"full":{"trace":[[0,0,0,1],[0,1,1,4],[1,4,4,7],[0,4,4,5],[0,7,7,8],[0,8,8,10],[0,10,10,12],[0,12,12,16]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":16,"idle":47,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5}},"no_deps":{"trace":[[0,5,5,6],[1,1,1,4],[0,2,2,5],[1,0,0,1],[0,10,10,11],[0,8,8,10],[0,0,0,2],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":11,"idle":27,"overlapping_pairs":5,"warning_wait":0,"throughput":0.7272727272727273}},"no_impact":{"trace":[[0,0,0,1],[0,1,1,4],[1,4,4,7],[0,4,4,5],[0,7,7,8],[0,8,8,10],[0,10,10,12],[0,12,12,16]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":16,"idle":47,"overlapping_pairs":1,"warning_wait":0,"throughput":0.5}}}},
+    {"seed":1485784377,"k":2,"priority":[5,0,1,6,2,7,3,4],"durations":[2,3,3,2,3,2,2,4],"arms":{"git":{"trace":[[1,0,0,2],[0,2,2,5],[1,4,4,7],[1,7,7,9],[0,9,9,12],[0,0,0,2],[1,2,2,4],[0,5,5,9]],"metrics":{"direct":2,"indirect":0,"violations":9,"makespan":12,"idle":3,"overlapping_pairs":5,"warning_wait":0,"throughput":0.6666666666666666}},"locks":{"trace":[[0,2,2,4],[1,2,2,5],[0,6,6,9],[0,9,9,11],[0,11,11,14],[0,0,0,2],[0,4,4,6],[1,5,5,9]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":14,"idle":7,"overlapping_pairs":4,"warning_wait":0,"throughput":0.5714285714285714}},"full":{"trace":[[0,0,0,2],[0,2,2,5],[0,5,5,8],[1,5,5,7],[0,8,8,11],[0,11,11,13],[0,13,13,15],[0,15,15,19]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":19,"idle":17,"overlapping_pairs":1,"warning_wait":0,"throughput":0.42105263157894735}},"no_deps":{"trace":[[0,2,2,4],[1,2,2,5],[0,6,6,9],[0,9,9,11],[0,11,11,14],[0,0,0,2],[0,4,4,6],[1,5,5,9]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":14,"idle":7,"overlapping_pairs":4,"warning_wait":0,"throughput":0.5714285714285714}},"no_impact":{"trace":[[0,0,0,2],[0,2,2,5],[0,5,5,8],[1,5,5,7],[0,8,8,11],[0,11,11,13],[0,13,13,15],[0,15,15,19]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":19,"idle":17,"overlapping_pairs":1,"warning_wait":0,"throughput":0.42105263157894735}}}},
+    {"seed":1485784377,"k":3,"priority":[5,0,1,6,2,7,3,4],"durations":[2,3,3,2,3,2,2,4],"arms":{"git":{"trace":[[1,0,0,2],[2,0,0,3],[1,2,2,5],[0,4,4,6],[1,5,5,8],[0,0,0,2],[0,2,2,4],[2,3,3,7]],"metrics":{"direct":6,"indirect":0,"violations":12,"makespan":8,"idle":3,"overlapping_pairs":12,"warning_wait":0,"throughput":1.0}},"locks":{"trace":[[0,2,2,4],[1,2,2,5],[0,6,6,9],[0,9,9,11],[0,11,11,14],[0,0,0,2],[0,4,4,6],[1,5,5,9]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":14,"idle":21,"overlapping_pairs":4,"warning_wait":0,"throughput":0.5714285714285714}},"full":{"trace":[[0,0,0,2],[0,2,2,5],[0,5,5,8],[1,5,5,7],[0,8,8,11],[0,11,11,13],[0,13,13,15],[0,15,15,19]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":19,"idle":36,"overlapping_pairs":1,"warning_wait":0,"throughput":0.42105263157894735}},"no_deps":{"trace":[[0,2,2,4],[1,2,2,5],[0,6,6,9],[0,9,9,11],[0,11,11,14],[0,0,0,2],[0,4,4,6],[1,5,5,9]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":14,"idle":21,"overlapping_pairs":4,"warning_wait":0,"throughput":0.5714285714285714}},"no_impact":{"trace":[[0,0,0,2],[0,2,2,5],[0,5,5,8],[1,5,5,7],[0,8,8,11],[0,11,11,13],[0,13,13,15],[0,15,15,19]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":19,"idle":36,"overlapping_pairs":1,"warning_wait":0,"throughput":0.42105263157894735}}}},
+    {"seed":1485784377,"k":4,"priority":[5,0,1,6,2,7,3,4],"durations":[2,3,3,2,3,2,2,4],"arms":{"git":{"trace":[[1,0,0,2],[2,0,0,3],[0,2,2,5],[3,2,2,4],[2,3,3,6],[0,0,0,2],[3,0,0,2],[1,2,2,6]],"metrics":{"direct":9,"indirect":0,"violations":15,"makespan":6,"idle":3,"overlapping_pairs":15,"warning_wait":0,"throughput":1.3333333333333333}},"locks":{"trace":[[0,2,2,4],[1,2,2,5],[0,6,6,9],[0,9,9,11],[0,11,11,14],[0,0,0,2],[0,4,4,6],[1,5,5,9]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":14,"idle":35,"overlapping_pairs":4,"warning_wait":0,"throughput":0.5714285714285714}},"full":{"trace":[[0,0,0,2],[0,2,2,5],[0,5,5,8],[1,5,5,7],[0,8,8,11],[0,11,11,13],[0,13,13,15],[0,15,15,19]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":19,"idle":55,"overlapping_pairs":1,"warning_wait":0,"throughput":0.42105263157894735}},"no_deps":{"trace":[[0,2,2,4],[1,2,2,5],[0,6,6,9],[0,9,9,11],[0,11,11,14],[0,0,0,2],[0,4,4,6],[1,5,5,9]],"metrics":{"direct":0,"indirect":0,"violations":10,"makespan":14,"idle":35,"overlapping_pairs":4,"warning_wait":0,"throughput":0.5714285714285714}},"no_impact":{"trace":[[0,0,0,2],[0,2,2,5],[0,5,5,8],[1,5,5,7],[0,8,8,11],[0,11,11,13],[0,13,13,15],[0,15,15,19]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":19,"idle":55,"overlapping_pairs":1,"warning_wait":0,"throughput":0.42105263157894735}}}},
+    {"seed":1485784378,"k":2,"priority":[2,0,5,1,6,3,7,4],"durations":[1,4,1,2,1,4,3,3],"arms":{"git":{"trace":[[1,0,0,1],[1,1,1,5],[0,0,0,1],[1,5,5,7],[0,8,8,9],[0,1,1,5],[0,5,5,8],[1,7,7,10]],"metrics":{"direct":3,"indirect":0,"violations":8,"makespan":10,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.8}},"locks":{"trace":[[0,1,1,2],[1,0,0,4],[0,0,0,1],[1,4,4,6],[0,13,13,14],[0,6,6,10],[0,2,2,5],[0,10,10,13]],"metrics":{"direct":0,"indirect":0,"violations":8,"makespan":14,"idle":9,"overlapping_pairs":4,"warning_wait":0,"throughput":0.5714285714285714}},"full":{"trace":[[0,0,0,1],[0,1,1,5],[0,5,5,6],[1,5,5,7],[0,7,7,8],[0,8,8,12],[0,12,12,15],[0,15,15,18]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":18,"idle":17,"overlapping_pairs":1,"warning_wait":0,"throughput":0.4444444444444444}},"no_deps":{"trace":[[0,1,1,2],[1,0,0,4],[0,0,0,1],[1,4,4,6],[0,13,13,14],[0,6,6,10],[0,2,2,5],[0,10,10,13]],"metrics":{"direct":0,"indirect":0,"violations":8,"makespan":14,"idle":9,"overlapping_pairs":4,"warning_wait":0,"throughput":0.5714285714285714}},"no_impact":{"trace":[[0,0,0,1],[0,1,1,5],[0,5,5,6],[1,5,5,7],[0,7,7,8],[0,8,8,12],[0,12,12,15],[0,15,15,18]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":18,"idle":17,"overlapping_pairs":1,"warning_wait":0,"throughput":0.4444444444444444}}}},
+    {"seed":1485784378,"k":3,"priority":[2,0,5,1,6,3,7,4],"durations":[1,4,1,2,1,4,3,3],"arms":{"git":{"trace":[[1,0,0,1],[0,1,1,5],[0,0,0,1],[1,4,4,6],[0,5,5,6],[2,0,0,4],[1,1,1,4],[2,4,4,7]],"metrics":{"direct":10,"indirect":0,"violations":14,"makespan":7,"idle":2,"overlapping_pairs":11,"warning_wait":0,"throughput":1.1428571428571428}},"locks":{"trace":[[0,1,1,2],[1,0,0,4],[0,0,0,1],[1,4,4,6],[0,13,13,14],[0,6,6,10],[0,2,2,5],[0,10,10,13]],"metrics":{"direct":0,"indirect":0,"violations":8,"makespan":14,"idle":23,"overlapping_pairs":4,"warning_wait":0,"throughput":0.5714285714285714}},"full":{"trace":[[0,0,0,1],[0,1,1,5],[0,5,5,6],[1,5,5,7],[0,7,7,8],[0,8,8,12],[0,12,12,15],[0,15,15,18]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":18,"idle":35,"overlapping_pairs":1,"warning_wait":0,"throughput":0.4444444444444444}},"no_deps":{"trace":[[0,1,1,2],[1,0,0,4],[0,0,0,1],[1,4,4,6],[0,13,13,14],[0,6,6,10],[0,2,2,5],[0,10,10,13]],"metrics":{"direct":0,"indirect":0,"violations":8,"makespan":14,"idle":23,"overlapping_pairs":4,"warning_wait":0,"throughput":0.5714285714285714}},"no_impact":{"trace":[[0,0,0,1],[0,1,1,5],[0,5,5,6],[1,5,5,7],[0,7,7,8],[0,8,8,12],[0,12,12,15],[0,15,15,18]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":18,"idle":35,"overlapping_pairs":1,"warning_wait":0,"throughput":0.4444444444444444}}}},
+    {"seed":1485784378,"k":4,"priority":[2,0,5,1,6,3,7,4],"durations":[1,4,1,2,1,4,3,3],"arms":{"git":{"trace":[[1,0,0,1],[3,0,0,4],[0,0,0,1],[1,1,1,3],[0,4,4,5],[2,0,0,4],[0,1,1,4],[1,3,3,6]],"metrics":{"direct":10,"indirect":0,"violations":15,"makespan":6,"idle":5,"overlapping_pairs":15,"warning_wait":0,"throughput":1.3333333333333333}},"locks":{"trace":[[0,1,1,2],[1,0,0,4],[0,0,0,1],[1,4,4,6],[0,13,13,14],[0,6,6,10],[0,2,2,5],[0,10,10,13]],"metrics":{"direct":0,"indirect":0,"violations":8,"makespan":14,"idle":37,"overlapping_pairs":4,"warning_wait":0,"throughput":0.5714285714285714}},"full":{"trace":[[0,0,0,1],[0,1,1,5],[0,5,5,6],[1,5,5,7],[0,7,7,8],[0,8,8,12],[0,12,12,15],[0,15,15,18]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":18,"idle":53,"overlapping_pairs":1,"warning_wait":0,"throughput":0.4444444444444444}},"no_deps":{"trace":[[0,1,1,2],[1,0,0,4],[0,0,0,1],[1,4,4,6],[0,13,13,14],[0,6,6,10],[0,2,2,5],[0,10,10,13]],"metrics":{"direct":0,"indirect":0,"violations":8,"makespan":14,"idle":37,"overlapping_pairs":4,"warning_wait":0,"throughput":0.5714285714285714}},"no_impact":{"trace":[[0,0,0,1],[0,1,1,5],[0,5,5,6],[1,5,5,7],[0,7,7,8],[0,8,8,12],[0,12,12,15],[0,15,15,18]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":18,"idle":53,"overlapping_pairs":1,"warning_wait":0,"throughput":0.4444444444444444}}}}
+  ]
+}

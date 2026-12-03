@@ -1,0 +1,1036 @@
+{
+  "repo": "pallets/flask",
+  "tip": "ab8149664182b662453a563161aa89013c806dc9",
+  "split": "older",
+  "window": 4,
+  "snapshot": "73b9bacbf7e7440e5a8a65e61fecfe3d0ce75579",
+  "tasks": [
+    {
+      "parent": "73b9bacbf7e7440e5a8a65e61fecfe3d0ce75579",
+      "sha": "00be8d24ac3a2a68f35011001e3b0b0550501afd",
+      "files": []
+    },
+    {
+      "parent": "00be8d24ac3a2a68f35011001e3b0b0550501afd",
+      "sha": "c34c84b69085e6bce67d0701b8f8ba3145f42ff2",
+      "files": [
+        ".pre-commit-config.yaml",
+        "requirements/dev.txt",
+        "requirements/docs.txt",
+        "requirements/tests.txt",
+        "requirements/typing.txt"
+      ]
+    },
+    {
+      "parent": "c34c84b69085e6bce67d0701b8f8ba3145f42ff2",
+      "sha": "2c7877123880d44f5d964c7370ed5dd4dbc45ad2",
+      "files": [
+        "docs/views.rst"
+      ]
+    },
+    {
+      "parent": "2c7877123880d44f5d964c7370ed5dd4dbc45ad2",
+      "sha": "9c3deeee963e62dfb60c9343fad4ec2ec752fdba",
+      "files": [
+        "docs/views.rst"
+      ]
+    },
+    {
+      "parent": "9c3deeee963e62dfb60c9343fad4ec2ec752fdba",
+      "sha": "0d8c8ba71bc6362e6ea9af08146dc97e1a0a8abc",
+      "files": [
+        "src/flask/app.py"
+      ]
+    },
+    {
+      "parent": "0d8c8ba71bc6362e6ea9af08146dc97e1a0a8abc",
+      "sha": "3dc6db9d0cfddcfb971c382b014bb56ac3761d3c",
+      "files": [
+        "docs/quickstart.rst"
+      ]
+    },
+    {
+      "parent": "3dc6db9d0cfddcfb971c382b014bb56ac3761d3c",
+      "sha": "cc66213e579d6b35d9951c21b685d0078f373c44",
+      "files": [
+        "CHANGES.rst",
+        "docs/templating.rst",
+        "src/flask/app.py"
+      ]
+    },
+    {
+      "parent": "cc66213e579d6b35d9951c21b685d0078f373c44",
+      "sha": "066a35dd322f689ec07d7c0e82b19eacadac3c6b",
+      "files": [
+        ".pre-commit-config.yaml",
+        "docs/api.rst",
+        "requirements/dev.txt",
+        "requirements/docs.txt",
+        "requirements/tests.txt",
+        "requirements/typing.txt",
+        "src/flask/app.py",
+        "src/flask/blueprints.py",
+        "src/flask/ctx.py",
+        "src/flask/helpers.py",
+        "src/flask/testing.py",
+        "src/flask/wrappers.py",
+        "tests/typing/typing_app_decorators.py"
+      ]
+    }
+  ],
+  "context": [
+    {
+      "parent": "c99f07d3e4b463174d1b25cc813e2df76c182773",
+      "sha": "1626aff602e3316642e69927333041370095c321",
+      "files": [
+        "tests/test_cli.py"
+      ]
+    },
+    {
+      "parent": "1626aff602e3316642e69927333041370095c321",
+      "sha": "559a8458c4187b3cc12b1ea5a92a393c7fbdc765",
+      "files": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "src/flask/app.py",
+        "src/flask/typing.py",
+        "tests/test_basic.py",
+        "tests/typing/typing_route.py"
+      ]
+    },
+    {
+      "parent": "559a8458c4187b3cc12b1ea5a92a393c7fbdc765",
+      "sha": "50df54e4c7fb06df51a89d8f363e2997d2310449",
+      "files": [
+        ".github/workflows/lock.yaml"
+      ]
+    },
+    {
+      "parent": "50df54e4c7fb06df51a89d8f363e2997d2310449",
+      "sha": "d7482cd765351e7495bfce45f9fb55732e91ab3a",
+      "files": [
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "parent": "d7482cd765351e7495bfce45f9fb55732e91ab3a",
+      "sha": "9b44bf2818d8e3cde422ad7f43fb33dfc6737289",
+      "files": [
+        "src/flask/app.py",
+        "src/flask/blueprints.py",
+        "src/flask/scaffold.py",
+        "src/flask/typing.py",
+        "src/flask/views.py",
+        "tests/typing/typing_route.py"
+      ]
+    },
+    {
+      "parent": "9b44bf2818d8e3cde422ad7f43fb33dfc6737289",
+      "sha": "c757882808a7e4e29636e433463435a7eed5b952",
+      "files": [
+        "tests/typing/typing_app_decorators.py"
+      ]
+    },
+    {
+      "parent": "c757882808a7e4e29636e433463435a7eed5b952",
+      "sha": "cbebdae698272eeea2739988ccce54b1f14a1a67",
+      "files": [
+        "CHANGES.rst",
+        "docs/api.rst",
+        "docs/appcontext.rst",
+        "docs/extensiondev.rst",
+        "docs/patterns/sqlite3.rst",
+        "docs/reqcontext.rst",
+        "setup.py",
+        "src/flask/__init__.py",
+        "src/flask/app.py",
+        "src/flask/cli.py",
+        "src/flask/ctx.py",
+        "src/flask/debughelpers.py",
+        "src/flask/globals.py",
+        "src/flask/helpers.py",
+        "src/flask/scaffold.py",
+        "src/flask/templating.py",
+        "src/flask/testing.py",
+        "tests/conftest.py",
+        "tests/test_appctx.py",
+        "tests/test_basic.py",
+        "tests/test_reqctx.py",
+        "tests/test_session_interface.py",
+        "tests/test_testing.py"
+      ]
+    },
+    {
+      "parent": "cbebdae698272eeea2739988ccce54b1f14a1a67",
+      "sha": "979e0adbacfb3c5cc1ac678b4ef5373dadde83d3",
+      "files": [
+        "CHANGES.rst"
+      ]
+    },
+    {
+      "parent": "979e0adbacfb3c5cc1ac678b4ef5373dadde83d3",
+      "sha": "5775d1e9b1a031c7bc3bf1463acb3289594ab3e4",
+      "files": [
+        "src/flask/app.py",
+        "src/flask/ctx.py",
+        "src/flask/globals.py",
+        "src/flask/helpers.py",
+        "src/flask/templating.py",
+        "src/flask/testing.py",
+        "tests/test_testing.py"
+      ]
+    },
+    {
+      "parent": "5775d1e9b1a031c7bc3bf1463acb3289594ab3e4",
+      "sha": "4696156278c5d3f05fb09d1a605b6866b49ffbcb",
+      "files": [
+        "CHANGES.rst"
+      ]
+    },
+    {
+      "parent": "4696156278c5d3f05fb09d1a605b6866b49ffbcb",
+      "sha": "c356c6da5f25ba70bd53448ff1d1bf6ad6967fd5",
+      "files": [
+        "CHANGES.rst"
+      ]
+    },
+    {
+      "parent": "c356c6da5f25ba70bd53448ff1d1bf6ad6967fd5",
+      "sha": "67310ab49613be97a121053dfbbced14657b96eb",
+      "files": [
+        "CHANGES.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "src/flask/app.py",
+        "src/flask/blueprints.py",
+        "src/flask/ctx.py",
+        "src/flask/json/__init__.py",
+        "src/flask/json/provider.py",
+        "src/flask/scaffold.py",
+        "src/flask/testing.py",
+        "tests/test_basic.py",
+        "tests/test_json.py",
+        "tests/test_testing.py"
+      ]
+    },
+    {
+      "parent": "67310ab49613be97a121053dfbbced14657b96eb",
+      "sha": "48fe96588c5318be34c843233ada92c7787e720d",
+      "files": [
+        ".pre-commit-config.yaml",
+        "CHANGES.rst",
+        "docs/async-await.rst",
+        "requirements/dev.txt",
+        "requirements/docs.in",
+        "requirements/docs.txt",
+        "requirements/tests-pallets-dev.txt",
+        "requirements/typing.txt",
+        "src/flask/json/__init__.py"
+      ]
+    },
+    {
+      "parent": "48fe96588c5318be34c843233ada92c7787e720d",
+      "sha": "76a6b4f2b56bebf1262377ba5b39b7951155b54d",
+      "files": [
+        "CHANGES.rst"
+      ]
+    },
+    {
+      "parent": "76a6b4f2b56bebf1262377ba5b39b7951155b54d",
+      "sha": "900e11850a201717599fb12fb7cd76c37078206d",
+      "files": [
+        "CHANGES.rst",
+        "src/flask/typing.py",
+        "tests/typing/typing_route.py"
+      ]
+    },
+    {
+      "parent": "900e11850a201717599fb12fb7cd76c37078206d",
+      "sha": "add53e190cf90b01b37914f810a370a0cd681800",
+      "files": [
+        "CHANGES.rst",
+        "setup.py"
+      ]
+    },
+    {
+      "parent": "add53e190cf90b01b37914f810a370a0cd681800",
+      "sha": "02a08512527f997e43d1c01d03d4d473cab3b239",
+      "files": [
+        "CHANGES.rst",
+        "docs/conf.py"
+      ]
+    },
+    {
+      "parent": "02a08512527f997e43d1c01d03d4d473cab3b239",
+      "sha": "095651be9eec58ddb0c2eb6158318b1c703c67c5",
+      "files": [
+        "src/flask/ctx.py"
+      ]
+    },
+    {
+      "parent": "095651be9eec58ddb0c2eb6158318b1c703c67c5",
+      "sha": "633f421031c9c18b56177b0d42adcb505b4627b1",
+      "files": [
+        "CHANGES.rst",
+        "docs/quickstart.rst",
+        "docs/server.rst",
+        "src/flask/app.py",
+        "src/flask/cli.py",
+        "tests/test_cli.py"
+      ]
+    },
+    {
+      "parent": "633f421031c9c18b56177b0d42adcb505b4627b1",
+      "sha": "3e5ca2902e1de0ceb8dc83d087274db61070b17d",
+      "files": [
+        "src/flask/cli.py"
+      ]
+    },
+    {
+      "parent": "3e5ca2902e1de0ceb8dc83d087274db61070b17d",
+      "sha": "98ca00d54532bfdf858fe663f8fb3cc260c2048b",
+      "files": [
+        "CHANGES.rst",
+        "docs/_static/pycharm-run-config.png",
+        "docs/_static/pycharm-runconfig.png",
+        "docs/cli.rst",
+        "docs/config.rst",
+        "docs/debugging.rst",
+        "docs/quickstart.rst",
+        "docs/server.rst",
+        "docs/tutorial/factory.rst",
+        "examples/tutorial/README.rst",
+        "src/flask/app.py",
+        "src/flask/cli.py",
+        "src/flask/helpers.py",
+        "tests/test_helpers.py"
+      ]
+    },
+    {
+      "parent": "98ca00d54532bfdf858fe663f8fb3cc260c2048b",
+      "sha": "cfd5783a984c81828e79641b5d761a56633fa0e8",
+      "files": [
+        "CHANGES.rst",
+        "docs/api.rst",
+        "src/flask/app.py",
+        "src/flask/helpers.py",
+        "src/flask/scaffold.py",
+        "src/flask/sessions.py",
+        "tests/test_config.py",
+        "tests/test_templating.py"
+      ]
+    },
+    {
+      "parent": "cfd5783a984c81828e79641b5d761a56633fa0e8",
+      "sha": "f3bb9b25665d5d141d899979116ad62d771815cc",
+      "files": [
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "parent": "f3bb9b25665d5d141d899979116ad62d771815cc",
+      "sha": "b17bb9ed563ab2857c0db9a07ec4e6407404c7be",
+      "files": [
+        "CHANGES.rst",
+        "src/flask/__init__.py"
+      ]
+    },
+    {
+      "parent": "b17bb9ed563ab2857c0db9a07ec4e6407404c7be",
+      "sha": "01dec1889127a3fc09eaa0dac905559740842992",
+      "files": [
+        "CHANGES.rst"
+      ]
+    },
+    {
+      "parent": "01dec1889127a3fc09eaa0dac905559740842992",
+      "sha": "cb4ee201179f7c414fbcd02145a1147f2793fa46",
+      "files": [
+        ".pre-commit-config.yaml"
+      ]
+    },
+    {
+      "parent": "cb4ee201179f7c414fbcd02145a1147f2793fa46",
+      "sha": "21aaf0ef9a21bfb8f27fdc74072a09803d9ab6fd",
+      "files": [
+        ".pre-commit-config.yaml",
+        "CHANGES.rst",
+        "requirements/dev.txt",
+        "requirements/docs.txt",
+        "requirements/tests.txt",
+        "requirements/typing.txt",
+        "src/flask/__init__.py",
+        "src/flask/app.py",
+        "src/flask/blueprints.py",
+        "src/flask/json/provider.py",
+        "src/flask/scaffold.py"
+      ]
+    },
+    {
+      "parent": "21aaf0ef9a21bfb8f27fdc74072a09803d9ab6fd",
+      "sha": "795d3e25aae40031ec9021f08aba54fe7a5b5e5a",
+      "files": [
+        "CHANGES.rst",
+        "src/flask/__init__.py",
+        "src/flask/app.py"
+      ]
+    },
+    {
+      "parent": "795d3e25aae40031ec9021f08aba54fe7a5b5e5a",
+      "sha": "87584e89fe65dfb76654ba65360d0b3ce32d44e2",
+      "files": [
+        "docs/advanced_foreword.rst",
+        "docs/config.rst",
+        "docs/design.rst",
+        "docs/foreword.rst",
+        "docs/htmlfaq.rst",
+        "docs/index.rst",
+        "docs/patterns/distribute.rst",
+        "docs/patterns/fabric.rst",
+        "docs/patterns/index.rst",
+        "docs/quickstart.rst",
+        "src/flask/cli.py"
+      ]
+    },
+    {
+      "parent": "87584e89fe65dfb76654ba65360d0b3ce32d44e2",
+      "sha": "c779ac4f5f9046ce614c7ea30dee4838541b84b5",
+      "files": [
+        "CHANGES.rst"
+      ]
+    },
+    {
+      "parent": "c779ac4f5f9046ce614c7ea30dee4838541b84b5",
+      "sha": "36af821edf741562cdcb6c60d63f23fa9a1d8776",
+      "files": [
+        "CHANGES.rst",
+        "setup.py",
+        "src/flask/cli.py"
+      ]
+    },
+    {
+      "parent": "36af821edf741562cdcb6c60d63f23fa9a1d8776",
+      "sha": "73b9bacbf7e7440e5a8a65e61fecfe3d0ce75579",
+      "files": [
+        "CHANGES.rst",
+        "docs/deploying/index.rst",
+        "docs/deploying/waitress.rst",
+        "docs/extensiondev.rst",
+        "docs/patterns/javascript.rst",
+        "docs/patterns/streaming.rst",
+        "docs/quickstart.rst",
+        "docs/tutorial/install.rst",
+        "docs/views.rst",
+        "src/flask/config.py",
+        "src/flask/globals.py"
+      ]
+    }
+  ],
+  "confirmation": [
+    {
+      "parent": "066a35dd322f689ec07d7c0e82b19eacadac3c6b",
+      "sha": "7464e17c5e61a480b65ecff611cd7bb16f80266b",
+      "files": [
+        ".pre-commit-config.yaml",
+        "CHANGES.rst",
+        "CONTRIBUTING.rst",
+        "docs/api.rst",
+        "docs/config.rst",
+        "docs/extensiondev.rst",
+        "docs/patterns/appdispatch.rst",
+        "docs/views.rst",
+        "requirements/dev.txt",
+        "requirements/docs.txt",
+        "requirements/tests.txt",
+        "requirements/typing.txt",
+        "setup.cfg",
+        "src/flask/app.py",
+        "src/flask/blueprints.py",
+        "src/flask/scaffold.py"
+      ]
+    },
+    {
+      "parent": "7464e17c5e61a480b65ecff611cd7bb16f80266b",
+      "sha": "910179f9b0999685f5594284f0dc1577392034bd",
+      "files": [
+        "CHANGES.rst",
+        "docs/_static/pycharm-run-config.png",
+        "docs/cli.rst",
+        "docs/config.rst",
+        "docs/debugging.rst",
+        "docs/quickstart.rst",
+        "docs/server.rst",
+        "docs/tutorial/factory.rst",
+        "examples/tutorial/README.rst",
+        "src/flask/cli.py"
+      ]
+    },
+    {
+      "parent": "910179f9b0999685f5594284f0dc1577392034bd",
+      "sha": "eeebb5adc7bc30c79975dece8119b82ddc063130",
+      "files": [
+        "docs/cli.rst",
+        "docs/config.rst",
+        "docs/debugging.rst",
+        "docs/quickstart.rst",
+        "docs/server.rst",
+        "docs/tutorial/factory.rst",
+        "examples/tutorial/README.rst"
+      ]
+    },
+    {
+      "parent": "eeebb5adc7bc30c79975dece8119b82ddc063130",
+      "sha": "74e5263c88e51bb442879ab863a5d03292fc0a33",
+      "files": [
+        "docs/cli.rst",
+        "docs/config.rst",
+        "docs/debugging.rst",
+        "docs/quickstart.rst",
+        "docs/server.rst",
+        "docs/tutorial/factory.rst",
+        "examples/tutorial/README.rst"
+      ]
+    },
+    {
+      "parent": "74e5263c88e51bb442879ab863a5d03292fc0a33",
+      "sha": "fa1ee7066807c21256e90089731c548b313394d2",
+      "files": [
+        ".github/workflows/lock.yaml"
+      ]
+    },
+    {
+      "parent": "fa1ee7066807c21256e90089731c548b313394d2",
+      "sha": "836866dc19218832cf02f8b04911060ac92bfc0b",
+      "files": [
+        "CHANGES.rst",
+        "docs/blueprints.rst",
+        "src/flask/blueprints.py",
+        "tests/test_blueprints.py"
+      ]
+    },
+    {
+      "parent": "836866dc19218832cf02f8b04911060ac92bfc0b",
+      "sha": "3812a52e96d8dd0630eb3263485bce6da5cda07c",
+      "files": [
+        ".github/workflows/tests.yaml",
+        "requirements/tests-pallets-dev.in",
+        "requirements/tests-pallets-dev.txt",
+        "tox.ini"
+      ]
+    },
+    {
+      "parent": "3812a52e96d8dd0630eb3263485bce6da5cda07c",
+      "sha": "9da947a279d5ed5958609e0b6ec690160c496480",
+      "files": [
+        ".github/workflows/lock.yaml"
+      ]
+    }
+  ],
+  "dependencies": [
+    [
+      2,
+      3
+    ],
+    [
+      4,
+      5
+    ],
+    [
+      1,
+      6
+    ],
+    [
+      4,
+      6
+    ],
+    [
+      5,
+      6
+    ],
+    [
+      1,
+      7
+    ],
+    [
+      5,
+      7
+    ],
+    [
+      6,
+      7
+    ]
+  ],
+  "evidence": {
+    "direct": [
+      {
+        "pair": [
+          1,
+          7
+        ],
+        "file": ".pre-commit-config.yaml"
+      },
+      {
+        "pair": [
+          2,
+          3
+        ],
+        "file": "docs/views.rst"
+      },
+      {
+        "pair": [
+          4,
+          6
+        ],
+        "file": "src/flask/app.py"
+      },
+      {
+        "pair": [
+          4,
+          7
+        ],
+        "file": "src/flask/app.py"
+      },
+      {
+        "pair": [
+          6,
+          7
+        ],
+        "file": "src/flask/app.py"
+      }
+    ],
+    "indirect": [
+      {
+        "pair": [
+          4,
+          7
+        ],
+        "src": "src/flask/app.py",
+        "dst": "src/flask/blueprints.py",
+        "relation": "IMPORTS",
+        "confidence": "EXTRACTED",
+        "confirmation_sha": "7464e17c5e61a480b65ecff611cd7bb16f80266b"
+      },
+      {
+        "pair": [
+          6,
+          7
+        ],
+        "src": "src/flask/app.py",
+        "dst": "src/flask/blueprints.py",
+        "relation": "IMPORTS",
+        "confidence": "EXTRACTED",
+        "confirmation_sha": "7464e17c5e61a480b65ecff611cd7bb16f80266b"
+      }
+    ]
+  },
+  "estimates": {
+    "arms": {
+      "git": {
+        "direct": [
+          1.33333,
+          0.875,
+          1.91667
+        ],
+        "indirect": [
+          0.70833,
+          0.45833,
+          0.95833
+        ],
+        "violations": [
+          5.5,
+          4.375,
+          6.625
+        ],
+        "makespan": [
+          8.25,
+          7.29167,
+          9.16667
+        ],
+        "idle": [
+          3.08333,
+          2.08333,
+          4.08333
+        ],
+        "overlapping_pairs": [
+          10.625,
+          10.16667,
+          11.0
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          1.04618,
+          0.93069,
+          1.17235
+        ]
+      },
+      "locks": {
+        "direct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          4.58333,
+          3.5,
+          5.79167
+        ],
+        "makespan": [
+          9.04167,
+          7.875,
+          10.25
+        ],
+        "idle": [
+          5.70833,
+          3.41667,
+          8.33333
+        ],
+        "overlapping_pairs": [
+          9.83333,
+          9.33333,
+          10.29167
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          0.94855,
+          0.82682,
+          1.06615
+        ]
+      },
+      "full": {
+        "direct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "makespan": [
+          10.25,
+          9.04167,
+          11.875
+        ],
+        "idle": [
+          10.0,
+          6.83333,
+          13.625
+        ],
+        "overlapping_pairs": [
+          8.33333,
+          7.25,
+          9.20833
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          0.81813,
+          0.70926,
+          0.90967
+        ]
+      },
+      "no_deps": {
+        "direct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          4.58333,
+          3.5,
+          5.79167
+        ],
+        "makespan": [
+          9.04167,
+          7.875,
+          10.25
+        ],
+        "idle": [
+          5.70833,
+          3.41667,
+          8.33333
+        ],
+        "overlapping_pairs": [
+          9.83333,
+          9.33333,
+          10.29167
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          0.94855,
+          0.82682,
+          1.06615
+        ]
+      },
+      "no_impact": {
+        "direct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "makespan": [
+          10.25,
+          9.04167,
+          11.875
+        ],
+        "idle": [
+          10.0,
+          6.83333,
+          13.625
+        ],
+        "overlapping_pairs": [
+          8.33333,
+          7.25,
+          9.20833
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          0.81813,
+          0.70926,
+          0.90967
+        ]
+      }
+    },
+    "differences": {
+      "locks-git": {
+        "direct": [
+          -1.33333,
+          -1.91667,
+          -0.875
+        ],
+        "indirect": [
+          -0.70833,
+          -0.95833,
+          -0.45833
+        ],
+        "violations": [
+          -0.91667,
+          -1.41667,
+          -0.45833
+        ],
+        "makespan": [
+          0.79167,
+          0.25,
+          1.5
+        ],
+        "idle": [
+          2.625,
+          0.79167,
+          5.08333
+        ],
+        "overlapping_pairs": [
+          -0.79167,
+          -1.16667,
+          -0.41667
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          -0.09763,
+          -0.18321,
+          -0.037
+        ]
+      },
+      "full-locks": {
+        "direct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          -4.58333,
+          -5.79167,
+          -3.54167
+        ],
+        "makespan": [
+          1.20833,
+          0.625,
+          1.79167
+        ],
+        "idle": [
+          4.29167,
+          2.45833,
+          6.0
+        ],
+        "overlapping_pairs": [
+          -1.5,
+          -2.5,
+          -0.58333
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          -0.13041,
+          -0.18243,
+          -0.07646
+        ]
+      },
+      "no_deps-full": {
+        "direct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          4.58333,
+          3.5,
+          5.79167
+        ],
+        "makespan": [
+          -1.20833,
+          -1.79167,
+          -0.625
+        ],
+        "idle": [
+          -4.29167,
+          -6.0,
+          -2.45833
+        ],
+        "overlapping_pairs": [
+          1.5,
+          0.58333,
+          2.5
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          0.13041,
+          0.07564,
+          0.18123
+        ]
+      },
+      "no_impact-full": {
+        "direct": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "indirect": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "violations": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "makespan": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "idle": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "overlapping_pairs": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "warning_wait": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "throughput": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    }
+  },
+  "runs": [
+    {"seed":1941551819,"k":2,"priority":[4,0,2,6,1,5,3,7],"durations":[4,3,2,3,2,4,2,1],"arms":{"git":{"trace":[[1,0,0,4],[1,4,4,7],[0,2,2,4],[1,7,7,10],[0,0,0,2],[0,6,6,10],[0,4,4,6],[0,10,10,11]],"metrics":{"direct":0,"indirect":0,"violations":2,"makespan":11,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.7272727272727273}},"locks":{"trace":[[1,0,0,4],[1,4,4,7],[0,2,2,4],[1,7,7,10],[0,0,0,2],[0,6,6,10],[0,4,4,6],[0,10,10,11]],"metrics":{"direct":0,"indirect":0,"violations":2,"makespan":11,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.7272727272727273}},"full":{"trace":[[1,5,5,9],[1,0,0,3],[1,3,3,5],[0,8,8,11],[0,0,0,2],[0,2,2,6],[0,6,6,8],[1,9,9,10]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":11,"idle":1,"overlapping_pairs":7,"warning_wait":0,"throughput":0.7272727272727273}},"no_deps":{"trace":[[1,0,0,4],[1,4,4,7],[0,2,2,4],[1,7,7,10],[0,0,0,2],[0,6,6,10],[0,4,4,6],[0,10,10,11]],"metrics":{"direct":0,"indirect":0,"violations":2,"makespan":11,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.7272727272727273}},"no_impact":{"trace":[[1,5,5,9],[1,0,0,3],[1,3,3,5],[0,8,8,11],[0,0,0,2],[0,2,2,6],[0,6,6,8],[1,9,9,10]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":11,"idle":1,"overlapping_pairs":7,"warning_wait":0,"throughput":0.7272727272727273}}}},
+    {"seed":1941551819,"k":3,"priority":[4,0,2,6,1,5,3,7],"durations":[4,3,2,3,2,4,2,1],"arms":{"git":{"trace":[[1,0,0,4],[2,2,2,5],[2,0,0,2],[1,4,4,7],[0,0,0,2],[0,4,4,8],[0,2,2,4],[2,5,5,6]],"metrics":{"direct":0,"indirect":0,"violations":3,"makespan":8,"idle":3,"overlapping_pairs":11,"warning_wait":0,"throughput":1.0}},"locks":{"trace":[[1,0,0,4],[2,2,2,5],[2,0,0,2],[1,4,4,7],[0,0,0,2],[0,4,4,8],[0,2,2,4],[2,5,5,6]],"metrics":{"direct":0,"indirect":0,"violations":3,"makespan":8,"idle":3,"overlapping_pairs":11,"warning_wait":0,"throughput":1.0}},"full":{"trace":[[2,2,2,6],[1,0,0,3],[2,0,0,2],[1,3,3,6],[0,0,0,2],[0,2,2,6],[0,6,6,8],[0,8,8,9]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":9,"idle":6,"overlapping_pairs":8,"warning_wait":0,"throughput":0.8888888888888888}},"no_deps":{"trace":[[1,0,0,4],[2,2,2,5],[2,0,0,2],[1,4,4,7],[0,0,0,2],[0,4,4,8],[0,2,2,4],[2,5,5,6]],"metrics":{"direct":0,"indirect":0,"violations":3,"makespan":8,"idle":3,"overlapping_pairs":11,"warning_wait":0,"throughput":1.0}},"no_impact":{"trace":[[2,2,2,6],[1,0,0,3],[2,0,0,2],[1,3,3,6],[0,0,0,2],[0,2,2,6],[0,6,6,8],[0,8,8,9]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":9,"idle":6,"overlapping_pairs":8,"warning_wait":0,"throughput":0.8888888888888888}}}},
+    {"seed":1941551819,"k":4,"priority":[4,0,2,6,1,5,3,7],"durations":[4,3,2,3,2,4,2,1],"arms":{"git":{"trace":[[1,0,0,4],[0,2,2,5],[2,0,0,2],[3,2,2,5],[0,0,0,2],[2,2,2,6],[3,0,0,2],[1,4,4,5]],"metrics":{"direct":2,"indirect":0,"violations":5,"makespan":6,"idle":3,"overlapping_pairs":15,"warning_wait":0,"throughput":1.3333333333333333}},"locks":{"trace":[[1,0,0,4],[3,0,0,3],[2,0,0,2],[3,3,3,6],[0,0,0,2],[2,2,2,6],[0,2,2,4],[0,4,4,5]],"metrics":{"direct":0,"indirect":0,"violations":3,"makespan":6,"idle":3,"overlapping_pairs":16,"warning_wait":0,"throughput":1.3333333333333333}},"full":{"trace":[[3,0,0,4],[1,0,0,3],[2,0,0,2],[2,2,2,5],[0,0,0,2],[0,2,2,6],[0,6,6,8],[0,8,8,9]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":9,"idle":15,"overlapping_pairs":11,"warning_wait":0,"throughput":0.8888888888888888}},"no_deps":{"trace":[[1,0,0,4],[3,0,0,3],[2,0,0,2],[3,3,3,6],[0,0,0,2],[2,2,2,6],[0,2,2,4],[0,4,4,5]],"metrics":{"direct":0,"indirect":0,"violations":3,"makespan":6,"idle":3,"overlapping_pairs":16,"warning_wait":0,"throughput":1.3333333333333333}},"no_impact":{"trace":[[3,0,0,4],[1,0,0,3],[2,0,0,2],[2,2,2,5],[0,0,0,2],[0,2,2,6],[0,6,6,8],[0,8,8,9]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":9,"idle":15,"overlapping_pairs":11,"warning_wait":0,"throughput":0.8888888888888888}}}},
+    {"seed":1941551820,"k":2,"priority":[3,4,7,0,2,1,5,6],"durations":[4,2,3,1,1,2,1,3],"arms":{"git":{"trace":[[1,1,1,5],[1,5,5,7],[0,4,4,7],[0,0,0,1],[1,0,0,1],[0,7,7,9],[1,7,7,8],[0,1,1,4]],"metrics":{"direct":0,"indirect":0,"violations":5,"makespan":9,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.8888888888888888}},"locks":{"trace":[[1,1,1,5],[1,5,5,7],[0,4,4,7],[0,0,0,1],[1,0,0,1],[0,7,7,9],[1,7,7,8],[0,1,1,4]],"metrics":{"direct":0,"indirect":0,"violations":5,"makespan":9,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.8888888888888888}},"full":{"trace":[[1,6,6,10],[1,0,0,2],[1,2,2,5],[1,5,5,6],[0,0,0,1],[0,1,1,3],[0,3,3,4],[0,4,4,7]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":10,"idle":3,"overlapping_pairs":7,"warning_wait":0,"throughput":0.8}},"no_deps":{"trace":[[1,1,1,5],[1,5,5,7],[0,4,4,7],[0,0,0,1],[1,0,0,1],[0,7,7,9],[1,7,7,8],[0,1,1,4]],"metrics":{"direct":0,"indirect":0,"violations":5,"makespan":9,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.8888888888888888}},"no_impact":{"trace":[[1,6,6,10],[1,0,0,2],[1,2,2,5],[1,5,5,6],[0,0,0,1],[0,1,1,3],[0,3,3,4],[0,4,4,7]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":10,"idle":3,"overlapping_pairs":7,"warning_wait":0,"throughput":0.8}}}},
+    {"seed":1941551820,"k":3,"priority":[3,4,7,0,2,1,5,6],"durations":[4,2,3,1,1,2,1,3],"arms":{"git":{"trace":[[0,1,1,5],[2,3,3,5],[1,1,1,4],[0,0,0,1],[1,0,0,1],[1,4,4,6],[0,5,5,6],[2,0,0,3]],"metrics":{"direct":1,"indirect":1,"violations":5,"makespan":6,"idle":1,"overlapping_pairs":11,"warning_wait":0,"throughput":1.3333333333333333}},"locks":{"trace":[[2,0,0,4],[0,4,4,6],[1,1,1,4],[0,0,0,1],[1,0,0,1],[1,4,4,6],[2,4,4,5],[0,1,1,4]],"metrics":{"direct":0,"indirect":0,"violations":6,"makespan":6,"idle":1,"overlapping_pairs":9,"warning_wait":0,"throughput":1.3333333333333333}},"full":{"trace":[[1,2,2,6],[1,0,0,2],[2,0,0,3],[2,3,3,4],[0,0,0,1],[0,1,1,3],[0,3,3,4],[0,4,4,7]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":7,"idle":4,"overlapping_pairs":11,"warning_wait":0,"throughput":1.1428571428571428}},"no_deps":{"trace":[[2,0,0,4],[0,4,4,6],[1,1,1,4],[0,0,0,1],[1,0,0,1],[1,4,4,6],[2,4,4,5],[0,1,1,4]],"metrics":{"direct":0,"indirect":0,"violations":6,"makespan":6,"idle":1,"overlapping_pairs":9,"warning_wait":0,"throughput":1.3333333333333333}},"no_impact":{"trace":[[1,2,2,6],[1,0,0,2],[2,0,0,3],[2,3,3,4],[0,0,0,1],[0,1,1,3],[0,3,3,4],[0,4,4,7]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":7,"idle":4,"overlapping_pairs":11,"warning_wait":0,"throughput":1.1428571428571428}}}},
+    {"seed":1941551820,"k":4,"priority":[3,4,7,0,2,1,5,6],"durations":[4,2,3,1,1,2,1,3],"arms":{"git":{"trace":[[3,0,0,4],[1,1,1,3],[0,1,1,4],[0,0,0,1],[1,0,0,1],[1,3,3,5],[2,3,3,4],[2,0,0,3]],"metrics":{"direct":2,"indirect":1,"violations":5,"makespan":5,"idle":3,"overlapping_pairs":16,"warning_wait":0,"throughput":1.6}},"locks":{"trace":[[2,0,0,4],[3,0,0,2],[0,1,1,4],[0,0,0,1],[1,0,0,1],[1,1,1,3],[0,5,5,6],[3,2,2,5]],"metrics":{"direct":0,"indirect":0,"violations":3,"makespan":6,"idle":7,"overlapping_pairs":14,"warning_wait":0,"throughput":1.3333333333333333}},"full":{"trace":[[3,0,0,4],[1,0,0,2],[2,0,0,3],[1,3,3,4],[0,0,0,1],[0,1,1,3],[0,3,3,4],[0,4,4,7]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":7,"idle":11,"overlapping_pairs":12,"warning_wait":0,"throughput":1.1428571428571428}},"no_deps":{"trace":[[2,0,0,4],[3,0,0,2],[0,1,1,4],[0,0,0,1],[1,0,0,1],[1,1,1,3],[0,5,5,6],[3,2,2,5]],"metrics":{"direct":0,"indirect":0,"violations":3,"makespan":6,"idle":7,"overlapping_pairs":14,"warning_wait":0,"throughput":1.3333333333333333}},"no_impact":{"trace":[[3,0,0,4],[1,0,0,2],[2,0,0,3],[1,3,3,4],[0,0,0,1],[0,1,1,3],[0,3,3,4],[0,4,4,7]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":7,"idle":11,"overlapping_pairs":12,"warning_wait":0,"throughput":1.1428571428571428}}}},
+    {"seed":1941551821,"k":2,"priority":[4,5,7,3,0,2,1,6],"durations":[1,4,4,1,4,3,4,4],"arms":{"git":{"trace":[[0,5,5,6],[1,7,7,11],[0,6,6,10],[0,4,4,5],[0,0,0,4],[1,0,0,3],[0,10,10,14],[1,3,3,7]],"metrics":{"direct":1,"indirect":1,"violations":5,"makespan":14,"idle":3,"overlapping_pairs":7,"warning_wait":0,"throughput":0.5714285714285714}},"locks":{"trace":[[1,4,4,5],[0,8,8,12],[1,5,5,9],[1,3,3,4],[0,0,0,4],[1,0,0,3],[1,9,9,13],[0,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":5,"makespan":13,"idle":1,"overlapping_pairs":6,"warning_wait":0,"throughput":0.6153846153846154}},"full":{"trace":[[1,9,9,10],[1,0,0,4],[1,4,4,8],[1,8,8,9],[0,0,0,4],[0,4,4,7],[0,7,7,11],[0,11,11,15]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":15,"idle":5,"overlapping_pairs":5,"warning_wait":0,"throughput":0.5333333333333333}},"no_deps":{"trace":[[1,4,4,5],[0,8,8,12],[1,5,5,9],[1,3,3,4],[0,0,0,4],[1,0,0,3],[1,9,9,13],[0,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":5,"makespan":13,"idle":1,"overlapping_pairs":6,"warning_wait":0,"throughput":0.6153846153846154}},"no_impact":{"trace":[[1,9,9,10],[1,0,0,4],[1,4,4,8],[1,8,8,9],[0,0,0,4],[0,4,4,7],[0,7,7,11],[0,11,11,15]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":15,"idle":5,"overlapping_pairs":5,"warning_wait":0,"throughput":0.5333333333333333}}}},
+    {"seed":1941551821,"k":3,"priority":[4,5,7,3,0,2,1,6],"durations":[1,4,4,1,4,3,4,4],"arms":{"git":{"trace":[[0,4,4,5],[2,4,4,8],[1,4,4,8],[1,3,3,4],[0,0,0,4],[1,0,0,3],[0,5,5,9],[2,0,0,4]],"metrics":{"direct":1,"indirect":1,"violations":6,"makespan":9,"idle":2,"overlapping_pairs":10,"warning_wait":0,"throughput":0.8888888888888888}},"locks":{"trace":[[2,1,1,2],[1,3,3,7],[2,2,2,6],[2,0,0,1],[0,0,0,4],[1,0,0,3],[0,4,4,8],[0,8,8,12]],"metrics":{"direct":0,"indirect":0,"violations":3,"makespan":12,"idle":11,"overlapping_pairs":11,"warning_wait":0,"throughput":0.6666666666666666}},"full":{"trace":[[2,4,4,5],[1,0,0,4],[2,0,0,4],[1,4,4,5],[0,0,0,4],[0,4,4,7],[0,7,7,11],[0,11,11,15]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":15,"idle":20,"overlapping_pairs":6,"warning_wait":0,"throughput":0.5333333333333333}},"no_deps":{"trace":[[2,1,1,2],[1,3,3,7],[2,2,2,6],[2,0,0,1],[0,0,0,4],[1,0,0,3],[0,4,4,8],[0,8,8,12]],"metrics":{"direct":0,"indirect":0,"violations":3,"makespan":12,"idle":11,"overlapping_pairs":11,"warning_wait":0,"throughput":0.6666666666666666}},"no_impact":{"trace":[[2,4,4,5],[1,0,0,4],[2,0,0,4],[1,4,4,5],[0,0,0,4],[0,4,4,7],[0,7,7,11],[0,11,11,15]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":15,"idle":20,"overlapping_pairs":6,"warning_wait":0,"throughput":0.5333333333333333}}}},
+    {"seed":1941551821,"k":4,"priority":[4,5,7,3,0,2,1,6],"durations":[1,4,4,1,4,3,4,4],"arms":{"git":{"trace":[[3,1,1,2],[1,3,3,7],[3,2,2,6],[3,0,0,1],[0,0,0,4],[1,0,0,3],[0,4,4,8],[2,0,0,4]],"metrics":{"direct":2,"indirect":1,"violations":6,"makespan":8,"idle":7,"overlapping_pairs":17,"warning_wait":0,"throughput":1.0}},"locks":{"trace":[[3,0,0,1],[3,1,1,5],[2,1,1,5],[2,0,0,1],[0,0,0,4],[1,0,0,3],[0,4,4,8],[0,8,8,12]],"metrics":{"direct":0,"indirect":0,"violations":3,"makespan":12,"idle":23,"overlapping_pairs":13,"warning_wait":0,"throughput":0.6666666666666666}},"full":{"trace":[[3,0,0,1],[1,0,0,4],[2,0,0,4],[1,4,4,5],[0,0,0,4],[0,4,4,7],[0,7,7,11],[0,11,11,15]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":15,"idle":35,"overlapping_pairs":7,"warning_wait":0,"throughput":0.5333333333333333}},"no_deps":{"trace":[[3,0,0,1],[3,1,1,5],[2,1,1,5],[2,0,0,1],[0,0,0,4],[1,0,0,3],[0,4,4,8],[0,8,8,12]],"metrics":{"direct":0,"indirect":0,"violations":3,"makespan":12,"idle":23,"overlapping_pairs":13,"warning_wait":0,"throughput":0.6666666666666666}},"no_impact":{"trace":[[3,0,0,1],[1,0,0,4],[2,0,0,4],[1,4,4,5],[0,0,0,4],[0,4,4,7],[0,7,7,11],[0,11,11,15]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":15,"idle":35,"overlapping_pairs":7,"warning_wait":0,"throughput":0.5333333333333333}}}},
+    {"seed":1941551822,"k":2,"priority":[5,1,3,4,2,6,0,7],"durations":[2,4,3,1,1,4,3,4],"arms":{"git":{"trace":[[0,8,8,10],[1,0,0,4],[0,5,5,8],[0,4,4,5],[1,4,4,5],[0,0,0,4],[1,5,5,8],[1,8,8,12]],"metrics":{"direct":0,"indirect":0,"violations":2,"makespan":12,"idle":2,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"locks":{"trace":[[0,8,8,10],[1,0,0,4],[0,5,5,8],[0,4,4,5],[1,4,4,5],[0,0,0,4],[1,5,5,8],[1,8,8,12]],"metrics":{"direct":0,"indirect":0,"violations":2,"makespan":12,"idle":2,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"full":{"trace":[[0,8,8,10],[1,0,0,4],[1,4,4,7],[1,7,7,8],[0,0,0,1],[0,1,1,5],[0,5,5,8],[1,8,8,12]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":12,"idle":2,"overlapping_pairs":6,"warning_wait":0,"throughput":0.6666666666666666}},"no_deps":{"trace":[[0,8,8,10],[1,0,0,4],[0,5,5,8],[0,4,4,5],[1,4,4,5],[0,0,0,4],[1,5,5,8],[1,8,8,12]],"metrics":{"direct":0,"indirect":0,"violations":2,"makespan":12,"idle":2,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"no_impact":{"trace":[[0,8,8,10],[1,0,0,4],[1,4,4,7],[1,7,7,8],[0,0,0,1],[0,1,1,5],[0,5,5,8],[1,8,8,12]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":12,"idle":2,"overlapping_pairs":6,"warning_wait":0,"throughput":0.6666666666666666}}}},
+    {"seed":1941551822,"k":3,"priority":[5,1,3,4,2,6,0,7],"durations":[2,4,3,1,1,4,3,4],"arms":{"git":{"trace":[[1,4,4,6],[1,0,0,4],[2,2,2,5],[2,0,0,1],[2,1,1,2],[0,0,0,4],[0,4,4,7],[2,5,5,9]],"metrics":{"direct":1,"indirect":1,"violations":3,"makespan":9,"idle":5,"overlapping_pairs":12,"warning_wait":0,"throughput":0.8888888888888888}},"locks":{"trace":[[1,4,4,6],[1,0,0,4],[2,2,2,5],[2,0,0,1],[2,1,1,2],[0,0,0,4],[0,4,4,7],[0,7,7,11]],"metrics":{"direct":0,"indirect":0,"violations":2,"makespan":11,"idle":11,"overlapping_pairs":10,"warning_wait":0,"throughput":0.7272727272727273}},"full":{"trace":[[1,4,4,6],[1,0,0,4],[2,0,0,3],[2,3,3,4],[0,0,0,1],[0,1,1,5],[0,5,5,8],[0,8,8,12]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":12,"idle":14,"overlapping_pairs":9,"warning_wait":0,"throughput":0.6666666666666666}},"no_deps":{"trace":[[1,4,4,6],[1,0,0,4],[2,2,2,5],[2,0,0,1],[2,1,1,2],[0,0,0,4],[0,4,4,7],[0,7,7,11]],"metrics":{"direct":0,"indirect":0,"violations":2,"makespan":11,"idle":11,"overlapping_pairs":10,"warning_wait":0,"throughput":0.7272727272727273}},"no_impact":{"trace":[[1,4,4,6],[1,0,0,4],[2,0,0,3],[2,3,3,4],[0,0,0,1],[0,1,1,5],[0,5,5,8],[0,8,8,12]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":12,"idle":14,"overlapping_pairs":9,"warning_wait":0,"throughput":0.6666666666666666}}}},
+    {"seed":1941551822,"k":4,"priority":[5,1,3,4,2,6,0,7],"durations":[2,4,3,1,1,4,3,4],"arms":{"git":{"trace":[[0,4,4,6],[1,0,0,4],[2,1,1,4],[2,0,0,1],[3,0,0,1],[0,0,0,4],[3,1,1,4],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":4,"makespan":8,"idle":10,"overlapping_pairs":12,"warning_wait":0,"throughput":1.0}},"locks":{"trace":[[0,4,4,6],[1,0,0,4],[2,1,1,4],[2,0,0,1],[3,0,0,1],[0,0,0,4],[3,1,1,4],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":4,"makespan":8,"idle":10,"overlapping_pairs":12,"warning_wait":0,"throughput":1.0}},"full":{"trace":[[3,0,0,2],[1,0,0,4],[2,0,0,3],[2,3,3,4],[0,0,0,1],[0,1,1,5],[0,5,5,8],[0,8,8,12]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":12,"idle":26,"overlapping_pairs":11,"warning_wait":0,"throughput":0.6666666666666666}},"no_deps":{"trace":[[0,4,4,6],[1,0,0,4],[2,1,1,4],[2,0,0,1],[3,0,0,1],[0,0,0,4],[3,1,1,4],[1,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":4,"makespan":8,"idle":10,"overlapping_pairs":12,"warning_wait":0,"throughput":1.0}},"no_impact":{"trace":[[3,0,0,2],[1,0,0,4],[2,0,0,3],[2,3,3,4],[0,0,0,1],[0,1,1,5],[0,5,5,8],[0,8,8,12]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":12,"idle":26,"overlapping_pairs":11,"warning_wait":0,"throughput":0.6666666666666666}}}},
+    {"seed":1941551823,"k":2,"priority":[7,3,6,5,0,1,2,4],"durations":[4,4,3,4,4,2,1,1],"arms":{"git":{"trace":[[0,4,4,8],[1,4,4,8],[0,8,8,11],[1,0,0,4],[1,8,8,12],[0,2,2,4],[0,1,1,2],[0,0,0,1]],"metrics":{"direct":0,"indirect":0,"violations":8,"makespan":12,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.6666666666666666}},"locks":{"trace":[[0,4,4,8],[1,4,4,8],[0,8,8,11],[1,0,0,4],[1,8,8,12],[0,2,2,4],[0,1,1,2],[0,0,0,1]],"metrics":{"direct":0,"indirect":0,"violations":8,"makespan":12,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.6666666666666666}},"full":{"trace":[[0,8,8,12],[1,0,0,4],[1,4,4,7],[1,7,7,11],[0,0,0,4],[0,4,4,6],[0,6,6,7],[0,7,7,8]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":12,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.6666666666666666}},"no_deps":{"trace":[[0,4,4,8],[1,4,4,8],[0,8,8,11],[1,0,0,4],[1,8,8,12],[0,2,2,4],[0,1,1,2],[0,0,0,1]],"metrics":{"direct":0,"indirect":0,"violations":8,"makespan":12,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.6666666666666666}},"no_impact":{"trace":[[0,8,8,12],[1,0,0,4],[1,4,4,7],[1,7,7,11],[0,0,0,4],[0,4,4,6],[0,6,6,7],[0,7,7,8]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":12,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.6666666666666666}}}},
+    {"seed":1941551823,"k":3,"priority":[7,3,6,5,0,1,2,4],"durations":[4,4,3,4,4,2,1,1],"arms":{"git":{"trace":[[2,1,1,5],[0,3,3,7],[1,4,4,7],[1,0,0,4],[2,5,5,9],[0,1,1,3],[2,0,0,1],[0,0,0,1]],"metrics":{"direct":1,"indirect":1,"violations":8,"makespan":9,"idle":4,"overlapping_pairs":12,"warning_wait":0,"throughput":0.8888888888888888}},"locks":{"trace":[[0,2,2,6],[2,2,2,6],[1,4,4,7],[1,0,0,4],[0,6,6,10],[2,0,0,2],[0,1,1,2],[0,0,0,1]],"metrics":{"direct":0,"indirect":0,"violations":8,"makespan":10,"idle":7,"overlapping_pairs":11,"warning_wait":0,"throughput":0.8}},"full":{"trace":[[1,4,4,8],[1,0,0,4],[2,0,0,3],[2,3,3,7],[0,0,0,4],[0,4,4,6],[0,6,6,7],[0,7,7,8]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":8,"idle":1,"overlapping_pairs":11,"warning_wait":0,"throughput":1.0}},"no_deps":{"trace":[[0,2,2,6],[2,2,2,6],[1,4,4,7],[1,0,0,4],[0,6,6,10],[2,0,0,2],[0,1,1,2],[0,0,0,1]],"metrics":{"direct":0,"indirect":0,"violations":8,"makespan":10,"idle":7,"overlapping_pairs":11,"warning_wait":0,"throughput":0.8}},"no_impact":{"trace":[[1,4,4,8],[1,0,0,4],[2,0,0,3],[2,3,3,7],[0,0,0,4],[0,4,4,6],[0,6,6,7],[0,7,7,8]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":8,"idle":1,"overlapping_pairs":11,"warning_wait":0,"throughput":1.0}}}},
+    {"seed":1941551823,"k":4,"priority":[7,3,6,5,0,1,2,4],"durations":[4,4,3,4,4,2,1,1],"arms":{"git":{"trace":[[0,1,1,5],[2,1,1,5],[3,2,2,5],[1,0,0,4],[1,4,4,8],[3,0,0,2],[2,0,0,1],[0,0,0,1]],"metrics":{"direct":2,"indirect":1,"violations":8,"makespan":8,"idle":9,"overlapping_pairs":17,"warning_wait":0,"throughput":1.0}},"locks":{"trace":[[3,0,0,4],[0,2,2,6],[1,4,4,7],[1,0,0,4],[2,2,2,6],[2,0,0,2],[0,1,1,2],[0,0,0,1]],"metrics":{"direct":0,"indirect":0,"violations":8,"makespan":7,"idle":5,"overlapping_pairs":16,"warning_wait":0,"throughput":1.1428571428571428}},"full":{"trace":[[3,0,0,4],[1,0,0,4],[2,0,0,3],[2,3,3,7],[0,0,0,4],[0,4,4,6],[0,6,6,7],[0,7,7,8]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":8,"idle":9,"overlapping_pairs":11,"warning_wait":0,"throughput":1.0}},"no_deps":{"trace":[[3,0,0,4],[0,2,2,6],[1,4,4,7],[1,0,0,4],[2,2,2,6],[2,0,0,2],[0,1,1,2],[0,0,0,1]],"metrics":{"direct":0,"indirect":0,"violations":8,"makespan":7,"idle":5,"overlapping_pairs":16,"warning_wait":0,"throughput":1.1428571428571428}},"no_impact":{"trace":[[3,0,0,4],[1,0,0,4],[2,0,0,3],[2,3,3,7],[0,0,0,4],[0,4,4,6],[0,6,6,7],[0,7,7,8]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":8,"idle":9,"overlapping_pairs":11,"warning_wait":0,"throughput":1.0}}}},
+    {"seed":1941551824,"k":2,"priority":[5,6,0,2,3,1,7,4],"durations":[1,3,2,1,3,2,1,4],"arms":{"git":{"trace":[[1,1,1,2],[1,3,3,6],[0,2,2,4],[1,2,2,3],[1,6,6,9],[0,0,0,2],[1,0,0,1],[0,4,4,8]],"metrics":{"direct":3,"indirect":1,"violations":6,"makespan":9,"idle":1,"overlapping_pairs":6,"warning_wait":0,"throughput":0.8888888888888888}},"locks":{"trace":[[1,1,1,2],[1,2,2,5],[0,2,2,4],[0,4,4,5],[0,9,9,12],[0,0,0,2],[1,0,0,1],[0,5,5,9]],"metrics":{"direct":0,"indirect":0,"violations":4,"makespan":12,"idle":7,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"full":{"trace":[[1,5,5,6],[1,0,0,3],[1,3,3,5],[0,6,6,7],[0,0,0,3],[0,3,3,5],[0,5,5,6],[1,6,6,10]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":10,"idle":3,"overlapping_pairs":4,"warning_wait":0,"throughput":0.8}},"no_deps":{"trace":[[1,1,1,2],[1,2,2,5],[0,2,2,4],[0,4,4,5],[0,9,9,12],[0,0,0,2],[1,0,0,1],[0,5,5,9]],"metrics":{"direct":0,"indirect":0,"violations":4,"makespan":12,"idle":7,"overlapping_pairs":4,"warning_wait":0,"throughput":0.6666666666666666}},"no_impact":{"trace":[[1,5,5,6],[1,0,0,3],[1,3,3,5],[0,6,6,7],[0,0,0,3],[0,3,3,5],[0,5,5,6],[1,6,6,10]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":10,"idle":3,"overlapping_pairs":4,"warning_wait":0,"throughput":0.8}}}},
+    {"seed":1941551824,"k":3,"priority":[5,6,0,2,3,1,7,4],"durations":[1,3,2,1,3,2,1,4],"arms":{"git":{"trace":[[2,0,0,1],[0,2,2,5],[1,1,1,3],[2,1,1,2],[1,3,3,6],[0,0,0,2],[1,0,0,1],[2,2,2,6]],"metrics":{"direct":3,"indirect":1,"violations":6,"makespan":6,"idle":1,"overlapping_pairs":11,"warning_wait":0,"throughput":1.3333333333333333}},"locks":{"trace":[[2,0,0,1],[2,1,1,4],[1,1,1,3],[1,3,3,4],[0,2,2,5],[0,0,0,2],[1,0,0,1],[0,5,5,9]],"metrics":{"direct":0,"indirect":0,"violations":4,"makespan":9,"idle":10,"overlapping_pairs":10,"warning_wait":0,"throughput":0.8888888888888888}},"full":{"trace":[[2,2,2,3],[1,0,0,3],[2,0,0,2],[1,3,3,4],[0,0,0,3],[0,3,3,5],[0,5,5,6],[0,6,6,10]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":10,"idle":13,"overlapping_pairs":6,"warning_wait":0,"throughput":0.8}},"no_deps":{"trace":[[2,0,0,1],[2,1,1,4],[1,1,1,3],[1,3,3,4],[0,2,2,5],[0,0,0,2],[1,0,0,1],[0,5,5,9]],"metrics":{"direct":0,"indirect":0,"violations":4,"makespan":9,"idle":10,"overlapping_pairs":10,"warning_wait":0,"throughput":0.8888888888888888}},"no_impact":{"trace":[[2,2,2,3],[1,0,0,3],[2,0,0,2],[1,3,3,4],[0,0,0,3],[0,3,3,5],[0,5,5,6],[0,6,6,10]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":10,"idle":13,"overlapping_pairs":6,"warning_wait":0,"throughput":0.8}}}},
+    {"seed":1941551824,"k":4,"priority":[5,6,0,2,3,1,7,4],"durations":[1,3,2,1,3,2,1,4],"arms":{"git":{"trace":[[2,0,0,1],[2,1,1,4],[3,0,0,2],[1,1,1,2],[1,2,2,5],[0,0,0,2],[1,0,0,1],[0,2,2,6]],"metrics":{"direct":3,"indirect":1,"violations":6,"makespan":6,"idle":7,"overlapping_pairs":14,"warning_wait":0,"throughput":1.3333333333333333}},"locks":{"trace":[[2,0,0,1],[1,1,1,4],[3,0,0,2],[0,2,2,3],[2,1,1,4],[0,0,0,2],[1,0,0,1],[0,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":4,"makespan":8,"idle":15,"overlapping_pairs":13,"warning_wait":0,"throughput":1.0}},"full":{"trace":[[3,0,0,1],[1,0,0,3],[2,0,0,2],[2,2,2,3],[0,0,0,3],[0,3,3,5],[0,5,5,6],[0,6,6,10]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":10,"idle":23,"overlapping_pairs":8,"warning_wait":0,"throughput":0.8}},"no_deps":{"trace":[[2,0,0,1],[1,1,1,4],[3,0,0,2],[0,2,2,3],[2,1,1,4],[0,0,0,2],[1,0,0,1],[0,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":4,"makespan":8,"idle":15,"overlapping_pairs":13,"warning_wait":0,"throughput":1.0}},"no_impact":{"trace":[[3,0,0,1],[1,0,0,3],[2,0,0,2],[2,2,2,3],[0,0,0,3],[0,3,3,5],[0,5,5,6],[0,6,6,10]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":10,"idle":23,"overlapping_pairs":8,"warning_wait":0,"throughput":0.8}}}},
+    {"seed":1941551825,"k":2,"priority":[6,3,1,5,4,7,0,2],"durations":[4,3,2,1,1,2,3,3],"arms":{"git":{"trace":[[1,5,5,9],[1,1,1,4],[0,8,8,10],[1,0,0,1],[1,4,4,5],[0,3,3,5],[0,0,0,3],[0,5,5,8]],"metrics":{"direct":0,"indirect":0,"violations":5,"makespan":10,"idle":1,"overlapping_pairs":6,"warning_wait":0,"throughput":0.8}},"locks":{"trace":[[1,5,5,9],[1,1,1,4],[0,8,8,10],[1,0,0,1],[1,4,4,5],[0,3,3,5],[0,0,0,3],[0,5,5,8]],"metrics":{"direct":0,"indirect":0,"violations":5,"makespan":10,"idle":1,"overlapping_pairs":6,"warning_wait":0,"throughput":0.8}},"full":{"trace":[[1,6,6,10],[1,0,0,3],[1,3,3,5],[1,5,5,6],[0,0,0,1],[0,1,1,3],[0,3,3,6],[0,6,6,9]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":10,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.8}},"no_deps":{"trace":[[1,5,5,9],[1,1,1,4],[0,8,8,10],[1,0,0,1],[1,4,4,5],[0,3,3,5],[0,0,0,3],[0,5,5,8]],"metrics":{"direct":0,"indirect":0,"violations":5,"makespan":10,"idle":1,"overlapping_pairs":6,"warning_wait":0,"throughput":0.8}},"no_impact":{"trace":[[1,6,6,10],[1,0,0,3],[1,3,3,5],[1,5,5,6],[0,0,0,1],[0,1,1,3],[0,3,3,6],[0,6,6,9]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":10,"idle":1,"overlapping_pairs":5,"warning_wait":0,"throughput":0.8}}}},
+    {"seed":1941551825,"k":3,"priority":[6,3,1,5,4,7,0,2],"durations":[4,3,2,1,1,2,3,3],"arms":{"git":{"trace":[[2,3,3,7],[2,0,0,3],[0,4,4,6],[1,0,0,1],[0,3,3,4],[1,1,1,3],[0,0,0,3],[1,3,3,6]],"metrics":{"direct":1,"indirect":1,"violations":5,"makespan":7,"idle":2,"overlapping_pairs":10,"warning_wait":0,"throughput":1.1428571428571428}},"locks":{"trace":[[1,3,3,7],[2,0,0,3],[2,3,3,5],[1,0,0,1],[0,3,3,4],[1,1,1,3],[0,0,0,3],[0,4,4,7]],"metrics":{"direct":0,"indirect":0,"violations":5,"makespan":7,"idle":2,"overlapping_pairs":10,"warning_wait":0,"throughput":1.1428571428571428}},"full":{"trace":[[1,3,3,7],[1,0,0,3],[2,0,0,2],[2,2,2,3],[0,0,0,1],[0,1,1,3],[0,3,3,6],[0,6,6,9]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":9,"idle":8,"overlapping_pairs":9,"warning_wait":0,"throughput":0.8888888888888888}},"no_deps":{"trace":[[1,3,3,7],[2,0,0,3],[2,3,3,5],[1,0,0,1],[0,3,3,4],[1,1,1,3],[0,0,0,3],[0,4,4,7]],"metrics":{"direct":0,"indirect":0,"violations":5,"makespan":7,"idle":2,"overlapping_pairs":10,"warning_wait":0,"throughput":1.1428571428571428}},"no_impact":{"trace":[[1,3,3,7],[1,0,0,3],[2,0,0,2],[2,2,2,3],[0,0,0,1],[0,1,1,3],[0,3,3,6],[0,6,6,9]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":9,"idle":8,"overlapping_pairs":9,"warning_wait":0,"throughput":0.8888888888888888}}}},
+    {"seed":1941551825,"k":4,"priority":[6,3,1,5,4,7,0,2],"durations":[4,3,2,1,1,2,3,3],"arms":{"git":{"trace":[[3,2,2,6],[2,0,0,3],[0,3,3,5],[1,0,0,1],[1,1,1,2],[3,0,0,2],[0,0,0,3],[1,2,2,5]],"metrics":{"direct":3,"indirect":1,"violations":7,"makespan":6,"idle":5,"overlapping_pairs":16,"warning_wait":0,"throughput":1.3333333333333333}},"locks":{"trace":[[1,1,1,5],[2,0,0,3],[3,2,2,4],[1,0,0,1],[0,3,3,4],[3,0,0,2],[0,0,0,3],[0,4,4,7]],"metrics":{"direct":0,"indirect":0,"violations":5,"makespan":7,"idle":9,"overlapping_pairs":15,"warning_wait":0,"throughput":1.1428571428571428}},"full":{"trace":[[3,0,0,4],[1,0,0,3],[2,0,0,2],[2,2,2,3],[0,0,0,1],[0,1,1,3],[0,3,3,6],[0,6,6,9]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":9,"idle":17,"overlapping_pairs":13,"warning_wait":0,"throughput":0.8888888888888888}},"no_deps":{"trace":[[1,1,1,5],[2,0,0,3],[3,2,2,4],[1,0,0,1],[0,3,3,4],[3,0,0,2],[0,0,0,3],[0,4,4,7]],"metrics":{"direct":0,"indirect":0,"violations":5,"makespan":7,"idle":9,"overlapping_pairs":15,"warning_wait":0,"throughput":1.1428571428571428}},"no_impact":{"trace":[[3,0,0,4],[1,0,0,3],[2,0,0,2],[2,2,2,3],[0,0,0,1],[0,1,1,3],[0,3,3,6],[0,6,6,9]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":9,"idle":17,"overlapping_pairs":13,"warning_wait":0,"throughput":0.8888888888888888}}}},
+    {"seed":1941551826,"k":2,"priority":[6,7,3,1,0,4,5,2],"durations":[4,1,1,4,1,2,1,4],"arms":{"git":{"trace":[[0,5,5,9],[1,4,4,5],[1,8,8,9],[0,1,1,5],[1,5,5,6],[1,6,6,8],[0,0,0,1],[1,0,0,4]],"metrics":{"direct":1,"indirect":1,"violations":7,"makespan":9,"idle":0,"overlapping_pairs":6,"warning_wait":0,"throughput":0.8888888888888888}},"locks":{"trace":[[1,4,4,8],[0,5,5,6],[1,8,8,9],[1,0,0,4],[0,6,6,7],[0,7,7,9],[0,0,0,1],[0,1,1,5]],"metrics":{"direct":0,"indirect":0,"violations":6,"makespan":9,"idle":0,"overlapping_pairs":7,"warning_wait":0,"throughput":0.8888888888888888}},"full":{"trace":[[1,6,6,10],[1,0,0,1],[1,1,1,2],[1,2,2,6],[0,0,0,1],[0,1,1,3],[0,3,3,4],[0,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":10,"idle":2,"overlapping_pairs":6,"warning_wait":0,"throughput":0.8}},"no_deps":{"trace":[[1,4,4,8],[0,5,5,6],[1,8,8,9],[1,0,0,4],[0,6,6,7],[0,7,7,9],[0,0,0,1],[0,1,1,5]],"metrics":{"direct":0,"indirect":0,"violations":6,"makespan":9,"idle":0,"overlapping_pairs":7,"warning_wait":0,"throughput":0.8888888888888888}},"no_impact":{"trace":[[1,6,6,10],[1,0,0,1],[1,1,1,2],[1,2,2,6],[0,0,0,1],[0,1,1,3],[0,3,3,4],[0,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":10,"idle":2,"overlapping_pairs":6,"warning_wait":0,"throughput":0.8}}}},
+    {"seed":1941551826,"k":3,"priority":[6,7,3,1,0,4,5,2],"durations":[4,1,1,4,1,2,1,4],"arms":{"git":{"trace":[[0,2,2,6],[0,1,1,2],[1,5,5,6],[2,0,0,4],[1,4,4,5],[2,4,4,6],[0,0,0,1],[1,0,0,4]],"metrics":{"direct":2,"indirect":1,"violations":8,"makespan":6,"idle":0,"overlapping_pairs":12,"warning_wait":0,"throughput":1.3333333333333333}},"locks":{"trace":[[2,1,1,5],[2,0,0,1],[2,5,5,6],[1,0,0,4],[0,5,5,6],[1,4,4,6],[0,0,0,1],[0,1,1,5]],"metrics":{"direct":0,"indirect":0,"violations":6,"makespan":6,"idle":0,"overlapping_pairs":11,"warning_wait":0,"throughput":1.3333333333333333}},"full":{"trace":[[2,1,1,5],[1,0,0,1],[2,0,0,1],[1,1,1,5],[0,0,0,1],[0,1,1,3],[0,3,3,4],[0,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":8,"idle":6,"overlapping_pairs":10,"warning_wait":0,"throughput":1.0}},"no_deps":{"trace":[[2,1,1,5],[2,0,0,1],[2,5,5,6],[1,0,0,4],[0,5,5,6],[1,4,4,6],[0,0,0,1],[0,1,1,5]],"metrics":{"direct":0,"indirect":0,"violations":6,"makespan":6,"idle":0,"overlapping_pairs":11,"warning_wait":0,"throughput":1.3333333333333333}},"no_impact":{"trace":[[2,1,1,5],[1,0,0,1],[2,0,0,1],[1,1,1,5],[0,0,0,1],[0,1,1,3],[0,3,3,4],[0,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":8,"idle":6,"overlapping_pairs":10,"warning_wait":0,"throughput":1.0}}}},
+    {"seed":1941551826,"k":4,"priority":[6,7,3,1,0,4,5,2],"durations":[4,1,1,4,1,2,1,4],"arms":{"git":{"trace":[[0,1,1,5],[3,0,0,1],[1,4,4,5],[2,0,0,4],[3,1,1,2],[3,2,2,4],[0,0,0,1],[1,0,0,4]],"metrics":{"direct":3,"indirect":2,"violations":7,"makespan":5,"idle":2,"overlapping_pairs":15,"warning_wait":0,"throughput":1.6}},"locks":{"trace":[[3,0,0,4],[2,0,0,1],[1,4,4,5],[1,0,0,4],[0,5,5,6],[2,1,1,3],[0,0,0,1],[0,1,1,5]],"metrics":{"direct":0,"indirect":0,"violations":6,"makespan":6,"idle":6,"overlapping_pairs":12,"warning_wait":0,"throughput":1.3333333333333333}},"full":{"trace":[[3,0,0,4],[1,0,0,1],[2,0,0,1],[1,1,1,5],[0,0,0,1],[0,1,1,3],[0,3,3,4],[0,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":8,"idle":14,"overlapping_pairs":12,"warning_wait":0,"throughput":1.0}},"no_deps":{"trace":[[3,0,0,4],[2,0,0,1],[1,4,4,5],[1,0,0,4],[0,5,5,6],[2,1,1,3],[0,0,0,1],[0,1,1,5]],"metrics":{"direct":0,"indirect":0,"violations":6,"makespan":6,"idle":6,"overlapping_pairs":12,"warning_wait":0,"throughput":1.3333333333333333}},"no_impact":{"trace":[[3,0,0,4],[1,0,0,1],[2,0,0,1],[1,1,1,5],[0,0,0,1],[0,1,1,3],[0,3,3,4],[0,4,4,8]],"metrics":{"direct":0,"indirect":0,"violations":0,"makespan":8,"idle":14,"overlapping_pairs":12,"warning_wait":0,"throughput":1.0}}}}
+  ]
+}
