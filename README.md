@@ -114,6 +114,14 @@ A direct collision requires a shared path during overlapping edits. An indirect 
 
 One Flask case illustrates the cost. At seed 2973260060 with two workers, waiting on warnings increased makespan from 11 to 15 ticks. Both schedules recorded zero verified indirect collisions. [Inspect the paired traces](docs/eval/coord/newer-flask-10.json) · [Detailed report](docs/eval/coord/REPORT.md)
 
+### Memory retrieval on held-out commit messages
+
+On the independent more-itertools release window, the graph retrieved a relevant prior decision in its top five for **10/13** labeled queries (decision Hit@5), tying previous full, vector only and BM25. Against each file-voting baseline (frequency and grep), the graph won 10 queries, lost 0 and missed the same three (two-sided exact p = 0.00195). Across all three repositories, decision Hit@5 was **37/44 for the graph, 25/44 for frequency and 22/44 for grep**.
+
+Only more-itertools was an independent repository. The pool also includes the Flask and HTTPX windows examined in E2. All 137 labeled pairs shared a changed Python function. The replay measures retrieval of prior edits and leaves developer time and task success unmeasured. [Memory report](docs/eval/memory/REPORT.md) · [Raw rankings and summaries](docs/eval/memory/)
+
+Run `agentboard eval memory` to replay the bundled histories offline. Use `--fast` for five Flask queries or `--split older` for the development split.
+
 ## How it uses Relate
 
 **In short:** AgentBoard's state is a graph, and agents need to ask graph questions about it: *which ready task has all its dependencies done and no claimed files?*, *what decisions touched this file, and were they superseded?*, *which task needs an interface nobody provides?* Relate gives us those as Cypher queries plus native vector search in one embedded store, with no database server to run. It lives in the repo as diffable JSON, so the agents' coordination history ships and reviews with the code it produced.
@@ -124,7 +132,7 @@ One Flask case illustrates the cost. At seed 2973260060 with two workers, waitin
   - **Single writer server:** Relate allows one writer process per store, and connections are thread-affine. `agentboard serve` runs one MCP streamable-HTTP server backed by a dedicated DB worker thread (`agentboard/db_thread.py`) that owns the single Relate connection.
   - **Read-only dashboard beside the writer:** Because a Relate directory store supports concurrent read-only opens beside its writer, `agentboard status` (or any dashboard) can inspect `.agentboard/board` with `read_only=True` while `agentboard serve` is actively serving agents.
   - **Transactional constraints:** Claims and task acquisition use explicit Cypher transactions (`autocommit = False`) with uniqueness constraints (`agentboard/schema.cypher`), including a unique constraint on `(:CLAIMS).file_path` so two agents can never hold overlapping claims on the same file.
-  - **Native vector index + 1-hop Cypher expansion:** AgentBoard uses **Relate's native `VECTOR INDEX` (`decision_embedding_idx`, cosine similarity) and Cypher 25 `SEARCH` clause** over typed `VECTOR<FLOAT32>` embeddings stored on `Decision.embedding`. `recall_decisions(query, k=5)` runs vector similarity search and expands 1 hop in the **same Cypher statement** to return each decision's deciding agent, `ABOUT` files/tasks, supersession status (`superseded_by`), and commits touching those files. Existing decisions without embeddings are automatically backfilled on startup. If the native query raises a Relate error, recall falls back to Python cosine scoring. This includes legacy read-only stores without a vector index.
+  - **Decision recall.** Relate's native cosine index searches `Decision.embedding`. Cypher follows code and import edges, scores decisions reached through them, and combines that evidence with each decision’s own semantic rank. Recall includes agents, files, tasks, supersession and commits. The writer backfills missing embeddings. Legacy read-only stores can use the Python cosine fallback.
 - **Graph model:**
   - **Nodes:** `Interface{name}`, `Agent{name, last_seen}`, `Task{id, title, status, created_at}`, `File{path, lang, sha}`, `Symbol{id, name, kind, path, line}`, `Decision{id, summary, rationale, created_at, embedding}`, `Commit{sha, message, created_at}`, `Event{id, seq, ts, kind, agent, summary, details_json}`
   - **Code dependencies** include `(File)-[:IMPORTS]->(File)`, `(File)-[:DEFINES]->(Symbol)`, and `(Symbol)-[:CALLS]->(Symbol)`. Each edge records its confidence and extraction or resolution method.
@@ -168,8 +176,8 @@ Read-only HTTP JSON endpoints (all serialized onto the single DB thread):
 - `GET /api/snapshot` — agents, tasks (deps/status/owner), active claims with expiry, decisions with supersession links, commits, handoffs, files, interface declarations, contract conflicts, and store metadata.
 - `GET /api/impact?target=<file-or-symbol>&min_confidence=RESOLVED` — dependents with confidence, claims, assignments, and decisions. The confidence filter is optional.
 - `GET /api/path?source=<file-or-symbol>&target=<file-or-symbol>&max_hops=6` — tied shortest directed routes, evidence per hop, and claims along the routes.
-- `GET /api/why?path=<file>` — direct decisions, semantically related decisions, commits, active claim, and tasks for a file.
-- `GET /api/recall?q=<query>&k=5` — native Relate vector search + 1-hop graph expansion with similarity scores.
+- `GET /api/why?path=<file>` — direct decisions, graph-ranked related decisions, commits, active claim, and tasks for a file.
+- `GET /api/recall?q=<query>&k=5` — graph-ranked decisions with fused scores and supporting context.
 - `GET /api/events?since=<seq|ts>` — persisted append-only `Event` feed (`claim`, `conflict`, `contract`, `release`, `reclaim`, `decision`, `handoff`, `commit`, `task`, `take_next`).
 
 ### CLI commands
@@ -182,6 +190,7 @@ Read-only HTTP JSON endpoints (all serialized onto the single DB thread):
 | `agentboard path SOURCE TARGET [--max-hops N] [--db PATH] [--json]` | Trace shortest directed dependency paths with evidence for each hop. |
 | `agentboard init [--db PATH]` | Initialize a Relate JSON directory store at `.agentboard/board`. |
 | `agentboard seed-demo --db /tmp/agentboard-demo [--reset]` | Seed a separate 3-agent demo board with 30-day claims. `--reset` clears the graph before seeding. |
+| `agentboard recall QUERY [-k N] [--ranker NAME] [--db PATH] [--json]` | Search prior decisions from the command line. |
 | `agentboard why PATH [--db PATH] [--json]` | Read file decisions and rationale, newest first. JSON includes tasks, commits, claims and related decisions. |
 | `agentboard status [--json] [--db PATH]` | Read-only board summary (safe to run alongside `agentboard serve`). |
 | `agentboard next --agent NAME [--db PATH]` | Take a ready task and claim its files. Prints the scheduler result as JSON and uses the local MCP server when it owns the store. |
@@ -263,8 +272,8 @@ Each named agent call renews the caller's lease. During long builds or edits, ca
 
 ### Semantic decision recall & `why(path)`
 
-- **`recall_decisions(query, k=5)`** (Board method + MCP tool): embeds `query`, runs Relate's native `SEARCH d IN (VECTOR INDEX decision_embedding_idx FOR $vec LIMIT $k) SCORE AS score`, and expands 1 hop in the same Cypher statement to return the deciding `agent`, `about_paths`, `about_tasks`, `superseded` / `superseded_by`, and `commits` on those files.
-- **`why(path)`**: returns direct decisions, commits, active claim, and tasks for `path`, plus up to 3 semantically related decisions about **other** files under `related` (each labelled `"label": "related"`).
+- `recall_decisions(query, k=5)` ranks prior decisions by code-graph evidence and semantic rank. A decision can name files, symbols, a task, or the SHA of the commit it documents (`log_decision(..., about_commit=sha)`). File and symbol names in the query and the code linked to similar decisions supply starting nodes. Recall follows one incoming import hop and weights a matching function above a file touch.
+- `why(path)` includes decisions about the file, its symbols and documented commits touching it. Its `related` field contains up to three ranked decisions on other files. The CLI exposes the full response with `agentboard why PATH --json`.
 - **Pluggable embedders (`agentboard/embeddings.py`)**:
   - Default: deterministic offline `HashEmbedder` (256-dim L2-normalized hashed word + char n-grams) — works out of the box with no API key.
   - Optional: `OpenAICompatEmbedder` activates automatically when `AGENTBOARD_EMBED_URL`, `AGENTBOARD_EMBED_MODEL`, and `AGENTBOARD_EMBED_KEY` (and optionally `AGENTBOARD_EMBED_DIM`) are set in the environment. If the embedder dimensionality changes, AgentBoard recreates the vector index and re-embeds existing decisions automatically on startup.

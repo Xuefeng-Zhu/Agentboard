@@ -405,3 +405,30 @@ def test_record_commit_merges_abbreviated_sha(tmp_path):
     shas = [r["sha"] for r in board._conn.execute("MATCH (c:Commit) RETURN c.sha AS sha").fetchall()]
     assert shas == [full]
     board.close()
+
+
+def test_decision_recall_follows_code_commit_and_import_edges(repo):
+    from agentboard.decision_recall import graph_votes
+
+    with Board.open(":memory:") as board:
+        board.index_code(repo=repo)
+        board.record_commit("abcde01", "Initial implementation", ["pkg/core.py"])
+        board.log_decision("a", "Document the constraint", "", decision_id="commit",
+                           about_commit="abcde01")
+        board.log_decision("a", "Record the convention", "", decision_id="symbol", about_symbols=["tick"])
+        board.log_decision("a", "Keep caller behavior", "", decision_id="caller", about_symbols=["run"])
+        board.log_decision("a", "Unrelated text", "", decision_id="other", about_paths=["four.py"])
+
+        def votes(impact):
+            return {r["id"]: r["vote"] for r in graph_votes(board._conn, "tick", [], impact)}
+
+        direct = votes(False)
+        assert direct["symbol"] > direct["commit"] > 0
+        assert "caller" not in direct
+        expanded = votes(True)
+        assert expanded["symbol"] > expanded["caller"] > 0
+        assert "other" not in expanded
+        assert board.recall_decisions("tick", k=1)["results"][0]["id"] == "symbol"
+        why = board.why("pkg/core.py")
+        assert {"symbol", "commit"} == {d["id"] for d in why["decisions"]}
+        assert "caller" in {d["id"] for d in why["related"]}

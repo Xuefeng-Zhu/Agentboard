@@ -1,1 +1,1 @@
-"""Key-free historical evaluations."""
+"""Coordination and memory evaluations over pinned repository history."""
