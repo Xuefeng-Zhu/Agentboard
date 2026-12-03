@@ -1,0 +1,14 @@
+976f9f451eec3c2d699d5d36a89ce52acff2a24a setup chore: empty linkshelf skeleton
+ee3fe48a5a6f79bb2dbbe5eaec5947b3cbd97382 opencode [T-1] JSON bookmark storage: BookmarkStore with add/list/get/delete, atomic saves
+063ee817d7f226bb68e812e96fa6e5b18080f798 opencode [T-3] HTTP JSON API: GET/POST/DELETE /bookmarks, same-origin static serving, create_server() for tests
+438eae04d2d880fd2ec053d53fea02b96c5b690e codex [T-4] Add bookmark command-line interface
+e4bd18ca2568b88efcfb434b4995cbf6d588fc8a antigravity [T-2] Add unit tests for BookmarkStore
+4f005a28532416017bed6c3d7dbda30cf6dfb81a opencode [T-5] Web UI: vanilla JS page listing bookmarks, add form, remove buttons
+e5dcabcd9aa4ecdaaf2e78a68536dc754b330188 codex [T-6] Add case-insensitive bookmark search to API and CLI
+0752179687106993c3c18abdd5996aeaa3acbcaa antigravity [T-7] Add unit tests for HTTP API and CLI
+33ed223d8fd247a02f26822109c4e3c80382a4e3 opencode [T-5] Fix GET / 404: default empty static path to index.html
+6f5f3c6ced79c0d67efb25fd5c9b600d155dae22 antigravity [T-8] Add tag filtering to BookmarkStore.list and optional tag param on search
+45c7028ba6f685b7e761c79b89e763a27a7d7869 opencode [T-10] CLI: list --tag TAG filters via BookmarkStore.list(tag=)
+3770d285e33a62d9214c468b9b1710b137076e8c antigravity [T-9] Support ?tag= filter on GET /bookmarks combined with ?q=
+1ea4f74d7648ba4f563665ac40173bc843e3f4d5 codex [T-12] Test tag filtering across store, API, and CLI
+7c1d322d3b0d6e8eca73060ee7f3d0f95e11fff2 antigravity [T-11] Web UI clickable tag chips filtering via GET /bookmarks?tag=
