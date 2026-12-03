@@ -72,6 +72,14 @@ def markdown(report):
     def cell(stats):
         mean, lo, hi = stats
         return f"{mean:.2f} [{lo:.2f}, {hi:.2f}]"
+    counts = report["pooled"]["counts"]
+    print(f"{report['split'].capitalize()} split, {counts['windows']} windows, {counts['tasks']} unique tasks, "
+          f"{counts['paired_runs']} paired cases, {counts['arm_runs']} arm schedules.")
+    print(f"Of {counts['task_pairs']} task pairs, {counts['direct_pairs']} share a path and "
+          f"{counts['verified_indirect_pairs']} have a verified dependency. "
+          f"The order metric scores {counts['prerequisite_edges']} prerequisite edges.")
+    print("Means per eight-task schedule [95% window-bootstrap interval]. "
+          "Makespan in ticks, idle in worker-ticks, throughput in tasks/tick.\n")
     print("| Repository | Arm | Direct | Indirect | Order violations | Makespan | Idle |")
     print("|---|---|---:|---:|---:|---:|---:|")
     for repo, summary in report["repositories"].items():
