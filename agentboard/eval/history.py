@@ -47,7 +47,7 @@ class Change:
 
 
 @lru_cache(maxsize=256)
-def function_bodies(repo: Path, blob: str) -> dict[str, str]:
+def function_bodies(repo: Path, blob: str) -> dict[str, str | None]:
     """Qualified, unambiguous Python functions. Ignore line motion and trivia."""
     if not blob.strip("0"):
         return {}
@@ -73,7 +73,7 @@ def function_bodies(repo: Path, blob: str) -> dict[str, str]:
             visit(child, prefix)
 
     visit(root, "")
-    return {name: body for name, body in found.items() if name not in duplicate and body is not None}
+    return {name: None if name in duplicate else body for name, body in found.items()}
 
 
 def changed(repo: Path, parent: str, sha: str, message: str) -> Change:
@@ -88,6 +88,8 @@ def changed(repo: Path, parent: str, sha: str, message: str) -> Change:
             _, _, before, after, _ = header.decode().split()
             old, new = function_bodies(repo, before), function_bodies(repo, after)
             for name in old.keys() | new.keys():
+                if (name in old and old[name] is None) or (name in new and new[name] is None):
+                    continue
                 if old.get(name) != new.get(name):
                     functions.add(f"{path}::{name}")
     return Change(sha, message, tuple(sorted(paths)), frozenset(functions))

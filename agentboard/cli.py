@@ -583,6 +583,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
+    from agentboard.eval.memory import run as eval_memory
+
+    evaluation = sub.add_parser("eval", help="Run offline backtests on pinned Git history.")
+    memory = evaluation.add_subparsers(dest="evaluation", required=True).add_parser(
+        "memory", help="Replay decision and file retrieval in a fresh Relate store.")
+    memory.add_argument("--split", choices=("older", "newer"), default="newer")
+    memory.add_argument("--fast", action="store_true", help="Score the first five Flask cases in the split.")
+    memory.add_argument("--output", type=Path, help="Directory for raw rankings and summary JSON.")
+    memory.set_defaults(func=eval_memory)
+
     quick = sub.add_parser("quickstart", help="Import Git history and discover files that change together.")
     quick.add_argument("repo", nargs="?", type=Path, default=Path("."), help="Git repository (default cwd).")
     quick.add_argument("--db", type=Path, help="Store path (default REPO/.agentboard/board).")
