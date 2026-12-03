@@ -1,6 +1,6 @@
 # AgentBoard
 
-AgentBoard gives parallel coding agents a shared place to ask “who owns this file?” and “why was it built this way?” Agents take tasks and claim files in one Relate transaction over MCP. When a session ends, the next agent can recover its work, the relevant decisions and the reasons behind them from the repository.
+AgentBoard helps parallel coding agents pick a task whose prerequisites are done and recover the decisions behind the code they are about to change. Over MCP, an agent can claim the task and its files in one Relate transaction. Before editing, it can follow an import or call to a neighboring file and read the rationale another session left there.
 
 ## Try it in under two minutes
 
@@ -33,7 +33,8 @@ The first result is Antigravity’s run-14 decision `D-28da57ee`. Its rationale 
 
 ## Use case
 
-A team building LinkShelf had to agree on a bookmark record, an HTTP response shape and CLI behavior while editing the same working tree. When fresh sessions added tag filtering, they could ask which decisions applied to each file before changing the interface. The recorded work is inspectable locally.
+1. **Schedule work by dependency.** A team building LinkShelf had to agree on a bookmark record before building its HTTP and CLI interfaces. `take_next(agent)` picks a ready task and claims its declared files together.
+2. **Read the decisions before editing.** When fresh sessions added tag filtering, the API had to preserve the storage layer’s search behavior. With the day-two checkpoint, `agentboard why linkshelf/api.py --depth 1 --db demo/day2/board` follows the API’s import of `linkshelf/store.py` to decision `D-1298acfa`, which explains how tag and text filters combine. If you know the behavior but have no starting path, use `agentboard recall "tag filtering" --db demo/day2/board`.
 
 | Recorded session | Agents | Completed tasks | Distinct Git commits linked to tasks | Decisions added | Of those, superseded |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -54,7 +55,7 @@ The final run-14 checkpoint also returns 36 dependent files and symbols for the 
 
 ### Coordination on held-out repository history
 
-Exact file locks reduced direct collisions from **3.26 to zero per eight-task schedule**. They still admitted 0.95 verified indirect collisions and 5.54 prerequisite violations per schedule. AgentBoard with dependencies and workers that waited on warnings eliminated both in this replay. Mean makespan rose from 10.59 ticks with locks to 14.15 with full coordination.
+Removing task prerequisites from full coordination added **5.28 order violations per eight-task schedule**. Exact file locks reduced direct collisions from 3.26 to zero. Mean makespan rose from 10.59 simulated ticks with locks to 14.15 with full coordination.
 
 The held-out set contains **192 distinct task commits in 24 windows** from Flask, HTTPX and Ky. Each window runs with eight seeds, each at two, three and four workers. That gives 576 paired cases and 2,880 schedules across five arms. Every arm sees the same backlog, random priority and task durations for a given case. [Raw cases and summaries](docs/eval/coord/)
 
@@ -176,7 +177,7 @@ Read-only HTTP JSON endpoints (all serialized onto the single DB thread):
 - `GET /api/snapshot` — agents, tasks (deps/status/owner), active claims with expiry, decisions with supersession links, commits, handoffs, files, interface declarations, contract conflicts, and store metadata.
 - `GET /api/impact?target=<file-or-symbol>&min_confidence=RESOLVED` — dependents with confidence, claims, assignments, and decisions. The confidence filter is optional.
 - `GET /api/path?source=<file-or-symbol>&target=<file-or-symbol>&max_hops=6` — tied shortest directed routes, evidence per hop, and claims along the routes.
-- `GET /api/why?path=<file>` — direct decisions, graph-ranked related decisions, commits, active claim, and tasks for a file.
+- `GET /api/why?path=<file>` — direct decisions, ranked recall, commits, active claim, and tasks for a file. Add `&depth=1` through `3` for decisions reached through imports or calls.
 - `GET /api/recall?q=<query>&k=5` — graph-ranked decisions with fused scores and supporting context.
 - `GET /api/events?since=<seq|ts>` — persisted append-only `Event` feed (`claim`, `conflict`, `contract`, `release`, `reclaim`, `decision`, `handoff`, `commit`, `task`, `take_next`).
 
@@ -184,16 +185,16 @@ Read-only HTTP JSON endpoints (all serialized onto the single DB thread):
 
 | Command | Description |
 | --- | --- |
+| `agentboard next --agent NAME [--db PATH]` | Take a ready task and claim its files. Prints the scheduler result as JSON and uses the local MCP server when it owns the store. |
+| `agentboard why PATH [--depth N] [--db PATH] [--json]` | Read file decisions and rationale. Depth 1–3 adds decisions on dependencies and dependents with a route for each. The default is 0. |
+| `agentboard recall QUERY [-k N] [--ranker NAME] [--db PATH] [--json]` | Search prior decisions from the command line. |
 | `agentboard quickstart [REPO] [--limit N] [--max-files N] [--db PATH] [--json]` | Import Git history, install the hook, and see which files change together. |
 | `agentboard index [--repo REPO] [--db PATH] [--json]` | Index staged Python, JavaScript, and TypeScript source blobs. |
-| `agentboard impact TARGET [--agent NAME] [--min-confidence LEVEL] [--db PATH] [--json]` | Show dependents and the active work they affect. |
+| `agentboard impact TARGET [--agent NAME] [--min-confidence LEVEL] [--db PATH] [--json]` | Show callers and importers, decisions on them, and active work. |
 | `agentboard path SOURCE TARGET [--max-hops N] [--db PATH] [--json]` | Trace shortest directed dependency paths with evidence for each hop. |
 | `agentboard init [--db PATH]` | Initialize a Relate JSON directory store at `.agentboard/board`. |
 | `agentboard seed-demo --db /tmp/agentboard-demo [--reset]` | Seed a separate 3-agent demo board with 30-day claims. `--reset` clears the graph before seeding. |
-| `agentboard recall QUERY [-k N] [--ranker NAME] [--db PATH] [--json]` | Search prior decisions from the command line. |
-| `agentboard why PATH [--db PATH] [--json]` | Read file decisions and rationale, newest first. JSON includes tasks, commits, claims and related decisions. |
 | `agentboard status [--json] [--db PATH]` | Read-only board summary (safe to run alongside `agentboard serve`). |
-| `agentboard next --agent NAME [--db PATH]` | Take a ready task and claim its files. Prints the scheduler result as JSON and uses the local MCP server when it owns the store. |
 | `agentboard serve [--host HOST] [--port PORT] [--path PATH] [--db PATH] [--repo REPO] [--lease-seconds N]` | Run the MCP streamable-HTTP server and live browser dashboard owning the single writer connection. |
 | `agentboard dashboard [--host HOST] [--port PORT] [--db PATH] [--read-only] [--open]` | Serve the live browser dashboard at `http://127.0.0.1:8765/` alongside `/mcp` (or report if already running). |
 | `agentboard hook install [--repo PATH] [--db PATH]` | Idempotently install `.git/hooks/post-commit`, chaining any pre-existing hook (`post-commit.pre-agentboard`). |
@@ -216,17 +217,35 @@ On each `git commit`, the hook invokes `agentboard hook post-commit`:
 | Purpose | Tools |
 | --- | --- |
 | Coordinate work | `register_agent`, `heartbeat`, `reclaim_stale`, `plan_tasks`, `take_task`, `take_next`, `complete_task`, `handoff` |
+| Record and recover decision memory | `log_decision`, `why(path, depth=0)` (up to 3 hops), `recall_decisions`, `record_commit` |
 | Inspect frequent co-changes and claim files | `co_changes`, `claim_files`, `release` |
 | Check shared interfaces | `declare_interface`, `contract_conflicts` |
-| Record and recall context | `log_decision`, `recall_decisions`, `record_commit`, `why` |
 | Index code and trace dependencies | `index_code`, `impact`, `code_path` |
 | Inspect the graph | `whats_blocking_me`, `board_snapshot`, `query` |
 
+### Task scheduling over MCP
+
+- `plan_tasks(tasks)` rejects a batch that would close a dependency cycle. The error gives the full cycle path and the transaction rolls back the batch.
+
+- `take_next(agent)` takes the ready task with the most transitive dependents, breaking ties by task ID, and claims its declared files in the same transaction. The result explains which tasks are waiting on prerequisites or file claims.
+
+### Semantic decision recall & `why(path)`
+
+- `recall_decisions(query, k=5)` ranks prior decisions by code-graph evidence and semantic rank. A decision can name files, symbols, a task, or the SHA of the commit it documents (`log_decision(..., about_commit=sha)`). File and symbol names in the query and the code linked to similar decisions supply starting nodes. Recall follows one incoming import hop and weights a matching function above a file touch.
+- `why(path)` includes decisions about the file, its symbols and documented commits touching it. Its `related` field contains up to three ranked decisions on other files. With `depth=1` through `3`, `related_decisions` lists active decisions reached by import or call edges. `superseded_related_decisions` records historical matches and the IDs that replaced them. Use `agentboard why PATH --depth 1 --json` for the full response.
+- **Pluggable embedders (`agentboard/embeddings.py`)**:
+  - Default: deterministic offline `HashEmbedder` (256-dim L2-normalized hashed word + char n-grams) — works out of the box with no API key.
+  - Optional: `OpenAICompatEmbedder` activates automatically when `AGENTBOARD_EMBED_URL`, `AGENTBOARD_EMBED_MODEL`, and `AGENTBOARD_EMBED_KEY` (and optionally `AGENTBOARD_EMBED_DIM`) are set in the environment. If the embedder dimensionality changes, AgentBoard recreates the vector index and re-embeds existing decisions automatically on startup.
+
 ### Code graph + impact
+
+Before changing a file, run `agentboard why PATH --depth 1` to read decisions on the modules it imports, the symbols it calls, and the code that imports or calls it. Each result includes one shortest route. The edge endpoints tell you which module imports which, or which function calls which. Each edge also names the extraction or resolution method and its confidence. Raise the depth to 2 or 3 to follow a longer chain.
+
+In the coordination replay with simulated durations, removing impact warnings added 0.33 verified indirect collisions per eight-task schedule, and in the memory replay removing the import hop changed 0 of 44 top-five decision-retrieval outcomes. [Coordination report](docs/eval/coord/REPORT.md) · [Memory report](docs/eval/memory/REPORT.md)
 
 Run `agentboard index --repo .` to index tracked Python, JavaScript and TypeScript files. A writable `serve` indexes an empty graph on startup and refreshes older index formats. The post-commit hook refreshes changed paths. AgentBoard parses the blobs in the Git index, so stage an edit before re-indexing it. Unchanged blobs keep their definitions. The index skips binary blobs containing NUL bytes and source files it cannot decode. When a file disappears, coordination history can still refer to its path.
 
-`agentboard impact pkg/core.py --agent alice` lists dependent files and symbols up to three hops away, active claims, in-progress assignments, and decisions. Add `--min-confidence RESOLVED` to traverse only resolved or extracted edges. Each dependent shows the weakest edge on its strongest shortest impact route. Add `--json` for scripts. A symbol lookup follows callers. Use a unique name or a full ID such as `pkg/core.py::Engine.tick`. The same lookup is available through the `impact` MCP tool and the dashboard’s **Impact** search at `/api/impact?target=…`. Supplying an agent excludes that agent’s work. By default, a unique active claimant on the target file is excluded.
+`agentboard impact pkg/core.py --agent alice` lists dependent files and symbols up to three hops away, active claims, in-progress assignments, and decisions. Its `decisions_on_dependents` field highlights up to three active decisions with routes to callers or importers. Add `--min-confidence RESOLVED` to traverse only resolved or extracted edges. Each dependent shows the weakest edge on its strongest shortest impact route. Add `--json` for scripts. A symbol lookup follows callers. Use a unique name or a full ID such as `pkg/core.py::Engine.tick`. The same lookup is available through the `impact` MCP tool and the dashboard’s **Impact** search at `/api/impact?target=…`. Supplying an agent excludes that agent’s work. By default, a unique active claimant on the target file is excluded.
 
 `agentboard path <source> <target> [--max-hops 6] [--json]` returns all tied shortest paths within the hop limit. It follows edges in their stored direction, from importer to module, file to definition, or caller to callee. Each hop includes its evidence, and active claims include the files that own symbols along the route. Use the same file paths or symbol IDs with the `code_path` MCP tool or the dashboard’s **Path** search. Select a result to highlight that route.
 
@@ -258,25 +277,11 @@ For example, the backend declares `provides=["bookmarks[]", "count"]` and the fr
 
 Fields from all providers count. Provider tasks and agents are paired by position, and `path` traces the consumer through the interface to the first provider. With no provider, the status is `no_provider`, both provider lists are empty, and the path ends at the interface. Click the dashed red requirement in the dashboard to inspect it. Coordinate a decision or blocker before integrating, then redeclare the agreed fields to clear the conflict.
 
-### Task scheduling over MCP
-
-- `plan_tasks(tasks)` rejects a batch that would close a dependency cycle. The error gives the full cycle path and the transaction rolls back the batch.
-
-- `take_next(agent)` takes the ready task with the most transitive dependents, breaking ties by task ID, and claims its declared files in the same transaction. The result explains which tasks are waiting on prerequisites or file claims.
-
 ### Leases and reclaim
 
 Each named agent call renews the caller's lease. During long builds or edits, call `heartbeat(agent)` before the lease expires. The default is 600 seconds. Set `AGENTBOARD_LEASE_SECONDS` or override it with `agentboard serve --lease-seconds N`. Both `agentboard status` and `/api/snapshot` show each agent's UTC `last_seen` and whether it is stale. Agents in older stores get one lease period on their first writable open after upgrade.
 
 `take_next(agent)` reclaims stale work before scheduling. Once an owner has been idle longer than its lease, its in-progress tasks return to the unassigned backlog and its file claims are released. Completed tasks keep their assignments. To run the same cleanup explicitly, call `reclaim_stale()` for all owners or `reclaim_stale(agent="name")` for one. The activity feed records the previous owner, idle time, task IDs and released paths. A pickup includes `reclaimed_from` and `idle_seconds` so the next agent can inspect partial work before continuing. A returning agent can call `take_next` for its next assignment.
-
-### Semantic decision recall & `why(path)`
-
-- `recall_decisions(query, k=5)` ranks prior decisions by code-graph evidence and semantic rank. A decision can name files, symbols, a task, or the SHA of the commit it documents (`log_decision(..., about_commit=sha)`). File and symbol names in the query and the code linked to similar decisions supply starting nodes. Recall follows one incoming import hop and weights a matching function above a file touch.
-- `why(path)` includes decisions about the file, its symbols and documented commits touching it. Its `related` field contains up to three ranked decisions on other files. The CLI exposes the full response with `agentboard why PATH --json`.
-- **Pluggable embedders (`agentboard/embeddings.py`)**:
-  - Default: deterministic offline `HashEmbedder` (256-dim L2-normalized hashed word + char n-grams) — works out of the box with no API key.
-  - Optional: `OpenAICompatEmbedder` activates automatically when `AGENTBOARD_EMBED_URL`, `AGENTBOARD_EMBED_MODEL`, and `AGENTBOARD_EMBED_KEY` (and optionally `AGENTBOARD_EMBED_DIM`) are set in the environment. If the embedder dimensionality changes, AgentBoard recreates the vector index and re-embeds existing decisions automatically on startup.
 
 ### MCP client configuration
 
