@@ -22,6 +22,23 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 DEFAULT_MCP_PATH = "/mcp"
 WEB_DIR = Path(__file__).with_name("web")
+RECALL_LIST_LIMIT = 5
+RECALL_RATIONALE_LIMIT = 400
+
+
+def _compact_decision(decision: dict[str, Any]) -> dict[str, Any]:
+    preview = decision.copy()
+    rationale = decision["rationale"]
+    if rationale and len(rationale) > RECALL_RATIONALE_LIMIT:
+        preview["rationale"] = rationale[:RECALL_RATIONALE_LIMIT - 1] + "…"
+    for field, value in decision.items():
+        if isinstance(value, list):
+            items = value[:RECALL_LIST_LIMIT]
+            if field == "commits":
+                items = [{"sha": commit["sha"]} for commit in items]
+            preview[field] = items
+            preview[f"{field}_total"] = len(value)
+    return preview
 
 
 def _describe_store(store_path: str | Path, *, read_only: bool) -> dict[str, Any]:
@@ -253,9 +270,15 @@ def create_server(
         return await db_worker.acall("co_changes", path)
 
     @mcp.tool()
-    async def recall_decisions(query: str, k: int = 5) -> dict[str, Any]:
-        """Rank decisions using semantic similarity, code symbols, touched files and their importers."""
-        return await db_worker.acall("recall_decisions", query, k=k)
+    async def recall_decisions(query: str, k: int = 5, detail: bool = False) -> dict[str, Any]:
+        """Rank decisions using semantic similarity, code symbols, touched files and their importers.
+        Previews include up to 400 rationale characters and five items per list with totals.
+        Set detail=True for full rationales, lists and commit metadata.
+        """
+        recall = await db_worker.acall("recall_decisions", query, k=k)
+        if detail:
+            return recall
+        return {**recall, "results": [_compact_decision(decision) for decision in recall["results"]]}
 
     @mcp.tool()
     async def whats_blocking_me(agent: str) -> dict[str, Any]:

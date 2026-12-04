@@ -117,6 +117,41 @@ def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
     asyncio.run(_exercise())
 
 
+def test_mcp_recall_compacts_decisions_after_ranking(tmp_path: Path) -> None:
+    paths = [f"src/package/module_{i:03}.py" for i in range(200)]
+    rationale = "Consumers import these modules directly. " * 30
+    query = {"query": "module imports"}
+    mcp, worker = create_server(tmp_path / "board")
+    with worker:
+        worker.call("log_decision", "dev", "Old layout", "One module", decision_id="old")
+        worker.call("log_decision", "dev", "Keep module imports stable", rationale,
+                    about_paths=paths, decision_id="current", supersedes="old")
+        for i in range(7):
+            worker.call("record_commit", f"{i:040x}", "Update imports. " * 100, [paths[0]])
+
+        compact = asyncio.run(mcp.call_tool("recall_decisions", query)).structured_content
+        full = asyncio.run(mcp.call_tool("recall_decisions", {**query, "detail": True})).structured_content
+        assert full == worker.call("recall_decisions", **query)
+
+    assert {row["id"] for row in full["results"]} == {"current", "old"}
+    for preview, original in zip(compact["results"], full["results"], strict=True):
+        for key in ("id", "summary", "agent", "active", "superseded", "score", "created_at"):
+            assert preview[key] == original[key]
+        for key in ("about_paths", "about_tasks", "supersedes", "superseded_by"):
+            assert preview[key] == original[key][:5]
+            assert preview[f"{key}_total"] == len(original[key])
+        assert preview["commits"] == [{"sha": c["sha"]} for c in original["commits"][:5]]
+        assert preview["commits_total"] == len(original["commits"])
+        if preview["id"] == "current":
+            assert original["about_paths"] == paths
+            assert original["rationale"] == rationale
+            assert len(original["commits"]) == 7
+            assert preview["rationale"] == rationale[:399] + "…"
+            assert len(json.dumps(preview).encode("utf-8")) < 1500
+        else:
+            assert preview["rationale"] == "One module"
+
+
 def test_cli_init_seed_and_status(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     store = tmp_path / "board"
 
