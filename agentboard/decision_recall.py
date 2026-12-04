@@ -89,23 +89,62 @@ def graph_votes(conn, query, semantic, impact):
     return conn.execute(VOTES, {"frontier": frontier}).fetchall()
 
 
+def _exact_decisions(conn, query):
+    tokens = {t for t in re.findall(r"\.?\w+(?:(?:[./-]|::)\w+)*", query) if len(t) >= 3}
+    identifiers = {t.lower() for t in tokens if "_" in t or "." in t
+                   or re.search(r"[a-z0-9][A-Z]|[A-Z][A-Z][a-z]", t)}
+    # An ordinary word also qualifies when it names an indexed symbol or file.
+    words = {t.lower() for t in tokens} - identifiers
+    if words:
+        known = conn.execute("""
+            MATCH (s:Symbol) WHERE toLower(s.name) IN $words RETURN toLower(s.name) AS name
+            UNION
+            MATCH (f:File)
+            WITH toLower(f.path) AS path, toLower(last(split(f.path, '/'))) AS basename
+            UNWIND [path, basename, head(split(basename, '.'))] AS name
+            WITH name WHERE name IN $words RETURN name
+        """, {"words": sorted(words)}).fetchall()
+        identifiers.update(row["name"] for row in known)
+    if not identifiers:
+        return []
+
+    rows = conn.execute("""
+        MATCH (d:Decision)
+        WHERE any(t IN $terms WHERE toLower(d.summary) CONTAINS t OR toLower(d.rationale) CONTAINS t)
+        RETURN d.id AS id
+        UNION
+        MATCH (d:Decision)-[:ABOUT]->(n) WHERE (n:File OR n:Symbol)
+            AND any(t IN $terms WHERE toLower(n.path) CONTAINS t OR toLower(n.id) CONTAINS t)
+        RETURN d.id AS id
+        UNION
+        MATCH (d:Decision)-[:DOCUMENTS]->(:Commit)-[:TOUCHES]->(f:File)
+        WHERE any(t IN $terms WHERE toLower(f.path) CONTAINS t)
+        RETURN d.id AS id
+    """, {"terms": sorted(identifiers)}).fetchall()
+    return [row["id"] for row in rows]
+
+
 def rank(conn, query, vectors, impact):
     semantic = [{"id": row["id"], "weight": (2 * row["score"] - 1) / rank}
                 for rank, row in enumerate(vectors[:10], 1) if row["score"] > 0.5]
     votes = graph_votes(conn, query, semantic, impact)
-    # Fusion happens after aggregating paths, so a decision outside the
-    # semantic shortlist can still enter through its code links.
+    exact = _exact_decisions(conn, query)
+    # A literal hit outweighs even a perfect vector and graph match together.
+    exact_weight = 2.0 + GRAPH_WEIGHT if exact else 0.0
     return conn.execute("""
         CALL {
-            UNWIND $vectors AS v RETURN v.id AS id, v.weight AS similarity, 0.0 AS graph
+            UNWIND $vectors AS v RETURN v.id AS id, v.weight AS similarity, 0.0 AS graph, 0 AS literal
             UNION ALL
-            UNWIND $votes AS v RETURN v.id AS id, 0.0 AS similarity, v.vote / $peak AS graph
+            UNWIND $votes AS v RETURN v.id AS id, 0.0 AS similarity, v.vote / $peak AS graph, 0 AS literal
+            UNION ALL
+            UNWIND $exact AS id RETURN id, 0.0 AS similarity, 0.0 AS graph, 1 AS literal
         }
-        WITH id, sum(similarity) AS vector_rank_score, sum(graph) AS graph_score
+        WITH id, sum(similarity) AS vector_rank_score, sum(graph) AS graph_score, max(literal) AS exact_match
         RETURN id, vector_rank_score, graph_score,
-               (vector_rank_score + $weight * graph_score) / (1.0 + $weight) AS score
+               (vector_rank_score + $weight * graph_score + $exact_weight * exact_match)
+               / (1.0 + $weight + $exact_weight) AS score
         ORDER BY score DESC, id
     """, {"vectors": [{"id": row["id"], "weight": 2 / (1 + rank)}
                       for rank, row in enumerate(vectors, 1)],
           "votes": [dict(row) for row in votes], "peak": votes[0]["vote"] if votes else 1.0,
-          "weight": GRAPH_WEIGHT}).fetchall()
+          "weight": GRAPH_WEIGHT, "exact": exact, "exact_weight": exact_weight}).fetchall()

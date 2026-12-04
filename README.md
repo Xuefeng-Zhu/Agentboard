@@ -216,6 +216,8 @@ On each `git commit`, the hook invokes `agentboard hook post-commit`:
 
 ### MCP tools
 
+Set `AGENTBOARD_TOOL_PROFILE=read` to register only `recall_decisions`, `why`, `impact`, `code_path`, `co_changes`, and `query`. The default `full` profile registers all tools, and an explicit `--tool-profile` on `agentboard serve` overrides the environment.
+
 | Purpose | Tools |
 | --- | --- |
 | Coordinate work | `register_agent`, `heartbeat`, `reclaim_stale`, `plan_tasks`, `take_task`, `take_next`, `complete_task`, `handoff` |

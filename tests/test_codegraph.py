@@ -215,9 +215,13 @@ def test_server_indexes_empty_board_and_exposes_impact(repo):
         worker.call("log_decision", "alice", "Keep the engine API", "Used by the runner",
                     about_paths=["pkg/core.py"], decision_id="core")
         args = {"path": "pkg/use.py"}
-        direct = client.portal.call(mcp.call_tool, "why", args).structured_content
+        result = client.portal.call(mcp.call_tool, "why", args)
+        assert result.structured_content is None
+        block, = result.content
+        direct = json.loads(block.text)
         assert "related_decisions" not in direct
-        expanded = client.portal.call(mcp.call_tool, "why", {**args, "depth": 1}).structured_content
+        result = client.portal.call(mcp.call_tool, "why", {**args, "depth": 1})
+        expanded = json.loads(result.content[0].text)
         decision, = expanded["related_decisions"]
         assert decision["id"] == "core" and decision["route"][0]["type"] == "IMPORTS"
         assert _compact_why(client.get("/api/why", params={**args, "depth": 1}).json()) == expanded
@@ -447,6 +451,22 @@ def test_decision_recall_follows_code_commit_and_import_edges(repo):
         why = board.why("pkg/core.py")
         assert {"symbol", "commit"} == {d["id"] for d in why["decisions"]}
         assert "caller" in {d["id"] for d in why["related"]}
+
+
+def test_exact_recall_candidates_from_text_paths_and_symbols(repo):
+    from agentboard.decision_recall import _exact_decisions
+
+    with Board.open(":memory:") as board:
+        board.index_code(repo=repo)
+        board.log_decision("a", "Keep LEGACYREADER compatible", "Use render for display",
+                           decision_id="text")
+        board.log_decision("a", "Keep the layout", "", about_paths=["docs/schema.v2", "docs/LICENSE"],
+                           about_symbols=["tick"], decision_id="links")
+        for term, expected in [
+            ("LegacyReader", ["text"]), ("render", ["text"]), ("schema.V2", ["links"]),
+            ("Engine.tick", ["links"]), ("license", ["links"]), ("keep", []), ("v2", []),
+        ]:
+            assert _exact_decisions(board._conn, term) == expected
 
 
 def test_why_includes_active_neighbor_decisions_with_shortest_receipts(repo):

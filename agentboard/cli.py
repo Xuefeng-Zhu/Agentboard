@@ -342,7 +342,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         flush=True,
     )
     serve(store_path, host=args.host, port=args.port, path=args.path, lease_seconds=args.lease_seconds,
-          repo=resolve_git_root(args.repo) if args.repo else None)
+          tool_profile=args.tool_profile, repo=resolve_git_root(args.repo) if args.repo else None)
     return 0
 
 
@@ -671,6 +671,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--port", type=int, default=DEFAULT_PORT, help="Bind port (default 8765).")
     p_serve.add_argument("--path", default=DEFAULT_MCP_PATH, help="HTTP path (default /mcp).")
     p_serve.add_argument("--lease-seconds", type=int, help="Agent lease duration (default $AGENTBOARD_LEASE_SECONDS or 600).")
+    p_serve.add_argument("--tool-profile", choices=("full", "read"),
+                         help="MCP tools to register (default $AGENTBOARD_TOOL_PROFILE or full).")
     p_serve.set_defaults(func=_cmd_serve)
 
     p_dash = sub.add_parser(

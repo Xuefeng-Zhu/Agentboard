@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 
+import json
 import os
 import subprocess
 
@@ -11,10 +12,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
-import json
-
 from mcp.server.mcpserver import MCPServer
-from mcp_types import CallToolResult, TextContent
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 
@@ -67,9 +65,8 @@ def _compact_why(result: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in out.items() if v not in ([], None, {})} | {"path": result["path"]}
 
 
-def _minified(payload: dict[str, Any]) -> CallToolResult:
-    text = json.dumps(payload, separators=(",", ":"), ensure_ascii=False, default=str)
-    return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=payload)
+def _minified(payload: dict[str, Any]) -> str:
+    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False, default=str)
 
 
 def _describe_store(store_path: str | Path, *, read_only: bool) -> dict[str, Any]:
@@ -105,10 +102,16 @@ def create_server(
     worker: DBWorker | None = None,
     read_only: bool = False,
     lease_seconds: int | None = None,
+    tool_profile: str | None = None,
     advertise_url: str | None = None,
     repo: str | Path | None = None,
 ) -> tuple[MCPServer, DBWorker]:
     """Build the AgentBoard MCPServer + dashboard HTTP routes and its single-thread DBWorker."""
+    if tool_profile is None:
+        tool_profile = os.environ.get("AGENTBOARD_TOOL_PROFILE", "full")
+    if tool_profile not in ("full", "read"):
+        raise ValueError(f"Unknown tool profile {tool_profile!r}. Choose 'full' or 'read'.")
+
     owns_worker = worker is None
     db_worker = worker if worker is not None else DBWorker(
         store_path, read_only=read_only, lease_seconds=lease_seconds,
@@ -162,6 +165,7 @@ def create_server(
     mcp = MCPServer(
         name="agentboard",
         instructions=(
+            "Look up decision memory and code dependencies." if tool_profile == "read" else
             "Shared coordination graph for parallel coding agents. "
             "Register yourself, use take_next() to take ready work and claim its files, "
             "call heartbeat(agent) during long stretches of local work, "
@@ -172,32 +176,35 @@ def create_server(
         lifespan=lifespan,
     )
 
-    @mcp.tool()
+    # Full-profile tools are never registered on a read-profile server.
+    full_tool = mcp.tool() if tool_profile == "full" else lambda fn: fn
+
+    @full_tool
     async def register_agent(agent: str) -> dict[str, Any]:
         """Register an agent on the board (idempotent)."""
         return await db_worker.acall("register_agent", agent)
 
-    @mcp.tool()
+    @full_tool
     async def heartbeat(agent: str) -> dict[str, str]:
         """Renew your agent lease during long-running work."""
         return await db_worker.acall("heartbeat", agent)
 
-    @mcp.tool()
+    @full_tool
     async def reclaim_stale(agent: str | None = None) -> dict[str, Any]:
         """Release expired agents' work. Optionally limit reclaim to one named owner."""
         return await db_worker.acall("reclaim_stale", agent)
 
-    @mcp.tool()
+    @full_tool
     async def plan_tasks(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Plan one or more tasks. Each task supports: id, title, status, depends_on, touches, assigned_to."""
         return await db_worker.acall("plan_tasks", tasks)
 
-    @mcp.tool()
+    @full_tool
     async def take_task(agent: str, task_id: str) -> dict[str, Any]:
         """Assign an existing task to an agent and mark it in_progress."""
         return await db_worker.acall("take_task", agent, task_id)
 
-    @mcp.tool()
+    @full_tool
     async def take_next(agent: str) -> dict[str, Any]:
         """Resume your oldest in-progress task, including work handed off to you.
         On resume, claim available files and report conflicts in skipped. If you have
@@ -205,7 +212,7 @@ def create_server(
         dependents and claim its files. A reclaimed pickup includes reclaimed_from and idle_seconds."""
         return await db_worker.acall("take_next", agent)
 
-    @mcp.tool()
+    @full_tool
     async def claim_files(
         agent: str,
         paths: list[str],
@@ -221,7 +228,7 @@ def create_server(
             ttl_minutes=ttl_minutes,
         )
 
-    @mcp.tool()
+    @full_tool
     async def declare_interface(
         agent: str, task_id: str, interface: str,
         provides: list[str] | None = None, requires: list[str] | None = None,
@@ -233,14 +240,14 @@ def create_server(
             "declare_interface", agent, task_id, interface, provides=provides, requires=requires,
         )
 
-    @mcp.tool()
+    @full_tool
     async def contract_conflicts(interface: str | None = None) -> list[dict[str, Any]]:
         """Check declared APIs, functions, and data shapes for missing providers or fields.
         Declare shared shapes with declare_interface and coordinate with the listed agents
         on a decision or blocker before integrating."""
         return await db_worker.acall("contract_conflicts", interface)
 
-    @mcp.tool()
+    @full_tool
     async def release(
         agent: str,
         paths: list[str] | str = "all",
@@ -248,7 +255,7 @@ def create_server(
         """Release claimed files for an agent (pass a list of paths or 'all')."""
         return await db_worker.acall("release", agent, paths)
 
-    @mcp.tool()
+    @full_tool
     async def log_decision(
         agent: str,
         summary: str,
@@ -272,7 +279,7 @@ def create_server(
             about_commit=about_commit,
         )
 
-    @mcp.tool()
+    @full_tool
     async def index_code(paths: list[str] | None = None) -> dict[str, Any]:
         """Index tracked source blobs in this server's repository. Optionally limit to changed paths."""
         return await db_worker.acall("index_code", paths, repo=repo_root or Path.cwd())
@@ -280,15 +287,16 @@ def create_server(
     @mcp.tool()
     async def impact(path_or_symbol: str, agent: str | None = None, min_confidence: str = "INFERRED") -> dict[str, Any]:
         """Find dependents to depth three and live work. Filter edges by INFERRED, RESOLVED or EXTRACTED."""
-        return await db_worker.acall("impact", path_or_symbol, agent, min_confidence)
+        method = "inspect_impact" if tool_profile == "read" else "impact"
+        return await db_worker.acall(method, path_or_symbol, agent, min_confidence)
 
     @mcp.tool()
     async def code_path(source: str, target: str, max_hops: int = 6) -> dict[str, Any]:
         """Find shortest directed dependency paths between files or symbols, with edge evidence and active claims."""
         return await db_worker.acall("code_path", source, target, max_hops)
 
-    @mcp.tool()
-    async def why(path: str, depth: int = 0) -> dict[str, Any]:
+    @mcp.tool(structured_output=False)
+    async def why(path: str, depth: int = 0) -> str:
         """Read file decisions (full rationale), supersession, related decision previews, recent commits, claim and tasks.
         Set depth to 1–3 to include decisions on dependencies and dependents with their import or call routes.
         """
@@ -300,8 +308,8 @@ def create_server(
         and may also need claiming. Returns shared commit counts, ratios and example SHAs."""
         return await db_worker.acall("co_changes", path)
 
-    @mcp.tool()
-    async def recall_decisions(query: str, k: int = 5) -> dict[str, Any]:
+    @mcp.tool(structured_output=False)
+    async def recall_decisions(query: str, k: int = 5) -> str:
         """Rank decisions using semantic similarity, code symbols, touched files and their importers.
         Returns compact previews: up to 400 rationale characters and three paths per decision.
         For a decision's full rationale and history on a file, call why(path) on one of its about_paths.
@@ -310,12 +318,12 @@ def create_server(
         return _minified({"query": recall["query"],
                           "results": [_compact_decision(decision) for decision in recall["results"]]})
 
-    @mcp.tool()
+    @full_tool
     async def whats_blocking_me(agent: str) -> dict[str, Any]:
         """Find dependency blockers up to five hops away and contract conflicts involving this agent."""
         return await db_worker.acall("whats_blocking_me", agent)
 
-    @mcp.tool()
+    @full_tool
     async def handoff(
         from_agent: str,
         to_agent: str,
@@ -324,7 +332,7 @@ def create_server(
         """Transfer open tasks and active file claims to another agent and return a full context bundle."""
         return await db_worker.acall("handoff", from_agent, to_agent, note=note)
 
-    @mcp.tool()
+    @full_tool
     async def complete_task(
         task_id: str,
         agent: str | None = None,
@@ -338,7 +346,7 @@ def create_server(
             release_claims=release_claims,
         )
 
-    @mcp.tool()
+    @full_tool
     async def record_commit(
         sha: str,
         message: str,
@@ -359,20 +367,20 @@ def create_server(
             source=source,
         )
 
-    @mcp.tool()
+    @full_tool
     async def board_snapshot() -> dict[str, Any]:
         """Return a complete snapshot of agents, tasks, active claims, decisions, commits, and handoffs."""
         await _ingest_pending()
         return await db_worker.acall("board_snapshot")
 
-    @mcp.tool()
+    @mcp.tool(structured_output=False)
     async def query(
         cypher: str,
         params: dict[str, Any] | None = None,
         limit: int = 100,
-    ) -> dict[str, Any]:
+    ) -> str:
         """Execute a read-only Cypher query against the coordination graph (capped at 200 rows)."""
-        return await db_worker.acall("read_query", cypher, params=params, limit=limit)
+        return _minified(await db_worker.acall("read_query", cypher, params=params, limit=limit))
 
     # ---- Static browser dashboard assets ----
 
@@ -518,6 +526,7 @@ def serve(
     path: str = DEFAULT_MCP_PATH,
     read_only: bool = False,
     lease_seconds: int | None = None,
+    tool_profile: str | None = None,
     repo: Path | None = None,
 ) -> None:
     """Start the AgentBoard MCP + Dashboard server over streamable HTTP."""
@@ -530,6 +539,7 @@ def serve(
         repo=repo,
         read_only=read_only,
         lease_seconds=lease_seconds,
+        tool_profile=tool_profile,
         advertise_url=format_server_url(host, port, path),
     )
     mcp.run(

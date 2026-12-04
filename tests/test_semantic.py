@@ -135,6 +135,17 @@ def test_recall_decisions_vector_index_and_one_hop_expansion(tmp_path: Path) -> 
             assert ro_res["results"][0]["id"] == "D-4"
 
 
+def test_recall_promotes_identifier_missed_by_vectors(monkeypatch):
+    monkeypatch.setattr("agentboard.store.MAX_QUERY_LIMIT", 1)
+    query = "change module_inventory output"
+    with Board.open(":memory:") as board:
+        board.log_decision("dev", "Change output", "Change the format of command output.", decision_id="format")
+        board.log_decision("dev", "Preserve historical records",
+                           "Auditors rely on the frozen module_inventory ledger.", decision_id="audit")
+        assert board.recall_decisions(query, k=1, ranker="vector")["results"][0]["id"] == "format"
+        assert board.recall_decisions(query, k=1)["results"][0]["id"] == "audit"
+
+
 def test_why_includes_up_to_3_related_decisions_about_other_files(tmp_path: Path) -> None:
     store = tmp_path / "board"
     with Board.open(store) as board:

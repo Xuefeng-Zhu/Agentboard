@@ -48,6 +48,30 @@ def test_read_only_worker_sees_later_writer_commits(tmp_path: Path) -> None:
             viewer.call("register_agent", "refused")
 
 
+def test_read_profile_registers_only_lookups(monkeypatch):
+    monkeypatch.setenv("AGENTBOARD_TOOL_PROFILE", "read")
+    mcp, worker = create_server(":memory:")
+    assert {t.name for t in asyncio.run(mcp.list_tools())} == {
+        "recall_decisions", "why", "impact", "code_path", "co_changes", "query",
+    }
+    with worker:
+        result = asyncio.run(mcp.call_tool("impact", {"path_or_symbol": "app.py", "agent": "reader"}))
+        assert not result.is_error
+        assert worker.call("board_snapshot")["agents"] == []
+
+
+def test_serve_tool_profile_overrides_environment(monkeypatch):
+    from agentboard.server import MCPServer
+
+    monkeypatch.setenv("AGENTBOARD_TOOL_PROFILE", "read")
+
+    def check_tools(server, **kwargs):
+        assert "register_agent" in {t.name for t in asyncio.run(server.list_tools())}
+
+    monkeypatch.setattr(MCPServer, "run", check_tools)
+    assert cli_main(["serve", "--tool-profile", "full"]) == 0
+
+
 def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
     store = tmp_path / "board"
 
@@ -56,6 +80,9 @@ def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
         worker.start()
         try:
             tools = await mcp.list_tools()
+            for tool in tools:
+                if tool.name in {"recall_decisions", "why", "query"}:
+                    assert "outputSchema" not in tool.model_dump(by_alias=True, exclude_none=True)
             tool_names = {t.name for t in tools}
             expected = {
                 "register_agent",
@@ -72,6 +99,8 @@ def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
                 "why",
                 "index_code",
                 "impact",
+                "code_path",
+                "co_changes",
                 "recall_decisions",
                 "whats_blocking_me",
                 "handoff",
@@ -80,7 +109,7 @@ def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
                 "board_snapshot",
                 "query",
             }
-            assert expected.issubset(tool_names)
+            assert expected == tool_names
 
             await mcp.call_tool("register_agent", {"agent": "claude"})
             assert "last_seen" in str(await mcp.call_tool("heartbeat", {"agent": "claude"}))
@@ -107,10 +136,12 @@ def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
                 "query",
                 {"cypher": "MATCH (t:Task) RETURN t.id AS id, t.status AS status", "limit": 10},
             )
-            # MCPServer.call_tool returns a CallToolResult or content tuple depending on mcp version
-            text = str(q_result)
-            assert "T-1" in text
-            assert "in_progress" in text
+            assert q_result.structured_content is None
+            block, = q_result.content
+            payload = json.loads(block.text)
+            assert block.text == json.dumps(payload, separators=(",", ":"))
+            assert payload == {"rows": [{"id": "T-1", "status": "in_progress"}],
+                               "columns": ["id", "status"], "row_count": 1, "limit": 10, "truncated": False}
         finally:
             worker.close()
 
@@ -129,7 +160,10 @@ def test_mcp_recall_compacts_decisions_after_ranking(tmp_path: Path) -> None:
         for i in range(7):
             worker.call("record_commit", f"{i:040x}", "Update imports. " * 100, [paths[0]])
 
-        compact = asyncio.run(mcp.call_tool("recall_decisions", query)).structured_content
+        result = asyncio.run(mcp.call_tool("recall_decisions", query))
+        assert result.structured_content is None
+        block, = result.content
+        compact = json.loads(block.text)
         full = worker.call("recall_decisions", **query)
 
     assert {row["id"] for row in full["results"]} == {"current", "old"}
