@@ -133,20 +133,22 @@ def test_mcp_recall_compacts_decisions_after_ranking(tmp_path: Path) -> None:
         full = worker.call("recall_decisions", **query)
 
     assert {row["id"] for row in full["results"]} == {"current", "old"}
+    assert [row["id"] for row in compact["results"]] == [row["id"] for row in full["results"]]
     for preview, original in zip(compact["results"], full["results"], strict=True):
-        for key in ("id", "summary", "agent", "active", "superseded", "score", "created_at"):
+        for key in ("id", "summary", "score"):
             assert preview[key] == original[key]
-        for key in ("about_paths", "about_tasks", "supersedes", "superseded_by"):
-            assert preview[key] == original[key][:5]
-            assert preview[f"{key}_total"] == len(original[key])
-        assert preview["commits"] == [{"sha": c["sha"]} for c in original["commits"][:5]]
-        assert preview["commits_total"] == len(original["commits"])
+        assert "agent" not in preview and "created_at" not in preview and "commits" not in preview
+        assert preview["about_paths"] == original["about_paths"][:3]
+        if len(original["about_paths"]) > 3:
+            assert preview["about_paths_total"] == len(original["about_paths"])
+        assert preview.get("commits_total", 0) == len(original["commits"])
+        assert preview.get("superseded", False) == (not original["active"])
         if preview["id"] == "current":
             assert original["about_paths"] == paths
             assert original["rationale"] == rationale
             assert len(original["commits"]) == 7
             assert preview["rationale"] == rationale[:399] + "…"
-            assert len(json.dumps(preview).encode("utf-8")) < 1500
+            assert len(json.dumps(preview).encode("utf-8")) < 800
         else:
             assert preview["rationale"] == "One module"
 

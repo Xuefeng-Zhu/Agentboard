@@ -11,7 +11,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
+import json
+
 from mcp.server.mcpserver import MCPServer
+from mcp_types import CallToolResult, TextContent
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 
@@ -22,23 +25,51 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 DEFAULT_MCP_PATH = "/mcp"
 WEB_DIR = Path(__file__).with_name("web")
-RECALL_LIST_LIMIT = 5
+RECALL_PATH_LIMIT = 3
 RECALL_RATIONALE_LIMIT = 400
+WHY_COMMIT_LIMIT = 5
 
 
 def _compact_decision(decision: dict[str, Any]) -> dict[str, Any]:
-    preview = decision.copy()
-    rationale = decision["rationale"]
-    if rationale and len(rationale) > RECALL_RATIONALE_LIMIT:
-        preview["rationale"] = rationale[:RECALL_RATIONALE_LIMIT - 1] + "…"
-    for field, value in decision.items():
-        if isinstance(value, list):
-            items = value[:RECALL_LIST_LIMIT]
-            if field == "commits":
-                items = [{"sha": commit["sha"]} for commit in items]
-            preview[field] = items
-            preview[f"{field}_total"] = len(value)
+    """Preview a ranked decision: what it says, how it ranks, where it applies, and whether it still holds."""
+    rationale = decision.get("rationale") or ""
+    if len(rationale) > RECALL_RATIONALE_LIMIT:
+        rationale = rationale[:RECALL_RATIONALE_LIMIT - 1] + "\u2026"
+    preview: dict[str, Any] = {"id": decision["id"], "summary": decision.get("summary"), "rationale": rationale}
+    if "score" in decision:
+        preview["score"] = decision["score"]
+    if "label" in decision:
+        preview["label"] = decision["label"]
+    paths = decision.get("about_paths") or []
+    preview["about_paths"] = paths[:RECALL_PATH_LIMIT]
+    if len(paths) > RECALL_PATH_LIMIT:
+        preview["about_paths_total"] = len(paths)
+    for field in ("about_tasks", "supersedes", "superseded_by"):
+        if decision.get(field):
+            preview[field] = decision[field][:RECALL_PATH_LIMIT]
+    if decision.get("active") is False or decision.get("superseded"):
+        preview["superseded"] = True
+    if decision.get("commits"):
+        preview["commits_total"] = len(decision["commits"])
     return preview
+
+
+def _compact_why(result: dict[str, Any]) -> dict[str, Any]:
+    out = dict(result)
+    out["related"] = [_compact_decision(d) for d in result.get("related", [])]
+    commits = result.get("commits") or []
+    out["commits"] = [
+        {"sha": c["sha"][:12], "message": (c.get("message") or "").splitlines()[0][:120]}
+        for c in commits[:WHY_COMMIT_LIMIT]
+    ]
+    if len(commits) > WHY_COMMIT_LIMIT:
+        out["commits_total"] = len(commits)
+    return {k: v for k, v in out.items() if v not in ([], None, {})} | {"path": result["path"]}
+
+
+def _minified(payload: dict[str, Any]) -> CallToolResult:
+    text = json.dumps(payload, separators=(",", ":"), ensure_ascii=False, default=str)
+    return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=payload)
 
 
 def _describe_store(store_path: str | Path, *, read_only: bool) -> dict[str, Any]:
@@ -258,10 +289,10 @@ def create_server(
 
     @mcp.tool()
     async def why(path: str, depth: int = 0) -> dict[str, Any]:
-        """Read file decisions, supersession, ranked recall, commits, claim and tasks.
+        """Read file decisions (full rationale), supersession, related decision previews, recent commits, claim and tasks.
         Set depth to 1–3 to include decisions on dependencies and dependents with their import or call routes.
         """
-        return await db_worker.acall("why", path, depth)
+        return _minified(_compact_why(await db_worker.acall("why", path, depth)))
 
     @mcp.tool()
     async def co_changes(path: str) -> list[dict[str, Any]]:
@@ -272,11 +303,12 @@ def create_server(
     @mcp.tool()
     async def recall_decisions(query: str, k: int = 5) -> dict[str, Any]:
         """Rank decisions using semantic similarity, code symbols, touched files and their importers.
-        Returns compact previews: up to 400 rationale characters and five items per list with totals.
-        For a decision's full history on a file, call why(path) on one of its about_paths.
+        Returns compact previews: up to 400 rationale characters and three paths per decision.
+        For a decision's full rationale and history on a file, call why(path) on one of its about_paths.
         """
         recall = await db_worker.acall("recall_decisions", query, k=k)
-        return {**recall, "results": [_compact_decision(decision) for decision in recall["results"]]}
+        return _minified({"query": recall["query"],
+                          "results": [_compact_decision(decision) for decision in recall["results"]]})
 
     @mcp.tool()
     async def whats_blocking_me(agent: str) -> dict[str, Any]:

@@ -7,6 +7,7 @@ import pytest
 
 from agentboard import codegraph
 from agentboard.cli import main
+from agentboard.server import _compact_why
 from agentboard.store import Board
 
 
@@ -219,7 +220,7 @@ def test_server_indexes_empty_board_and_exposes_impact(repo):
         expanded = client.portal.call(mcp.call_tool, "why", {**args, "depth": 1}).structured_content
         decision, = expanded["related_decisions"]
         assert decision["id"] == "core" and decision["route"][0]["type"] == "IMPORTS"
-        assert client.get("/api/why", params={**args, "depth": 1}).json() == expanded
+        assert _compact_why(client.get("/api/why", params={**args, "depth": 1}).json()) == expanded
         assert client.get("/api/why", params={**args, "depth": 4}).status_code == 400
 
 
