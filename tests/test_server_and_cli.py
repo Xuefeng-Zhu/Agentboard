@@ -130,8 +130,7 @@ def test_mcp_recall_compacts_decisions_after_ranking(tmp_path: Path) -> None:
             worker.call("record_commit", f"{i:040x}", "Update imports. " * 100, [paths[0]])
 
         compact = asyncio.run(mcp.call_tool("recall_decisions", query)).structured_content
-        full = asyncio.run(mcp.call_tool("recall_decisions", {**query, "detail": True})).structured_content
-        assert full == worker.call("recall_decisions", **query)
+        full = worker.call("recall_decisions", **query)
 
     assert {row["id"] for row in full["results"]} == {"current", "old"}
     for preview, original in zip(compact["results"], full["results"], strict=True):

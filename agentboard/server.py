@@ -270,14 +270,12 @@ def create_server(
         return await db_worker.acall("co_changes", path)
 
     @mcp.tool()
-    async def recall_decisions(query: str, k: int = 5, detail: bool = False) -> dict[str, Any]:
+    async def recall_decisions(query: str, k: int = 5) -> dict[str, Any]:
         """Rank decisions using semantic similarity, code symbols, touched files and their importers.
-        Previews include up to 400 rationale characters and five items per list with totals.
-        Set detail=True for full rationales, lists and commit metadata.
+        Returns compact previews: up to 400 rationale characters and five items per list with totals.
+        For a decision's full history on a file, call why(path) on one of its about_paths.
         """
         recall = await db_worker.acall("recall_decisions", query, k=k)
-        if detail:
-            return recall
         return {**recall, "results": [_compact_decision(decision) for decision in recall["results"]]}
 
     @mcp.tool()
