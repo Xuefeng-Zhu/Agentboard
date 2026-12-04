@@ -23,28 +23,34 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 DEFAULT_MCP_PATH = "/mcp"
 WEB_DIR = Path(__file__).with_name("web")
-RECALL_PATH_LIMIT = 3
-RECALL_RATIONALE_LIMIT = 400
+DECISION_PATH_LIMIT = 3
+DECISION_RATIONALE_LIMIT = 400
 WHY_COMMIT_LIMIT = 5
+WHY_RELATED_LIMIT = 5
+
+
+def _decision_preview(decision: dict[str, Any], rationale: str) -> dict[str, Any]:
+    if len(rationale) > DECISION_RATIONALE_LIMIT:
+        rationale = rationale[:DECISION_RATIONALE_LIMIT - 1] + "…"
+    preview = {"id": decision["id"], "summary": decision["summary"], "rationale": rationale}
+    if "about_paths" in decision:
+        paths = decision["about_paths"] or []
+        preview["about_paths"] = paths[:DECISION_PATH_LIMIT]
+        if len(paths) > DECISION_PATH_LIMIT:
+            preview["about_paths_total"] = len(paths)
+    return preview
 
 
 def _compact_decision(decision: dict[str, Any]) -> dict[str, Any]:
     """Preview a ranked decision: what it says, how it ranks, where it applies, and whether it still holds."""
-    rationale = decision.get("rationale") or ""
-    if len(rationale) > RECALL_RATIONALE_LIMIT:
-        rationale = rationale[:RECALL_RATIONALE_LIMIT - 1] + "\u2026"
-    preview: dict[str, Any] = {"id": decision["id"], "summary": decision.get("summary"), "rationale": rationale}
+    preview = _decision_preview(decision, decision.get("rationale") or "")
     if "score" in decision:
         preview["score"] = decision["score"]
     if "label" in decision:
         preview["label"] = decision["label"]
-    paths = decision.get("about_paths") or []
-    preview["about_paths"] = paths[:RECALL_PATH_LIMIT]
-    if len(paths) > RECALL_PATH_LIMIT:
-        preview["about_paths_total"] = len(paths)
     for field in ("about_tasks", "supersedes", "superseded_by"):
         if decision.get(field):
-            preview[field] = decision[field][:RECALL_PATH_LIMIT]
+            preview[field] = decision[field][:DECISION_PATH_LIMIT]
     if decision.get("active") is False or decision.get("superseded"):
         preview["superseded"] = True
     if decision.get("commits"):
@@ -52,17 +58,58 @@ def _compact_decision(decision: dict[str, Any]) -> dict[str, Any]:
     return preview
 
 
+def _why_decision(decision: dict[str, Any]) -> dict[str, Any]:
+    rationale = decision.get("rationale") or ""
+    # Imported commit bodies often repeat the entire summary as their subject.
+    if rationale.startswith(decision["summary"] + "\n"):
+        rationale = rationale[len(decision["summary"]):].lstrip()
+    preview = _decision_preview(decision, rationale)
+    preview["active"] = decision["active"]
+    for key in ("supersedes", "superseded_by"):
+        if decision.get(key):
+            preview[key] = decision[key]
+    return preview
+
+
 def _compact_why(result: dict[str, Any]) -> dict[str, Any]:
-    out = dict(result)
-    out["related"] = [_compact_decision(d) for d in result.get("related", [])]
+    out: dict[str, Any] = {"path": result["path"]}
+    seen = set()
+    for key in ("decisions", "related", "related_decisions", "superseded_related_decisions"):
+        decisions = result.get(key, [])
+        if not decisions:
+            continue
+        selected = decisions if key == "decisions" else decisions[:WHY_RELATED_LIMIT]
+        if len(selected) < len(decisions):
+            out[f"{key}_total"] = len(decisions)
+        previews = []
+        for decision in selected:
+            decision_id = decision["id"]
+            preview = {"id": decision_id} if decision_id in seen else _why_decision(decision)
+            seen.add(decision_id)
+            if "route" in decision:
+                preview.update(file=decision["file"], direction=decision["direction"], route=decision["route"])
+                if decision["about"] != decision["file"]:
+                    preview["about"] = decision["about"]
+            previews.append(preview)
+        out[key] = previews
+
     commits = result.get("commits") or []
-    out["commits"] = [
-        {"sha": c["sha"][:12], "message": (c.get("message") or "").splitlines()[0][:120]}
-        for c in commits[:WHY_COMMIT_LIMIT]
-    ]
-    if len(commits) > WHY_COMMIT_LIMIT:
-        out["commits_total"] = len(commits)
-    return {k: v for k, v in out.items() if v not in ([], None, {})} | {"path": result["path"]}
+    if commits:
+        out["commits"] = []
+        for commit in commits[-WHY_COMMIT_LIMIT:]:
+            message = commit.get("message") or ""
+            subject = message.splitlines()[0][:120] if message else ""
+            out["commits"].append({"sha": commit["sha"][:12], "message": subject})
+        if len(commits) > WHY_COMMIT_LIMIT:
+            out["commits_total"] = len(commits)
+    if result.get("co_changes"):
+        out["co_changes"] = [
+            {key: change[key] for key in ("partner", "shared", "total")} for change in result["co_changes"]
+        ]
+    for key in ("current_claim", "tasks", "contract_conflicts"):
+        if result.get(key):
+            out[key] = result[key]
+    return out
 
 
 def _minified(payload: dict[str, Any]) -> str:
@@ -297,7 +344,7 @@ def create_server(
 
     @mcp.tool(structured_output=False)
     async def why(path: str, depth: int = 0) -> str:
-        """Read file decisions (full rationale), supersession, related decision previews, recent commits, claim and tasks.
+        """Read file decisions with up to 400 rationale characters, supersession IDs, recent commits, claim and tasks.
         Set depth to 1–3 to include decisions on dependencies and dependents with their import or call routes.
         """
         return _minified(_compact_why(await db_worker.acall("why", path, depth)))
@@ -312,7 +359,7 @@ def create_server(
     async def recall_decisions(query: str, k: int = 5) -> str:
         """Rank decisions using semantic similarity, code symbols, touched files and their importers.
         Returns compact previews: up to 400 rationale characters and three paths per decision.
-        For a decision's full rationale and history on a file, call why(path) on one of its about_paths.
+        Call why(path) on a listed path for file history and supersession links.
         """
         recall = await db_worker.acall("recall_decisions", query, k=k)
         return _minified({"query": recall["query"],

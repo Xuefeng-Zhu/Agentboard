@@ -187,6 +187,47 @@ def test_mcp_recall_compacts_decisions_after_ranking(tmp_path: Path) -> None:
             assert preview["rationale"] == "One module"
 
 
+def test_read_profile_why_keeps_decision_history_and_bounds_previews(tmp_path: Path) -> None:
+    store = tmp_path / "board"
+    path = "src/api.py"
+    paths = [f"lib/module_{i}.py" for i in range(8)]
+    rationale = "Keep the public API stable. " * 30
+    subject = "Update the public API " * 8
+    shas = [str(i) * 40 for i in range(7)]
+    with Board.open(store) as board:
+        board.log_decision("dev", "Old API", rationale, about_paths=[path], decision_id="old")
+        for i in range(5):
+            board.log_decision("dev", f"Use v{i}", "Already deployed", about_paths=[path],
+                               decision_id=f"new-{i}", supersedes="old")
+        board.log_decision("dev", "Shared API helpers", rationale, about_paths=paths, decision_id="helpers")
+        for i, sha in enumerate(shas):
+            board.record_commit(sha, subject + "\n\ncommit body" if i < 6 else "", [path])
+
+    mcp, worker = create_server(store, read_only=True, tool_profile="read")
+    with worker:
+        result = asyncio.run(mcp.call_tool("why", {"path": path}))
+        full = worker.call("why", path)
+
+    assert not result.is_error and result.structured_content is None
+    block, = result.content
+    compact = json.loads(block.text)
+    assert block.text == json.dumps(compact, separators=(",", ":"), ensure_ascii=False)
+    assert [d["id"] for d in compact["decisions"]] == [d["id"] for d in full["decisions"]]
+    old, *replacements = compact["decisions"]
+    assert old == {"id": "old", "summary": "Old API", "rationale": rationale[:399] + "…",
+                   "active": False, "superseded_by": [f"new-{i}" for i in range(5)]}
+    assert all(d["active"] and d["supersedes"] == ["old"] for d in replacements)
+    related, = compact["related"]
+    assert related["about_paths"] == paths[:3] and related["about_paths_total"] == len(paths)
+    assert compact["commits_total"] == len(shas)
+    assert compact["commits"] == [
+        {"sha": sha[:12], "message": subject[:120] if sha != shas[-1] else ""} for sha in shas[-5:]
+    ]
+    assert full["decisions"][0]["rationale"] == rationale
+    assert full["commits"][0]["message"].endswith("commit body")
+    assert full["related"][0]["about_paths"] == paths
+
+
 def test_cli_init_seed_and_status(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     store = tmp_path / "board"
 

@@ -225,6 +225,18 @@ def test_server_indexes_empty_board_and_exposes_impact(repo):
         decision, = expanded["related_decisions"]
         assert decision["id"] == "core" and decision["route"][0]["type"] == "IMPORTS"
         assert _compact_why(client.get("/api/why", params={**args, "depth": 1}).json()) == expanded
+        # The same decision can be found by both recall and a code edge.
+        assert expanded["related"][0]["id"] == decision["id"]
+        assert expanded["related"][0]["summary"] == "Keep the engine API"
+        assert "summary" not in decision and "rationale" not in decision
+
+        for i in range(5):
+            worker.call("log_decision", "alice", f"Engine rule {i}", "Used by the runner",
+                        about_paths=["pkg/core.py"], decision_id=f"rule-{i}")
+        result = client.portal.call(mcp.call_tool, "why", {**args, "depth": 1})
+        expanded = json.loads(result.content[0].text)
+        assert [row["id"] for row in expanded["related_decisions"]] == ["core", "rule-0", "rule-1", "rule-2", "rule-3"]
+        assert expanded["related_decisions_total"] == 6
         assert client.get("/api/why", params={**args, "depth": 4}).status_code == 400
 
 
