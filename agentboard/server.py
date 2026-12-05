@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-
+import asyncio
 import json
 import os
 import subprocess
@@ -16,6 +16,7 @@ from mcp.server.mcpserver import MCPServer
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse, Response
 
+from agentboard import navigation
 from agentboard.db_thread import DBWorker
 from agentboard.store import DEFAULT_STORE_PATH, fmt_ts, utc_now
 
@@ -27,6 +28,7 @@ DECISION_PATH_LIMIT = 3
 DECISION_RATIONALE_LIMIT = 400
 WHY_COMMIT_LIMIT = 5
 WHY_RELATED_LIMIT = 5
+LOCATE_GUIDANCE = "Call locate(task) first to find where to edit, then read the returned line ranges (sed -n start,endp)."
 
 
 def _decision_preview(decision: dict[str, Any], rationale: str) -> dict[str, Any]:
@@ -116,6 +118,17 @@ def _minified(payload: dict[str, Any]) -> str:
     return json.dumps(payload, separators=(",", ":"), ensure_ascii=False, default=str)
 
 
+def _anchor_previews(repo_root: Path, previews: list[dict], commits: dict[str, str], path: str | None) -> None:
+    for decision in previews:
+        revision = commits.get(decision["id"], decision["id"])
+        paths = [path] if path else decision.get("about_paths", [])
+        for candidate in paths:
+            anchors = navigation.decision_anchors(repo_root, revision, candidate)
+            if anchors:
+                decision["anchors"] = anchors if path else {candidate: anchors[:2]}
+                break
+
+
 def _describe_store(store_path: str | Path, *, read_only: bool) -> dict[str, Any]:
     raw = str(store_path)
     if raw == ":memory:":
@@ -159,6 +172,8 @@ def create_server(
     if tool_profile not in ("full", "read"):
         raise ValueError(f"Unknown tool profile {tool_profile!r}. Choose 'full' or 'read'.")
 
+    v2 = os.environ.get("AGENTBOARD_V2") != "0"
+    v3 = os.environ.get("AGENTBOARD_V3") != "0"
     owns_worker = worker is None
     db_worker = worker if worker is not None else DBWorker(
         store_path, read_only=read_only, lease_seconds=lease_seconds,
@@ -177,6 +192,11 @@ def create_server(
         repo_root = resolve_git_root(Path(repo) if repo is not None else location)
     except (FileNotFoundError, subprocess.CalledProcessError):
         repo_root = None
+
+    async def add_anchors(previews: list[dict], path: str | None = None) -> None:
+        if v2 and repo_root and previews:
+            commits = await db_worker.acall(navigation.documented_commits, [d["id"] for d in previews])
+            await asyncio.to_thread(_anchor_previews, repo_root, previews, commits, path)
 
     async def _ingest_pending() -> None:
         if effective_read_only or str(effective_store_path) == ":memory:":
@@ -219,7 +239,7 @@ def create_server(
             "declare shared interfaces with declare_interface(), "
             "log architectural decisions, check why() before refactoring, "
             "find blockers with whats_blocking_me(), and hand off work cleanly."
-        ),
+        ) + (" " + LOCATE_GUIDANCE if v3 else ""),
         lifespan=lifespan,
     )
 
@@ -342,17 +362,36 @@ def create_server(
         """Find shortest directed dependency paths between files or symbols, with edge evidence and active claims."""
         return await db_worker.acall("code_path", source, target, max_hops)
 
+    if v3:
+        @mcp.tool(description=LOCATE_GUIDANCE, structured_output=False)
+        async def locate(task: str, k: int = 3) -> str:
+            return _minified(await db_worker.acall(navigation.locate, repo_root, task, k, v2))
+
+        @mcp.tool(structured_output=False)
+        async def outline(path: str) -> str:
+            """List classes, functions and methods with signature lines and ranges in one repo-relative file."""
+            if repo_root is None:
+                raise ValueError("outline requires a repository root")
+            return _minified(await db_worker.acall(navigation.outline, repo_root, path))
+
     @mcp.tool(structured_output=False)
     async def why(path: str, depth: int = 0) -> str:
         """Read file decisions with up to 400 rationale characters, supersession IDs, recent commits, claim and tasks.
         Set depth to 1–3 to include decisions on dependencies and dependents with their import or call routes.
         """
-        return _minified(_compact_why(await db_worker.acall("why", path, depth)))
+        result = _compact_why(await db_worker.acall("why", path, depth))
+        await add_anchors(result.get("decisions", []), result["path"])
+        return _minified(result)
 
-    @mcp.tool()
+    @mcp.tool(description="Check frequent co-change partners before editing. why() already includes the top three."
+              if v3 else None)
     async def co_changes(path: str) -> list[dict[str, Any]]:
         """Call before editing a file to learn which other files usually change with it
-        and may also need claiming. Returns shared commit counts, ratios and example SHAs."""
+        and may also need claiming. Returns shared commit counts and ratios."""
+        if v2:
+            rows = await db_worker.acall("co_changes", path, limit=3)
+            return [{"partner": row["partner"], "shared": row["shared"], "ratio": round(row["ratio"], 2)}
+                    for row in rows]
         return await db_worker.acall("co_changes", path)
 
     @mcp.tool(structured_output=False)
@@ -362,8 +401,9 @@ def create_server(
         Call why(path) on a listed path for file history and supersession links.
         """
         recall = await db_worker.acall("recall_decisions", query, k=k)
-        return _minified({"query": recall["query"],
-                          "results": [_compact_decision(decision) for decision in recall["results"]]})
+        results = [_compact_decision(decision) for decision in recall["results"]]
+        await add_anchors(results[:3])
+        return _minified({"query": recall["query"], "results": results})
 
     @full_tool
     async def whats_blocking_me(agent: str) -> dict[str, Any]:

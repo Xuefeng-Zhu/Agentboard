@@ -50,9 +50,10 @@ def test_read_only_worker_sees_later_writer_commits(tmp_path: Path) -> None:
 
 def test_read_profile_registers_only_lookups(monkeypatch):
     monkeypatch.setenv("AGENTBOARD_TOOL_PROFILE", "read")
+    monkeypatch.delenv("AGENTBOARD_V3", raising=False)
     mcp, worker = create_server(":memory:")
     assert {t.name for t in asyncio.run(mcp.list_tools())} == {
-        "recall_decisions", "why", "impact", "code_path", "co_changes", "query",
+        "recall_decisions", "why", "impact", "code_path", "co_changes", "query", "locate", "outline",
     }
     with worker:
         result = asyncio.run(mcp.call_tool("impact", {"path_or_symbol": "app.py", "agent": "reader"}))
@@ -72,7 +73,8 @@ def test_serve_tool_profile_overrides_environment(monkeypatch):
     assert cli_main(["serve", "--tool-profile", "full"]) == 0
 
 
-def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
+def test_mcp_server_tools_and_query(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.delenv("AGENTBOARD_V3", raising=False)
     store = tmp_path / "board"
 
     async def _exercise() -> None:
@@ -81,7 +83,7 @@ def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
         try:
             tools = await mcp.list_tools()
             for tool in tools:
-                if tool.name in {"recall_decisions", "why", "query"}:
+                if tool.name in {"recall_decisions", "why", "query", "locate", "outline"}:
                     assert "outputSchema" not in tool.model_dump(by_alias=True, exclude_none=True)
             tool_names = {t.name for t in tools}
             expected = {
@@ -100,6 +102,8 @@ def test_mcp_server_tools_and_query(tmp_path: Path) -> None:
                 "index_code",
                 "impact",
                 "code_path",
+                "locate",
+                "outline",
                 "co_changes",
                 "recall_decisions",
                 "whats_blocking_me",

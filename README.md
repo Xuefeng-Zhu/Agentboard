@@ -216,7 +216,7 @@ On each `git commit`, the hook invokes `agentboard hook post-commit`:
 
 ### MCP tools
 
-Set `AGENTBOARD_TOOL_PROFILE=read` to register only `recall_decisions`, `why`, `impact`, `code_path`, `co_changes`, and `query`. The default `full` profile registers all tools, and an explicit `--tool-profile` on `agentboard serve` overrides the environment.
+Set `AGENTBOARD_TOOL_PROFILE=read` to register only `locate`, `outline`, `recall_decisions`, `why`, `impact`, `code_path`, `co_changes`, and `query`. The default `full` profile registers all tools, and an explicit `--tool-profile` on `agentboard serve` overrides the environment.
 
 | Purpose | Tools |
 | --- | --- |
@@ -225,6 +225,8 @@ Set `AGENTBOARD_TOOL_PROFILE=read` to register only `recall_decisions`, `why`, `
 | Inspect frequent co-changes and claim files | `co_changes`, `claim_files`, `release` |
 | Check shared interfaces | `declare_interface`, `contract_conflicts` |
 | Index code and trace dependencies | `index_code`, `impact`, `code_path` |
+| Find symbols to edit for a task, ranked with line ranges and nearby code | `locate(task, k=3)` |
+| List a file’s classes, functions, and methods with signatures and line ranges | `outline(path)` |
 | Inspect the graph | `whats_blocking_me`, `board_snapshot`, `query` |
 
 ### Task scheduling over MCP
