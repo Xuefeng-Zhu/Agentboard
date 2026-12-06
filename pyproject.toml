@@ -9,6 +9,7 @@ version = "0.1.0"
 description = "Shared coordination graph for parallel coding agents, powered by Relate (embedded Cypher DB) over MCP."
 readme = "README.md"
 requires-python = ">=3.12"
+license = "MIT"
 dependencies = [
     "relate-db==1.5.0",
     "mcp==2.3.0",

@@ -336,3 +336,7 @@ agentboard status --db demo/day2/board
 ```
 
 `scripts/verify_fresh_clone.sh` clones the current commit into a temporary directory, installs it, and exercises these reads and the demo.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
