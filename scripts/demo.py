@@ -310,24 +310,23 @@ async def step_recall_decisions(codex: ClientSession, *, verbose: bool = True) -
         _req("codex", "recall_decisions", recall_args)
     recall_res = await call_mcp(codex, "recall_decisions", recall_args)
     if verbose:
-        print(
-            f"  {DIM}backend={recall_res['backend']} embedder={recall_res['embedder']}{RESET}",
-            flush=True,
-        )
         for rank, item in enumerate(recall_res.get("results", []), start=1):
+            superseded = item.get("superseded") or bool(item.get("superseded_by"))
             status_tag = (
-                f"{GREEN}ACTIVE{RESET}"
-                if item["active"]
-                else f"{RED}SUPERSEDED by {','.join(item['superseded_by'])}{RESET}"
+                f"{RED}SUPERSEDED by {','.join(item.get('superseded_by', [])) or '?'}{RESET}"
+                if superseded
+                else f"{GREEN}ACTIVE{RESET}"
             )
-            shas = [c["sha"][:7] for c in item.get("commits", [])]
+            score = item.get("score")
+            score_txt = f"score={score:.4f} " if isinstance(score, (int, float)) else ""
             print(
-                f"  {BOLD}#{rank}{RESET} {CYAN}score={item['score']:.4f}{RESET} "
-                f"{BOLD}{item['id']}{RESET} [{status_tag}] ({item['agent']}): {item['summary']}",
+                f"  {BOLD}#{rank}{RESET} {CYAN}{score_txt}{RESET}"
+                f"{BOLD}{item['id']}{RESET} [{status_tag}]: {item['summary']}",
                 flush=True,
             )
             print(
-                f"      {DIM}files={item['about_paths']} tasks={item['about_tasks']} commits={shas}{RESET}",
+                f"      {DIM}files={item.get('about_paths', [])} tasks={item.get('about_tasks', [])} "
+                f"commits={item.get('commits_total', 0)}{RESET}",
                 flush=True,
             )
     return recall_res

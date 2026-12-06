@@ -17,7 +17,6 @@ Expected lines from the demo, in order:
 
 ```text
 ✗ CONFLICT: backend/api/todos.py is held by [claude] on T-3 (Implement CRUD /api/todos endpoints)
-backend=relate_vector_index embedder=hash-256
 T-4 requires items[] from T-3. Click the red dashed edge to inspect.
 T-3 now provides items[]. The conflict is cleared.
 ✓ Transferred tasks:  T-3 (Implement CRUD /api/todos endpoints)
