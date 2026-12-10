@@ -1,10 +1,12 @@
 # E2b · Can the graph recover prior decisions?
 
-**Independent result.** On more-itertools v10.5.0 the product graph ranker retrieved a qualifying prior decision in its first five on **10/13** labeled queries. Previous full, vector only and BM25 each also hit 10/13. The graph put a positive first on 9/13 versus 8/13 for each of those alternatives. Most-frequent-file voting and grep voting both hit 0/13. Against each voting baseline the graph won 10 queries, lost zero and missed the same three (two-sided exact p = 0.00195). This establishes an advantage over file voting in this release window. It leaves the incremental Hit@5 benefit over message retrieval unproven on a new project.
+**Independent result.** On more-itertools v10.5.0 the frozen graph ranker (74342e2) retrieved a qualifying prior decision in its first five on **10/13** labeled queries. Previous full, vector only and BM25 each also hit 10/13. The graph put a positive first on 9/13 versus 8/13 for each of those alternatives. Frequency, grep and recency voting each hit 0/13. Against each voting baseline the graph won 10 queries, lost zero and missed the same three (two-sided exact p = 0.00195). This establishes an advantage over file voting in this release window. It leaves the incremental Hit@5 benefit over message retrieval unproven on a new project.
 
 **Original temporal holdouts.** On Flask and HTTPX the graph reached **27/31**, up from 14/31 for previous full. Frequent-file voting hit 25/31 and grep hit 22/31. The margin over frequency came entirely from two Flask queries (2 wins, 0 losses, p = 0.50). On HTTPX the graph and frequency hit exactly the same 19/21. At ten suggestions grep still led on the original pair, 30/31 versus 28/31 for the graph.
 
 **All three repositories.** Decision Hit@5 was **37/44** for graph, 24/44 for previous full, 25/44 for frequency and 22/44 for grep. Of 120 file queries, 76 had no labeled prior. Removing the import hop changed none of the 44 decision Hit@5 outcomes. It reduced pooled Hit@3 from 37 to 36. The results support the combined ranker, with little measured contribution from import expansion at these cutoffs. Pooled file Hit@5 was 91/120 for both full versions and BM25, 92/120 for vector only, and 82/120 for grep.
+
+A later replay at `754a4f4` hit 11/13 on the same more-itertools queries with or without the import hop. Vector and BM25 still hit 10/13. The tables below report the frozen benchmark.
 
 ## Freeze and evaluation protocol
 
@@ -153,7 +155,7 @@ A historical commit is represented by a decision documenting that commit, with t
 
 1. Relate searches the decision cosine index (up to 200 candidates). The ten highest-ranked decisions with positive cosine seed their `ABOUT` files and symbols. Each distributes cosine divided by rank across its linked code nodes. Exact file paths, basenames, stems, symbol names and qualified IDs contribute three units of lexical evidence. Matching underscore-separated symbol components of at least four characters share one unit across matching symbols. The top 20 code nodes enter the traversal.
 2. Cypher follows file `ABOUT` edges, documented commits that `TOUCHES` the file, and decisions about tasks that produced those commits. A file match weighs 1, a function or method in that file weighs 2, and the exact function weighs 6. The optional incoming `IMPORTS` hop shares half a seed’s weight among importers and follows the same routes there. Only the strongest route from each seed to each decision counts.
-3. Relate sums those votes and divides by the largest graph vote for that query. The decision's semantic component is `2 / (1 + vector rank)`. The frozen score is `(semantic + 2 × normalized graph vote) / 3`. Missing components contribute zero. Final ties break by decision ID. Both graph arms call the product recall API. The CLI, MCP, HTTP recall and the related results in `why` use this code. [Product Cypher](../../../agentboard/decision_recall.py)
+3. Relate sums those votes and divides by the largest graph vote for that query. The decision's semantic component is `2 / (1 + vector rank)`. The frozen score is `(semantic + 2 × normalized graph vote) / 3`. Missing components contribute zero. Final ties break by decision ID. Both graph arms called the product recall API at the freeze. The CLI, MCP, HTTP and related results in `why` shared that implementation. [Frozen ranking code](https://github.com/Xuefeng-Zhu/Agentboard/blob/74342e2b729f656435272981e2df900740e8c0f2/agentboard/decision_recall.py)
 
 ### Comparison arms
 
@@ -171,23 +173,20 @@ Grep searches tracked nonbinary blobs in the parent index for query words, ranki
 
 ## Reproduction and checks
 
-With this checkout and its dependencies installed, run from the repository root. Each run builds fresh temporary Relate boards from the bundled Git objects and uses the offline 256-dimensional HashEmbedder. The evaluator requires native Relate vector search for every product arm. It makes no LLM or network calls.
+From the repository root, with AgentBoard’s dependencies installed, run the frozen evaluator in a separate checkout. It builds temporary boards from the bundled Git objects, uses the offline 256-dimensional HashEmbedder and requires native Relate vector search.
 
 ```sh
-python -m agentboard.cli eval memory
-python -m agentboard.cli eval memory --fast
-python -m agentboard.cli eval memory --split older
+scratch=$(mktemp -d)
+git clone -q . "$scratch/frozen"
+git -C "$scratch/frozen" checkout -q 74342e2
+(cd "$scratch/frozen" && python -m agentboard.cli eval memory --output "$scratch/newer")
+diff -q docs/eval/memory/summary.json "$scratch/newer/summary.json"
+(cd "$scratch/frozen" && python -m agentboard.cli eval memory --fast --output "$scratch/fast")
+(cd "$scratch/frozen" && python -m agentboard.cli eval memory --split older --output "$scratch/older")
 ```
 
-The first command writes the three case files and the per-repository and pooled summaries under `docs/eval/memory/`. Use `--output DIRECTORY` to write a separate reproduction. File ranks index each JSON file’s `file_dictionary`. Decision ranks index its ordered `history` of full SHAs. Targets and relevance evidence are stored unencoded with each case. [Raw rankings and summaries](./)
+File ranks index each case file’s `file_dictionary`. Decision ranks index its `history` of full SHAs. [Published rankings and summaries](./)
 
 The two full runs took 176 s and 166 s on the evaluation host. Their JSON was byte-identical with different Python hash seeds. The 17 s fast run reproduced all ten arms for the first five newer Flask queries. The older run took 56 s. A separate check against the bundled Git trees verified every evaluated parent, commit message, changed path set, predicted path’s presence in the parent, and predicted decision’s membership in the visible prefix. Recomputing hit counts, recall, MRR and paired outcomes from the ranks reproduced the summaries. Each original arm reproduced its E2 rankings on both splits.
 
-The frozen suite passed 105 tests with three dependency deprecation warnings. This host’s Chromium needs its shared library directory for the dashboard tests.
-
-```sh
-source /workspace/tools/ab-env.sh
-export NO_PROXY=127.0.0.1,localhost
-export LD_LIBRARY_PATH="/workspace/tools/chromelibs/usr/lib/aarch64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-python -m pytest -q
-```
+The frozen suite recorded 105 passing tests and three dependency deprecation warnings. To run the suite in the frozen checkout with its dependencies installed, install pytest, Playwright and Chromium as shown in the current judge’s guide, then run `python -m pytest -q` there. [Judge’s guide](../../../JUDGES.md#run-it-2-minutes)

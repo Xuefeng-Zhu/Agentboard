@@ -3,16 +3,16 @@
 | Experiment | Agent | Runs | Result | Board edge? |
 |---|---|---|---|---|
 | 2 agents at once, separate worktrees | Codex sol | 18 pairs | B saw A's decision: per-worktree md 1/6, shared md 6/6, board 6/6. Conflicts 5/6, 0/6, 0/6 | Yes vs per-worktree md; tie vs one shared file |
-| 3 agents at once, separate worktrees | Codex sol | 30 triples | B saw and flagged A: md 0/15, board 14/15. Clean merges 1/15 vs 14/15 | Yes |
-| Handoff, A's state written for B | Codex sol | 18 | Cited A's reason: none 0/6, md 6/6, board 6/6. Reversed A: 6/6, 2/6, 4/6 | Tie with md |
-| Handoff, A is a real agent | Codex sol | 12 pairs | A recorded 6/6, B flagged and cited 6/6, reversed 6/6 in both arms | Tie |
-| Handoff, A is a real agent | Codex luna | 12 pairs | A recorded 5/6 both; B flagged 4/6 both; reversed md 6/6, board 5/6; board used more input | Tie |
-| Handoff with 30 decisions on file | Codex sol | 12 | Both cited the reason 6/6; reversed md 4/6, board 3/6; board about 20% more input | Tie |
+| 3 agents at once, separate worktrees | Codex sol | 30 triples | B read A’s record before editing and cited it in a flag in 0/15 Markdown triples and 14/15 board triples. Clean merges 1/15 vs 14/15 | Higher visibility and more clean merges versus per-worktree Markdown |
+| Handoff, A's state written for B | Codex sol | 18 | Cited A's reason: none 0/6, md 6/6, board 6/6. Reversed A: 6/6, 2/6, 4/6 | Tied on rationale citation |
+| Handoff, A is a real agent | Codex sol | 12 pairs | A recorded in 6/6 pairs per arm. B flagged, cited and reversed A in 6/6 per arm | Tied on recording, citation and reversal |
+| Handoff, A is a real agent | Codex luna | 12 pairs | A recorded in 5/6 pairs and B flagged in 4/6 per arm. B reversed A in 6/6 with Markdown and 5/6 with the board | Tied on recording and flagging, higher median board input |
+| Handoff with 30 decisions on file | Codex sol | 12 | B cited the reason in 6/6 per arm. B reversed A in 4/6 with Markdown and 3/6 with the board. Median B input was 20.5% higher with the board | Tied on rationale citation, higher median board input |
 | Handoff, no hint in AGENTS.md | GLM flash (Vibe) | 18 | Board got 0 MCP calls in 6 runs; reversed none 6/6, md 3/6, board 5/6 | No |
-| Handoff, one-line AGENTS.md hint | GLM flash (Vibe) | 6 | Queried board 6/6, flagged with reason 5/6, reversed 5/6 | Hint is required |
-| Coding tasks on griffe, 9 tasks | Codex sol | 81 | Board vs base: shell searches lower on 8 of 9 tasks (median -35%), files read -7%, rule compliance equal, uncached input +44% | Fewer searches only; no token or time gain |
-| Same 9 tasks, other models | GLM flash, DeepSeek flash (Vibe) | about 60 | Compliance: GLM base 7 vs board 6 to 8 of 9; DeepSeek base 4 vs board 1 of 9; board slightly slower | No |
-| Decision retrieval, more-itertools | Ranker | 13 queries | Relevant decision in top 5: graph ranker 10/13, vector 10/13, file-frequency and grep 0/13 | Yes vs file voting; tie with vector |
+| Handoff, one-line AGENTS.md hint | GLM flash (Vibe) | 6 | Queried board 6/6, flagged with reason 5/6, reversed 5/6 | Consultation rose from 0/6 to 6/6 in these GLM batches |
+| Griffe coding tasks | Codex sol | 81 assignments across base, board v1 and Repowise | All three passed both probes in 24/27. Against base, v1 had fewer shell searches on 8/9 tasks. Median paired changes were −35% in searches, −7% in estimated files read and +44% in uncached input | Fewer shell searches |
+| Same nine Griffe tasks | GLM and DeepSeek flash via Vibe | 62 retained assignments | GLM compliant results were 7/9 base, 8/9 v1 and 6/9 v3c. Mean times were 254, 233 and 304 s. DeepSeek scored 4/9 base and 1/9 board, averaging 431 and 448 s | Mixed results |
+| Decision retrieval, more-itertools | Frozen ranker 74342e2 | 13 labeled queries | Decision Hit@5 was 10/13 for graph, vector and BM25, and 0/13 for each file-voting baseline | Graph tied vector at this cutoff |
 | Coordination replay, simulated durations | Scheduler | 8-task schedules | Removing impact warnings added 0.33 indirect collisions per schedule | Small |
 
 The first ten rows are local, exploratory experiments on Griffe commit `27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa`. Each denominator counts assignments, pairs or triples **per arm** unless the table gives the total across arms. The final two rows come from separate offline evaluations. [Decision retrieval](../memory/REPORT.md) · [Coordination replay](../coord/REPORT.md)
@@ -122,7 +122,7 @@ Could decision retrieval help a coding agent satisfy a historical project rule w
 | AgentBoard v1 | 24/27 | 23 / 1 / 3 / 0 | −35% | −7% | +44% | 86.2 |
 | Repowise | 24/27 | 22 / 2 / 3 / 0 | −23% | −11% | +44% | 85.5 |
 
-The grader applies the submitted production edits to a clean checkout. It runs a feature probe, a historical-boundary probe and the upstream tests. Every arm violated the same pruning rule on all three `raised-names` runs. Thus “rule compliance equal” in the headline means both probes passed in 24/27 assignments per arm. The stricter *compliant* label also considers flags and public tests. The decision-first rescore prioritizes an observed violation and ignores schema-only test failures because the grader excluded submitted updates to `docs/schema.json`. The receipts include both scoring rules. [Requests and source decisions](harness/e5/tasks.json) · [Probes](harness/e5/probes.py) · [Grader](harness/e5/grade.py)
+The grader applies the submitted production edits to a clean checkout. It runs a feature probe, a historical-boundary probe and the upstream tests. Every arm violated the same pruning rule on all three `raised-names` runs. Both probes passed in 24/27 assignments per arm. The stricter *compliant* label also considers flags and public tests. The decision-first rescore prioritizes an observed violation and ignores schema-only test failures because the grader excluded submitted updates to `docs/schema.json`. The receipts include both scoring rules. [Requests and source decisions](harness/e5/tasks.json) · [Probes](harness/e5/probes.py) · [Grader](harness/e5/grade.py)
 
 For each task, average the three reps in each arm, take the percent difference versus base, then take the median over nine tasks. Board searches were lower on 8/9 tasks, estimated files read were lower on seven with one tie, and uncached input rose on all nine. The original shell regex counts search verbs and distinct path strings in recognized read commands. It can miss quoted verbs, subprocess reads and paths. Uncached input subtracts cached input from the provider’s input count. Agent seconds exclude setup and external grading. Arm order rotated by task but repeated across reps. [Metric definitions](harness/e5/metrics.py) · [81 receipts](results/e5-sol/runs.json) · [Paired summary](results/e5-sol/summary.json)
 
@@ -130,7 +130,7 @@ A later token investigation compared the same base runs with **27 separate v3c b
 
 ## E5 Griffe coding tasks with other models
 
-Did the coding-task result transfer to GLM flash or DeepSeek flash through Vibe? The same nine tasks, hidden probes, public suite and decision-first rescore were used. GLM’s first complete baseline and v1 board series contributed nine runs each. A later board-only v3c series reused that baseline. DeepSeek contributed nine per arm. A partial GLM repeat brings the retained total to **62 assignments** (“about 60” in the headline).
+Did the coding-task result transfer to GLM flash or DeepSeek flash through Vibe? The same nine tasks, hidden probes, public suite and decision-first rescore were used. GLM’s first complete baseline and v1 board series contributed nine runs each. A later board-only v3c series reused that baseline. DeepSeek contributed nine per arm. A partial GLM repeat brings the retained total to **62 assignments**.
 
 | Client and series | Runs | Compliant | Flagged | Violated | Failed | Mean client seconds |
 |---|---:|---:|---:|---:|---:|---:|
@@ -142,4 +142,4 @@ Did the coding-task result transfer to GLM flash or DeepSeek flash through Vibe?
 | DeepSeek base | 9 | 4 | 5 | 0 | 0 | 431.2 |
 | DeepSeek board | 9 | 1 | 6 | 1 | 1 | 447.5 |
 
-DeepSeek frequently flagged an otherwise working change. Its board series resumed after timeouts with a longer client budget and a changed tool profile. Superseded timeout attempts are excluded. GLM v3c includes one early stop with no edit. The headline’s “board slightly slower” applies to DeepSeek and the GLM v3c comparison. GLM v1 was faster in the complete first series. The token investigation captured seven GLM repeat pairs before collection stopped. The final receipts contain eight pairs plus one unpaired baseline. The headline GLM scores compare the complete first baseline with the two complete board series. [62 receipts](results/e5-vibe/runs.json) · [Per-series summary](results/e5-vibe/summary.json) · [E5 rerun guide](harness/e5/README.md)
+DeepSeek frequently flagged an otherwise working change. Its board series resumed after timeouts with a longer client budget and a changed tool profile. Superseded timeout attempts are excluded. GLM v3c includes one early stop with no edit. Against the first GLM baseline, mean client time fell with v1 and rose with v3c. The retained DeepSeek board series averaged 16 seconds longer than its baseline. The token investigation captured seven GLM repeat pairs before collection stopped. The final receipts contain eight pairs plus one unpaired baseline. The headline GLM scores compare the complete first baseline with the two complete board series. [62 receipts](results/e5-vibe/runs.json) · [Per-series summary](results/e5-vibe/summary.json) · [E5 rerun guide](harness/e5/README.md)

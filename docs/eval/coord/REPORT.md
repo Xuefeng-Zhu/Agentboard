@@ -93,4 +93,4 @@ agentboard eval coord --fast --output /tmp/agentboard-coord-fast
 git diff --exit-code -- docs/eval/coord
 ```
 
-The held-out command took 9 min 4 s here, including fetch and indexing. The fast command took 55 s. Installation is additional. Runs used Python 3.12.16, Relate 1.5.0 and tree-sitter 0.26.1 on Linux ARM64. The older and newer runs shared the machine. [Newer summary](newer-summary.json) · [Older summary](older-summary.json)
+On the original evaluation host the authors timed the held-out command at 9 min 4 s including fetch and indexing, and the fast command at 55 s. Installation is additional. Runs used Python 3.12.16, Relate 1.5.0 and tree-sitter 0.26.1 on Linux ARM64. The older and newer runs shared the machine. [Newer summary](newer-summary.json) · [Older summary](older-summary.json)

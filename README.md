@@ -1,6 +1,6 @@
 # AgentBoard
 
-AgentBoard helps parallel coding agents pick a task whose prerequisites are done and recover the decisions behind the code they are about to change. Over MCP, an agent can claim the task and its files in one Relate transaction. Before editing, it can follow an import or call to a neighboring file and read the rationale another session left there.
+AgentBoard lets parallel coding agents share task claims and design decisions through one embedded Relate graph. In the shipped LinkShelf checkpoint, the API imports the storage module. Run `agentboard why linkshelf/api.py --depth 1 --db demo/day2/board` after installation to see the import evidence and the storage author’s rationale for combining tag and text filters. The result also identifies a superseded API blocker. For a question without a starting file, decision recall uses Relate’s native vector index and the same code graph.
 
 [Judge’s guide to the demo, evidence commands and experiment receipts](JUDGES.md)
 
@@ -50,7 +50,7 @@ Each session lasted about 12 minutes from first client launch to the launcher fi
 python scripts/verify_demo_claims.py
 ```
 
-The final run-14 checkpoint also returns 36 dependent files and symbols for the storage module with `agentboard impact linkshelf/store.py --db demo/day2/board`. The seeds, prompts, launcher timings and full Git history are included with the checkpoint. [Run 13/14 evidence](demo/day2/)
+The final run-14 checkpoint also returns 36 dependent files and symbols for the storage module with `agentboard impact linkshelf/store.py --db demo/day2/board`. The checkpoint includes the seeds, prompts, launcher timings and a chronological Git log with each commit’s SHA, author and subject. [Run 13/14 evidence](demo/day2/)
 
 **Run 8** is an older recording of the initial build. It finished seven tasks and logged four decisions. Its store predates the commit-hook fix and contains six distinct revisions from seven task commits. Git commit `6693e33` is missing, `38affc7` appears in short and full form, and `1804e0d` is linked to both T-3 and T-4. [Run-8 Git log](demo/realrun/commits.txt) · [Run-8 recording](demo/realrun/agentboard-realrun.mp4)
 
@@ -58,17 +58,17 @@ The final run-14 checkpoint also returns 36 dependent files and symbols for the 
 
 ### Live agent experiments
 
-We ran Codex agents in separate Griffe worktrees to measure whether a new decision reached another agent before their branches merged. In the two-agent experiment, one shared Markdown file matched the board, while separate copies left five of six pairs with merge conflicts. In the three-agent experiment, B usually made the requested change even after citing A’s reason. These local, post-hoc runs support a visibility claim only, and board input cost more in the 30-decision handoff. [Report, receipts and rerun instructions](docs/eval/agents/REPORT.md)
+We ran Codex agents in separate Griffe worktrees to measure whether a new decision reached another agent before their branches merged. In the two-agent experiment, one shared Markdown file matched the board, while separate copies left five of six pairs with merge conflicts. In the three-agent experiment, B usually read A’s decision before editing, cited it in a flag and still made the requested change. In the single-checkout handoff, the board and a shared Markdown file tied on rationale citation. We make no efficiency claim. [Report, receipts and rerun instructions](docs/eval/agents/REPORT.md)
 
-| Test | Measure | DECISIONS.md | AgentBoard |
+| Test (counts per arm) | Measure | Per-worktree DECISIONS.md in concurrency tests, Markdown in handoffs | AgentBoard |
 |---|---|---|---|
 | 2 agents at once, separate worktrees (6 pairs) | B saw A's decision | 1/6 | 6/6 |
 | | Pairs with merge conflicts | 5/6 | 0/6 |
-| 3 agents at once, separate worktrees (15 triples) | B saw and flagged A's decision with its reason | 0/15 | 14/15 |
+| 3 agents at once, separate worktrees (15 triples) | B read A’s record before editing and cited it in a flag | 0/15 | 14/15 |
 | | Clean merges | 1/15 | 14/15 |
 | | B still reversed A (its task asked) | 15/15 | 14/15 |
-| Handoff to a fresh agent (6 runs; no notes: 0/6) | B cited A's reason | 6/6 | 6/6 |
-| Handoff with 30 decisions on file | Input tokens | baseline | about 20% more |
+| Handoff to a fresh agent (6 per arm, including a no-notes control at 0/6) | B cited A's reason | 6/6 | 6/6 |
+| Handoff with 30 decisions on file | Median B input tokens, including cached input | 211,926 | 255,392 (+20.5%) |
 
 ### Coordination on held-out repository history
 
@@ -88,7 +88,7 @@ agentboard eval coord --split older
 git diff --exit-code -- docs/eval/coord
 ```
 
-The fast run uses the first two windows per repository and two of the eight seeds, retaining every worker count and arm. The held-out command took 9 min 4 s here, including fetch and indexing. The fast command took 55 s. Installation is additional.
+The fast run uses the first two windows per repository and two of the eight seeds, retaining every worker count and arm. On the original evaluation host the authors timed the held-out command at 9 min 4 s including fetch and indexing, and the fast command at 55 s. Installation is additional.
 
 **Held-out means per eight-task schedule, with 95% intervals.** Direct and indirect are counts of distinct overlapping task pairs. Violations count prerequisite edges. Makespan is elapsed simulated ticks. Idle is unused worker-ticks, including time waiting on warnings. Bare zeros abbreviate 0.00 [0.00, 0.00].
 
@@ -134,11 +134,11 @@ One Flask case illustrates the cost. At seed 2973260060 with two workers, waitin
 
 ### Memory retrieval on held-out commit messages
 
-On the independent more-itertools release window, the graph retrieved a relevant prior decision in its top five for **10/13** labeled queries (decision Hit@5), tying previous full, vector only and BM25. Against each file-voting baseline (frequency and grep), the graph won 10 queries, lost 0 and missed the same three (two-sided exact p = 0.00195). Across all three repositories, decision Hit@5 was **37/44 for the graph, 25/44 for frequency and 22/44 for grep**.
+With the frozen ranker (74342e2) on the independent more-itertools release window, the graph retrieved a relevant prior decision in its top five for **10/13** labeled queries (decision Hit@5), tying previous full, vector only and BM25. Against each of the three file-voting baselines (frequency, grep and recency), the graph won 10 queries, lost 0 and missed the same three (two-sided exact p = 0.00195). Across all three repositories, decision Hit@5 was **37/44 for the graph, 25/44 for frequency and 22/44 for grep**.
 
 Only more-itertools was an independent repository. The pool also includes the Flask and HTTPX windows examined in E2. All 137 labeled pairs shared a changed Python function. The replay measures retrieval of prior edits and leaves developer time and task success unmeasured. [Memory report](docs/eval/memory/REPORT.md) · [Raw rankings and summaries](docs/eval/memory/)
 
-Run `agentboard eval memory` to replay the bundled histories offline. Use `--fast` for five Flask queries or `--split older` for the development split.
+To reproduce the published memory scores offline, follow the frozen-checkout commands in [the memory report](docs/eval/memory/REPORT.md#reproduction-and-checks). To evaluate this checkout separately, run `python -m agentboard.cli eval memory --output /tmp/agentboard-memory-current`. Use `--fast` for five Flask queries or `--split older` for the development split.
 
 ## How it uses Relate
 
@@ -148,13 +148,13 @@ Run `agentboard eval memory` to replay the bundled histories offline. Use `--fas
 - **Why:**
   - **Diffable git checkpoints:** Relate writes the full graph to `.agentboard/board/graph.json`, so agent coordination history can be reviewed in `git diff` (with `.gitattributes` + `git config diff.relate-json.textconv "jq ."`) and committed alongside code.
   - **Single writer server:** Relate allows one writer process per store, and connections are thread-affine. `agentboard serve` runs one MCP streamable-HTTP server backed by a dedicated DB worker thread (`agentboard/db_thread.py`) that owns the single Relate connection.
-  - **Read-only dashboard beside the writer:** Because a Relate directory store supports concurrent read-only opens beside its writer, `agentboard status` (or any dashboard) can inspect `.agentboard/board` with `read_only=True` while `agentboard serve` is actively serving agents.
+  - **Read-only access alongside the writer.** The built-in dashboard reads through the server’s DB worker. Use `agentboard status` or `agentboard dashboard --port 8766 --read-only` for a separate read-only connection.
   - **Transactional constraints:** Claims and task acquisition use explicit Cypher transactions (`autocommit = False`) with uniqueness constraints (`agentboard/schema.cypher`), including a unique constraint on `(:CLAIMS).file_path` so two agents can never hold overlapping claims on the same file.
   - **Decision recall.** Relate's native cosine index searches `Decision.embedding`. Cypher follows code and import edges, scores decisions reached through them, and combines that evidence with each decision’s own semantic rank. Recall includes agents, files, tasks, supersession and commits. The writer backfills missing embeddings. Legacy read-only stores can use the Python cosine fallback.
 - **Graph model:**
   - **Nodes:** `Interface{name}`, `Agent{name, last_seen}`, `Task{id, title, status, created_at}`, `File{path, lang, sha}`, `Symbol{id, name, kind, path, line}`, `Decision{id, summary, rationale, created_at, embedding}`, `Commit{sha, message, created_at}`, `Event{id, seq, ts, kind, agent, summary, details_json}`
   - **Code dependencies** include `(File)-[:IMPORTS]->(File)`, `(File)-[:DEFINES]->(Symbol)`, and `(Symbol)-[:CALLS]->(Symbol)`. Each edge records its confidence and extraction or resolution method.
-  - **Relationships:** `(Task)-[:PROVIDES|REQUIRES {fields, agent, at}]->(Interface)`, `(Agent)-[:CLAIMS {file_path, since, expires_at, task_id}]->(File)`, `(Task)-[:ASSIGNED_TO]->(Agent)`, `(Task)-[:DEPENDS_ON]->(Task)`, `(Task)-[:TOUCHES]->(File)`, `(Agent)-[:DECIDED]->(Decision)-[:ABOUT]->(File|Task|Symbol)`, `(Decision)-[:SUPERSEDES]->(Decision)`, `(Task)-[:PRODUCED]->(Commit)-[:TOUCHES]->(File)`, `(Agent)-[:HANDED_OFF {at, note}]->(Agent)`
+  - **Relationships:** `(Task)-[:PROVIDES|REQUIRES {fields, agent, at}]->(Interface)`, `(Agent)-[:CLAIMS {file_path, since, expires_at, task_id}]->(File)`, `(Task)-[:ASSIGNED_TO]->(Agent)`, `(Task)-[:DEPENDS_ON]->(Task)`, `(Task)-[:TOUCHES]->(File)`, `(Agent)-[:DECIDED]->(Decision)-[:ABOUT]->(File|Task|Symbol)`, `(Decision)-[:DOCUMENTS]->(Commit)`, `(Decision)-[:SUPERSEDES]->(Decision)`, `(Task)-[:PRODUCED]->(Commit)-[:TOUCHES]->(File)`, `(Agent)-[:HANDED_OFF {at, note}]->(Agent)`
 
 ## Setup and run in your own repository
 
@@ -187,8 +187,8 @@ Open `http://127.0.0.1:8765/` for the default dashboard or `http://127.0.0.1:876
 
 - **Header:** displays the store mode (`Relate directory store: .agentboard/board`), live status indicator, and live entity counts.
 - **Left panel:** agent cards (color-coded per agent) showing current tasks, claimed files with TTLs (click any file to inspect `why()`), and unassigned backlog tasks.
-- **Center panel:** interactive HTML5 `<canvas>` force-directed coordination graph (`Agent`, `Task`, `File`, `Interface`, `Decision` nodes; `CLAIMS`, `ASSIGNED_TO`, `DEPENDS_ON`, `ABOUT`, `SUPERSEDES`, `PROVIDES`, `REQUIRES` edges). Claim conflicts flash red with a live banner; superseded decisions are greyed out with strikethrough and `SUPERSEDES` arrows.
-- **Right panel:** **Impact**, **Path**, **Why**, and **Recall** search modes plus automatic lookup (file path → `/api/why?path=`, free text → `/api/recall?q=` with cosine scores) above a **Live Activity Feed** polling `/api/events?since=` every 1 second.
+- **Center panel.** An interactive SVG graph groups coordination nodes and shows claims, dependencies, interface conflicts and superseded decisions. The timeline and live activity feed show how work changed. Switch to Board for task cards.
+- **Right panel.** Explore supports Impact, Path, Why and Recall. Auto sends file paths to Why and free text to graph-ranked Recall. The activity feed polls every second in normal mode.
 
 Read-only HTTP JSON endpoints (all serialized onto the single DB thread):
 - `GET /api/snapshot` — agents, tasks (deps/status/owner), active claims with expiry, decisions with supersession links, commits, handoffs, files, interface declarations, contract conflicts, and store metadata.
@@ -240,7 +240,7 @@ Set `AGENTBOARD_TOOL_PROFILE=read` to register only `locate`, `outline`, `recall
 | Inspect frequent co-changes and claim files | `co_changes`, `claim_files`, `release` |
 | Check shared interfaces | `declare_interface`, `contract_conflicts` |
 | Index code and trace dependencies | `index_code`, `impact`, `code_path` |
-| Find symbols to edit for a task, ranked with line ranges and nearby code | `locate(task, k=3)` |
+| Find symbols to edit for a task, ranked with line ranges, supporting evidence and neighboring symbol or file names | `locate(task, k=3)` |
 | List a file’s classes, functions, and methods with signatures and line ranges | `outline(path)` |
 | Inspect the graph | `whats_blocking_me`, `board_snapshot`, `query` |
 
@@ -248,7 +248,7 @@ Set `AGENTBOARD_TOOL_PROFILE=read` to register only `locate`, `outline`, `recall
 
 - `plan_tasks(tasks)` rejects a batch that would close a dependency cycle. The error gives the full cycle path and the transaction rolls back the batch.
 
-- `take_next(agent)` takes the ready task with the most transitive dependents, breaking ties by task ID, and claims its declared files in the same transaction. The result explains which tasks are waiting on prerequisites or file claims.
+- `take_next(agent)` first resumes the agent’s oldest in-progress assignment and reports any files it could not reacquire. For a new assignment, it picks the ready task with the most transitive dependents, breaks ties by task ID and claims its declared files in one transaction.
 
 ### Semantic decision recall & `why(path)`
 
@@ -263,7 +263,7 @@ Set `AGENTBOARD_TOOL_PROFILE=read` to register only `locate`, `outline`, `recall
 
 Before changing a file, run `agentboard why PATH --depth 1` to read decisions on the modules it imports, the symbols it calls, and the code that imports or calls it. Each result includes one shortest route. The edge endpoints tell you which module imports which, or which function calls which. Each edge also names the extraction or resolution method and its confidence. Raise the depth to 2 or 3 to follow a longer chain.
 
-In the coordination replay with simulated durations, removing impact warnings added 0.33 verified indirect collisions per eight-task schedule, and in the memory replay removing the import hop changed 0 of 44 top-five decision-retrieval outcomes. [Coordination report](docs/eval/coord/REPORT.md) · [Memory report](docs/eval/memory/REPORT.md)
+In the coordination replay with simulated durations, removing impact warnings added 0.33 verified indirect collisions per eight-task schedule, and in the frozen memory replay (74342e2) removing the import hop changed 0 of 44 decision Hit@5 outcomes. [Coordination report](docs/eval/coord/REPORT.md) · [Memory report](docs/eval/memory/REPORT.md)
 
 Run `agentboard index --repo .` to index tracked Python, JavaScript and TypeScript files. A writable `serve` indexes an empty graph on startup and refreshes older index formats. The post-commit hook refreshes changed paths. AgentBoard parses the blobs in the Git index, so stage an edit before re-indexing it. Unchanged blobs keep their definitions. The index skips binary blobs containing NUL bytes and source files it cannot decode. When a file disappears, coordination history can still refer to its path.
 
@@ -301,7 +301,7 @@ Fields from all providers count. Provider tasks and agents are paired by positio
 
 ### Leases and reclaim
 
-Each named agent call renews the caller's lease. During long builds or edits, call `heartbeat(agent)` before the lease expires. The default is 600 seconds. Set `AGENTBOARD_LEASE_SECONDS` or override it with `agentboard serve --lease-seconds N`. Both `agentboard status` and `/api/snapshot` show each agent's UTC `last_seen` and whether it is stale. Agents in older stores get one lease period on their first writable open after upgrade.
+Writable coordination calls renew the acting agent’s lease. During long builds or edits, call `heartbeat(agent)` before the lease expires. The default is 600 seconds. Set `AGENTBOARD_LEASE_SECONDS` or override it with `agentboard serve --lease-seconds N`. Both `agentboard status` and `/api/snapshot` show each agent's UTC `last_seen` and whether it is stale. Agents in older stores get one lease period on their first writable open after upgrade.
 
 `take_next(agent)` reclaims stale work before scheduling. Once an owner has been idle longer than its lease, its in-progress tasks return to the unassigned backlog and its file claims are released. Completed tasks keep their assignments. To run the same cleanup explicitly, call `reclaim_stale()` for all owners or `reclaim_stale(agent="name")` for one. The activity feed records the previous owner, idle time, task IDs and released paths. A pickup includes `reclaimed_from` and `idle_seconds` so the next agent can inspect partial work before continuing. A returning agent can call `take_next` for its next assignment.
 
