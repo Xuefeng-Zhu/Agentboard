@@ -2,6 +2,8 @@
 
 AgentBoard helps parallel coding agents pick a task whose prerequisites are done and recover the decisions behind the code they are about to change. Over MCP, an agent can claim the task and its files in one Relate transaction. Before editing, it can follow an import or call to a neighboring file and read the rationale another session left there.
 
+[Judge’s guide to the demo, evidence commands and experiment receipts](JUDGES.md)
+
 ## Try it in under two minutes
 
 From this checkout in a Python 3.12+ virtual environment, install AgentBoard and run the scripted demo. It starts a local server against a temporary copy of the sample board. Three MCP clients connect without model accounts or API keys.
