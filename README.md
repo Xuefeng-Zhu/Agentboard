@@ -4,6 +4,10 @@ AgentBoard lets parallel coding agents share task claims and design decisions th
 
 [Judge’s guide to the demo, evidence commands and experiment receipts](JUDGES.md)
 
+![AgentBoard coordination graph showing LinkShelf files, task dependencies, and recent decisions](docs/img/dashboard.png)
+
+*The LinkShelf run-14 checkpoint in the browser dashboard.*
+
 ## Try it in under two minutes
 
 From this checkout in a Python 3.12+ virtual environment, install AgentBoard and run the scripted demo. It starts a local server against a temporary copy of the sample board. Three MCP clients connect without model accounts or API keys.
