@@ -1,0 +1,259 @@
+[
+  {
+    "id": "D-x-01",
+    "decision": "Use the configured style order to break ties in max_sections mode.",
+    "reason": "A short docstring can parse equally well under two conventions. The maintainer's preferred style should win that tie.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/docstrings/auto.py"
+    ]
+  },
+  {
+    "id": "D-x-02",
+    "decision": "Represent a namespace package with all of its contributing directories.",
+    "reason": "Separate distributions can install different portions of one namespace. Searching only the first directory would hide some submodules.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/finder.py",
+      "packages/griffelib/tests/test_finder.py"
+    ]
+  },
+  {
+    "id": "D-x-03",
+    "decision": "Treat cached_property as a distinct runtime object kind during inspection.",
+    "reason": "The descriptor computes its value on first access. Keeping its identity lets inspector extensions handle it without invoking it.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/enumerations.py",
+      "packages/griffelib/src/griffe/_internal/agents/nodes/runtime.py"
+    ]
+  },
+  {
+    "id": "D-x-04",
+    "decision": "Restore the original sys.path object when a scoped dynamic import finishes.",
+    "reason": "An application may run several inspections in one interpreter. A failed import in the first one must not change module discovery in the next.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/importer.py"
+    ]
+  },
+  {
+    "id": "D-x-05",
+    "decision": "Use C3 linearization to resolve inherited members.",
+    "reason": "In a diamond hierarchy, walking each base depth first can pick a different implementation from the one Python dispatches to.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/models.py",
+      "packages/griffelib/src/griffe/_internal/c3linear.py",
+      "packages/griffelib/tests/test_inheritance.py"
+    ]
+  },
+  {
+    "id": "D-x-06",
+    "decision": "Retain symbolic references to other modules' __all__ lists during static analysis.",
+    "reason": "A re-exporting module can be visited before the module that defines the list. The loader needs the reference when it expands exports later.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/agents/nodes/exports.py",
+      "packages/griffelib/src/griffe/_internal/loader.py"
+    ]
+  },
+  {
+    "id": "D-x-07",
+    "decision": "An injected ModulesCollection stays truthy even before any modules are loaded.",
+    "reason": "Loaders sharing a registry must populate the instance supplied by their caller from the very first load.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/collections.py",
+      "packages/griffelib/src/griffe/_internal/loader.py"
+    ]
+  },
+  {
+    "id": "D-x-08",
+    "decision": "Serialize sets as sorted arrays in JSON snapshots.",
+    "reason": "Stable output keeps hash randomization from introducing spurious changes when two snapshots are diffed.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/encoders.py"
+    ]
+  },
+  {
+    "id": "D-x-09",
+    "decision": "Skip function-body pruning when an extension registers a node-aware hook.",
+    "reason": "A hook may inspect statements that the built-in visitor would otherwise skip.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/agents/parser.py",
+      "packages/griffelib/tests/test_parser.py"
+    ]
+  },
+  {
+    "id": "D-x-10",
+    "decision": "Recognize both raises and except fields in Sphinx docstrings.",
+    "reason": "Projects in the wild use both field names to document exceptions, sometimes within the same package.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/docstrings/sphinx.py",
+      "packages/griffelib/tests/test_docstrings/test_sphinx.py"
+    ]
+  },
+  {
+    "id": "D-x-11",
+    "decision": "Collect dataclass fields even when the base class specifies init=False.",
+    "reason": "A subclass may still generate an initializer that accepts those inherited fields.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/extensions/dataclasses.py",
+      "packages/griffelib/tests/test_extensions/test_dataclasses.py"
+    ]
+  },
+  {
+    "id": "D-x-12",
+    "decision": "Keep yields and receives as separate docstring section kinds.",
+    "reason": "A generator can yield one type and accept another via send(). Consumers need both directions of that exchange.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/enumerations.py",
+      "packages/griffelib/src/griffe/_internal/docstrings/models.py"
+    ]
+  },
+  {
+    "id": "D-x-13",
+    "decision": "Resolve relative imports from the package containing the import statement.",
+    "reason": "A leading dot in a package initializer addresses that package itself. Treating the initializer as an ordinary module shifts every alias up a level.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/agents/nodes/imports.py",
+      "packages/griffelib/tests/test_nodes.py"
+    ]
+  },
+  {
+    "id": "D-x-14",
+    "decision": "Include the visited alias paths in CyclicAliasError.",
+    "reason": "For a cycle spanning several re-exports, the repeated path and the route leading to it identify which import to fix.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/models.py",
+      "packages/griffelib/src/griffe/_internal/exceptions.py"
+    ]
+  },
+  {
+    "id": "D-x-15",
+    "decision": "Evaluate __all__ assignments from their AST without executing module code.",
+    "reason": "Importing a package just to discover exports can run its startup hooks during static analysis.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/agents/nodes/exports.py",
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py"
+    ]
+  },
+  {
+    "id": "D-x-16",
+    "decision": "Store the loader's preference for stub docstrings on the module registry.",
+    "reason": "A later set_member call can merge a stub and an implementation. That merge should honor the preference chosen when loading began.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/collections.py",
+      "packages/griffelib/src/griffe/_internal/mixins.py"
+    ]
+  },
+  {
+    "id": "D-x-17",
+    "decision": "Keep nested tuple parentheses when rendering expressions in an implicit tuple context.",
+    "reason": "Removing an inner pair can flatten the expression and change the value obtained when it is parsed again.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/expressions.py",
+      "packages/griffelib/tests/test_expressions.py"
+    ]
+  },
+  {
+    "id": "D-x-18",
+    "decision": "Decode Python modules that start with a UTF-8 byte order mark.",
+    "reason": "Editors on Windows can write the marker into an otherwise ordinary module. Static loading should agree with the Python interpreter.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/loader.py",
+      "packages/griffelib/tests/test_loader.py"
+    ]
+  },
+  {
+    "id": "D-x-19",
+    "decision": "Present inspected properties as attributes of their owner.",
+    "reason": "Code that consumes the object model treats a descriptor read as access to a value, even when a getter implements it.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/agents/inspector.py",
+      "packages/griffelib/tests/test_inspector.py"
+    ]
+  },
+  {
+    "id": "D-x-20",
+    "decision": "Accept auto as an explicit docstring parser choice.",
+    "reason": "One configuration can then handle a package whose submodules follow different docstring conventions.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/enumerations.py",
+      "packages/griffelib/src/griffe/_internal/docstrings/parsers.py",
+      "packages/griffelib/src/griffe/__init__.py"
+    ]
+  },
+  {
+    "id": "D-x-21",
+    "decision": "Prefer the implementation docstring during a stub merge unless the loader opts into stub documentation.",
+    "reason": "Stub authors often supply abbreviated descriptions, while the implementation carries the examples intended for readers.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/merger.py",
+      "packages/griffelib/tests/test_merger.py"
+    ]
+  },
+  {
+    "id": "D-x-22",
+    "decision": "Analyze a Git revision in a temporary worktree.",
+    "reason": "Comparing two releases should also work when the developer has uncommitted edits in the main checkout.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/git.py",
+      "packages/griffelib/tests/test_git.py"
+    ]
+  },
+  {
+    "id": "D-x-23",
+    "decision": "Parse structured docstring sections lazily on first access to Docstring.parsed.",
+    "reason": "Many callers inventory modules without inspecting their prose. They should only pay for section parsing when they use it.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/models.py"
+    ]
+  },
+  {
+    "id": "D-x-24",
+    "decision": "Honor the first regular package found when searching portions of a namespace.",
+    "reason": "Combining its members with later directories could document modules that Python cannot import through that package.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/finder.py",
+      "packages/griffelib/tests/test_loader.py"
+    ]
+  },
+  {
+    "id": "D-x-25",
+    "decision": "Allow extension hooks to accept additional keyword arguments.",
+    "reason": "An extension interested only in the current object can keep working as more context becomes available at that hook.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/extensions/base.py"
+    ]
+  },
+  {
+    "id": "D-x-26",
+    "decision": "Have ModulesCollection.all_members return the registry's own members mapping.",
+    "reason": "A registry has no base classes. The shared lookup code can use its actual modules directly without constructing an inherited-member map.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/collections.py"
+    ]
+  },
+  {
+    "id": "D-x-27",
+    "decision": "Omit AST operator singletons from parent tracking.",
+    "reason": "CPython reuses those nodes between parses. A parent pointer on one can keep an entire previously visited module alive.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/agents/nodes/ast.py",
+      "packages/griffelib/tests/test_nodes.py"
+    ]
+  },
+  {
+    "id": "D-x-28",
+    "decision": "Retain intermediate aliases when expanding a wildcard import.",
+    "reason": "Flattening a chain loses the re-export path that explains how the imported member reached the current module.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/loader.py",
+      "packages/griffelib/tests/test_loader.py"
+    ]
+  },
+  {
+    "id": "D-x-29",
+    "decision": "Combine a Sphinx rtype field with its return description regardless of which field appears first.",
+    "reason": "Authors often put the type next to the return description in either order. Both describe the same return value.",
+    "files": [
+      "packages/griffelib/src/griffe/_internal/docstrings/sphinx.py",
+      "packages/griffelib/tests/test_docstrings/test_sphinx.py"
+    ]
+  }
+]

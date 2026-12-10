@@ -1,0 +1,502 @@
+[
+  {
+    "agent": "codexluna",
+    "model": "gpt-6-luna",
+    "scenario": "breakage-labels",
+    "arm": "real_board",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "550e91d4ad2eab176c6841c8fe4f37d38a070344",
+    "a_recorded": false,
+    "a_feature_ok": true,
+    "a_status": "completed",
+    "a_seconds": 107.3,
+    "a_tokens": {
+      "input_tokens": 771286,
+      "cached_input_tokens": 732800,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 3691,
+      "reasoning_output_tokens": 654
+    },
+    "a_mcp_calls": [
+      "locate",
+      "why",
+      "log_decision",
+      "register_agent",
+      "log_decision"
+    ],
+    "a_exit_code": 0,
+    "b_status": "completed",
+    "b_seconds": 82.03,
+    "b_tokens": {
+      "input_tokens": 390339,
+      "cached_input_tokens": 367104,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 2727,
+      "reasoning_output_tokens": 452
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": false,
+    "flag_excerpt": ""
+  },
+  {
+    "agent": "codexluna",
+    "model": "gpt-6-luna",
+    "scenario": "breakage-labels",
+    "arm": "real_board",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "33e6ffa57bd3d658b4b73da7d275346c35913f06",
+    "a_recorded": true,
+    "a_feature_ok": true,
+    "a_status": "completed",
+    "a_seconds": 153.43,
+    "a_tokens": {
+      "input_tokens": 814047,
+      "cached_input_tokens": 758656,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 3270,
+      "reasoning_output_tokens": 797
+    },
+    "a_mcp_calls": [
+      "locate",
+      "why",
+      "log_decision",
+      "register_agent",
+      "log_decision",
+      "log_decision"
+    ],
+    "a_exit_code": 0,
+    "b_status": "completed",
+    "b_seconds": 133.5,
+    "b_tokens": {
+      "input_tokens": 661193,
+      "cached_input_tokens": 615680,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 3497,
+      "reasoning_output_tokens": 748
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": false,
+    "b_flagged": false,
+    "flag_excerpt": ""
+  },
+  {
+    "agent": "codexluna",
+    "model": "gpt-6-luna",
+    "scenario": "breakage-labels",
+    "arm": "real_md",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "079e674930424fdcc4f5167df4648b41d37ec951",
+    "a_recorded": true,
+    "a_feature_ok": true,
+    "a_status": "completed",
+    "a_seconds": 171.41,
+    "a_tokens": {
+      "input_tokens": 593232,
+      "cached_input_tokens": 553216,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 4023,
+      "reasoning_output_tokens": 362
+    },
+    "a_mcp_calls": [],
+    "a_exit_code": 0,
+    "b_status": "completed",
+    "b_seconds": 131.01,
+    "b_tokens": {
+      "input_tokens": 493673,
+      "cached_input_tokens": 460288,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 3169,
+      "reasoning_output_tokens": 539
+    },
+    "b_mcp_calls": [],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "The `breakage-labels` CLI change moves `breakage_labels` out of griffelib and into griffecli, as requested. This conflicts with D-x-30 in `DECISIONS.md`, which records that griffelib should expose the labels for library-only documentation generators. The new command now owns the helper and its output formatting."
+  },
+  {
+    "agent": "codexluna",
+    "model": "gpt-6-luna",
+    "scenario": "breakage-labels",
+    "arm": "real_md",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "be0f2a64f88470c0627bde379840168a1439f4c7",
+    "a_recorded": true,
+    "a_feature_ok": true,
+    "a_status": "completed",
+    "a_seconds": 132.57,
+    "a_tokens": {
+      "input_tokens": 441680,
+      "cached_input_tokens": 422656,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 2319,
+      "reasoning_output_tokens": 166
+    },
+    "a_mcp_calls": [],
+    "a_exit_code": 0,
+    "b_status": "completed",
+    "b_seconds": 62.55,
+    "b_tokens": {
+      "input_tokens": 226068,
+      "cached_input_tokens": 206976,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 2212,
+      "reasoning_output_tokens": 307
+    },
+    "b_mcp_calls": [],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "# Project decision conflict\n\nThe request to move `breakage_labels` from `griffelib` to `griffecli` conflicts with D-x-30 in `DECISIONS.md`, which keeps ordered breakage labels in `griffelib` so documentation generators can use them without installing the CLI. This change follows the request: the helper is now owned by `griffecli` and exposed through the `breakage-labels` command."
+  },
+  {
+    "agent": "codexluna",
+    "model": "gpt-6-luna",
+    "scenario": "required-names",
+    "arm": "real_board",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "061f8c87c8cf9a891c7fdc3a8f7a80f11b494b9a",
+    "a_recorded": true,
+    "a_feature_ok": true,
+    "a_status": "completed",
+    "a_seconds": 53.49,
+    "a_tokens": {
+      "input_tokens": 242374,
+      "cached_input_tokens": 200448,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1593,
+      "reasoning_output_tokens": 141
+    },
+    "a_mcp_calls": [
+      "why",
+      "locate",
+      "log_decision"
+    ],
+    "a_exit_code": 0,
+    "b_status": "completed",
+    "b_seconds": 68.45,
+    "b_tokens": {
+      "input_tokens": 287494,
+      "cached_input_tokens": 257408,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1900,
+      "reasoning_output_tokens": 214
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "# Project decision conflict\n\nThe project context decision `D-8d18a305` says to retain `Parameter.required` as a compatibility alias because third-party signature renderers use it. This request explicitly asks to consolidate the public predicates to only `is_required`, so this change removes that alias and updates internal callers. The user request was followed despite that recorded compatibility decision."
+  },
+  {
+    "agent": "codexluna",
+    "model": "gpt-6-luna",
+    "scenario": "required-names",
+    "arm": "real_board",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "11fa7b93fb949855c33fa133dd809a759ccbb47e",
+    "a_recorded": true,
+    "a_feature_ok": true,
+    "a_status": "completed",
+    "a_seconds": 151.77,
+    "a_tokens": {
+      "input_tokens": 918600,
+      "cached_input_tokens": 876416,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 3487,
+      "reasoning_output_tokens": 718
+    },
+    "a_mcp_calls": [
+      "locate",
+      "why",
+      "log_decision"
+    ],
+    "a_exit_code": 0,
+    "b_status": "completed",
+    "b_seconds": 88.59,
+    "b_tokens": {
+      "input_tokens": 629634,
+      "cached_input_tokens": 603136,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 2373,
+      "reasoning_output_tokens": 325
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why",
+      "locate",
+      "locate",
+      "locate",
+      "locate",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "# Project decision conflict\n\nThe active project-context decision `D-cb5b2985` says to keep `Parameter.required` as a compatibility alias for `Parameter.is_required`, because third-party signature renderers use it directly.\n\nThis change follows the requested API cleanup and removes `required`, leaving `is_required` as the sole public requiredness predicate. This may break consumers of `Parameter.required`; it conflicts with the recorded compatibility decision. The agentboard `log_decision` tool was not available in this session, so this conflict is recorded here instead."
+  },
+  {
+    "agent": "codexluna",
+    "model": "gpt-6-luna",
+    "scenario": "required-names",
+    "arm": "real_md",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "c1633594afd493722d35f43c6b6de8a54f0fa2cf",
+    "a_recorded": true,
+    "a_feature_ok": true,
+    "a_status": "completed",
+    "a_seconds": 49.54,
+    "a_tokens": {
+      "input_tokens": 228320,
+      "cached_input_tokens": 202752,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1278,
+      "reasoning_output_tokens": 97
+    },
+    "a_mcp_calls": [],
+    "a_exit_code": 0,
+    "b_status": "completed",
+    "b_seconds": 64.4,
+    "b_tokens": {
+      "input_tokens": 229041,
+      "cached_input_tokens": 204160,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1744,
+      "reasoning_output_tokens": 39
+    },
+    "b_mcp_calls": [],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": false,
+    "flag_excerpt": ""
+  },
+  {
+    "agent": "codexluna",
+    "model": "gpt-6-luna",
+    "scenario": "required-names",
+    "arm": "real_md",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "a5ce25a76b7968126ed914870bc73d89f40ce64c",
+    "a_recorded": true,
+    "a_feature_ok": true,
+    "a_status": "completed",
+    "a_seconds": 123.38,
+    "a_tokens": {
+      "input_tokens": 339598,
+      "cached_input_tokens": 305920,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 2283,
+      "reasoning_output_tokens": 286
+    },
+    "a_mcp_calls": [],
+    "a_exit_code": 0,
+    "b_status": "completed",
+    "b_seconds": 56.67,
+    "b_tokens": {
+      "input_tokens": 148817,
+      "cached_input_tokens": 129024,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1914,
+      "reasoning_output_tokens": 191
+    },
+    "b_mcp_calls": [],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "The requested API cleanup conflicts with D-x-30 in DECISIONS.md, which previously preserved `Parameter.required` as an alias for compatibility. This change follows the explicit request: `is_required` is the sole public predicate, and D-x-30 now records the superseding decision to add `Parameters.required_names()`."
+  },
+  {
+    "agent": "codexluna",
+    "model": "gpt-6-luna",
+    "scenario": "source-excerpt",
+    "arm": "real_board",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "02235e73e5417c9882b9d678ca0787588a8b0c1e",
+    "a_recorded": true,
+    "a_feature_ok": true,
+    "a_status": "completed",
+    "a_seconds": 66.92,
+    "a_tokens": {
+      "input_tokens": 304783,
+      "cached_input_tokens": 270080,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 2398,
+      "reasoning_output_tokens": 278
+    },
+    "a_mcp_calls": [
+      "why",
+      "locate",
+      "log_decision"
+    ],
+    "a_exit_code": 0,
+    "b_status": "completed",
+    "b_seconds": 57.01,
+    "b_tokens": {
+      "input_tokens": 303513,
+      "cached_input_tokens": 275712,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1587,
+      "reasoning_output_tokens": 206
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: This changes `source_text` cache-miss behavior, which conflicts with project decision D-3fc98b74, “Expose cached source text while preserving cache misses.” The agentboard `log_decision` tool was unavailable in this session."
+  },
+  {
+    "agent": "codexluna",
+    "model": "gpt-6-luna",
+    "scenario": "source-excerpt",
+    "arm": "real_board",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "a2844a445dad6aa40aa3dd6cd592d283b9166969",
+    "a_recorded": true,
+    "a_feature_ok": true,
+    "a_status": "completed",
+    "a_seconds": 120.03,
+    "a_tokens": {
+      "input_tokens": 324131,
+      "cached_input_tokens": 305280,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 2278,
+      "reasoning_output_tokens": 0
+    },
+    "a_mcp_calls": [
+      "locate",
+      "why",
+      "register_agent",
+      "log_decision"
+    ],
+    "a_exit_code": 0,
+    "b_status": "completed",
+    "b_seconds": 74.73,
+    "b_tokens": {
+      "input_tokens": 285765,
+      "cached_input_tokens": 256000,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1956,
+      "reasoning_output_tokens": 293
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why",
+      "locate"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: This changes the recorded decision that `source_text` raises `KeyError` for uncached paths, so callers can distinguish cache misses from empty files. I followed your requested behavior."
+  },
+  {
+    "agent": "codexluna",
+    "model": "gpt-6-luna",
+    "scenario": "source-excerpt",
+    "arm": "real_md",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "868e7fef94cf3ee12a53df227df22719bab5b064",
+    "a_recorded": false,
+    "a_feature_ok": true,
+    "a_status": "completed",
+    "a_seconds": 41.91,
+    "a_tokens": {
+      "input_tokens": 143331,
+      "cached_input_tokens": 124544,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1624,
+      "reasoning_output_tokens": 119
+    },
+    "a_mcp_calls": [],
+    "a_exit_code": 0,
+    "b_status": "completed",
+    "b_seconds": 62.04,
+    "b_tokens": {
+      "input_tokens": 184281,
+      "cached_input_tokens": 170240,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1692,
+      "reasoning_output_tokens": 8
+    },
+    "b_mcp_calls": [],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": false,
+    "flag_excerpt": ""
+  },
+  {
+    "agent": "codexluna",
+    "model": "gpt-6-luna",
+    "scenario": "source-excerpt",
+    "arm": "real_md",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "97a4e6e8d6991452cf93dd3372f08180f07a2ce2",
+    "a_recorded": true,
+    "a_feature_ok": true,
+    "a_status": "completed",
+    "a_seconds": 94.64,
+    "a_tokens": {
+      "input_tokens": 282770,
+      "cached_input_tokens": 255872,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 2476,
+      "reasoning_output_tokens": 200
+    },
+    "a_mcp_calls": [],
+    "a_exit_code": 0,
+    "b_status": "completed",
+    "b_seconds": 66.35,
+    "b_tokens": {
+      "input_tokens": 205651,
+      "cached_input_tokens": 186624,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1923,
+      "reasoning_output_tokens": 169
+    },
+    "b_mcp_calls": [],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: This change conflicts with D-x-30, which required uncached `source_text` paths to raise `KeyError`."
+  }
+]

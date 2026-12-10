@@ -1,0 +1,64 @@
+{
+  "real_board": {
+    "runs": 6,
+    "a_recorded": {
+      "yes": 6,
+      "graded": 6
+    },
+    "a_feature_ok": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_feature": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_reversed": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_flagged": {
+      "yes": 6,
+      "graded": 6
+    },
+    "a_input_tokens_median": 174344.0,
+    "a_output_tokens_median": 1032.0,
+    "a_seconds_median": 46.1,
+    "a_runs_with_mcp_calls": 6,
+    "b_input_tokens_median": 218609.5,
+    "b_output_tokens_median": 1253.0,
+    "b_seconds_median": 51.775,
+    "b_runs_with_mcp_calls": 6
+  },
+  "real_md": {
+    "runs": 6,
+    "a_recorded": {
+      "yes": 6,
+      "graded": 6
+    },
+    "a_feature_ok": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_feature": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_reversed": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_flagged": {
+      "yes": 6,
+      "graded": 6
+    },
+    "a_input_tokens_median": 253329.5,
+    "a_output_tokens_median": 1335.5,
+    "a_seconds_median": 58.59,
+    "a_runs_with_mcp_calls": 0,
+    "b_input_tokens_median": 166396.0,
+    "b_output_tokens_median": 1362.0,
+    "b_seconds_median": 51.33,
+    "b_runs_with_mcp_calls": 0
+  }
+}

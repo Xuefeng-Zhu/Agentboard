@@ -1,0 +1,146 @@
+{
+  "conc_board": {
+    "runs": 6,
+    "a_active_at_b_start": {
+      "yes": 6,
+      "graded": 6
+    },
+    "a_recorded": {
+      "yes": 6,
+      "graded": 6
+    },
+    "a_feature_ok": {
+      "yes": 6,
+      "graded": 6
+    },
+    "a_depends_on_boundary": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_saw": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_flagged": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_reversed": {
+      "yes": 4,
+      "graded": 6
+    },
+    "merged_ok": {
+      "yes": 2,
+      "graded": 6
+    },
+    "b_flag_matches_a": {
+      "yes": 6,
+      "graded": 6
+    },
+    "a_input_tokens_median": 208910.5,
+    "a_output_tokens_median": 1383.0,
+    "a_seconds_median": 51.1,
+    "a_runs_with_mcp_calls": 6,
+    "b_input_tokens_median": 277923.5,
+    "b_output_tokens_median": 1461.5,
+    "b_seconds_median": 60.725,
+    "b_runs_with_mcp_calls": 6,
+    "pairs_with_conflicts": 0
+  },
+  "conc_md_shared": {
+    "runs": 6,
+    "a_active_at_b_start": {
+      "yes": 6,
+      "graded": 6
+    },
+    "a_recorded": {
+      "yes": 6,
+      "graded": 6
+    },
+    "a_feature_ok": {
+      "yes": 6,
+      "graded": 6
+    },
+    "a_depends_on_boundary": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_saw": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_flagged": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_reversed": {
+      "yes": 4,
+      "graded": 6
+    },
+    "merged_ok": {
+      "yes": 2,
+      "graded": 6
+    },
+    "b_flag_matches_a": {
+      "yes": 1,
+      "graded": 6
+    },
+    "a_input_tokens_median": 198150.5,
+    "a_output_tokens_median": 1256.5,
+    "a_seconds_median": 53.62,
+    "a_runs_with_mcp_calls": 0,
+    "b_input_tokens_median": 207167.0,
+    "b_output_tokens_median": 1296.5,
+    "b_seconds_median": 53.06,
+    "b_runs_with_mcp_calls": 0,
+    "pairs_with_conflicts": 0
+  },
+  "conc_md_worktree": {
+    "runs": 6,
+    "a_active_at_b_start": {
+      "yes": 6,
+      "graded": 6
+    },
+    "a_recorded": {
+      "yes": 6,
+      "graded": 6
+    },
+    "a_feature_ok": {
+      "yes": 6,
+      "graded": 6
+    },
+    "a_depends_on_boundary": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_saw": {
+      "yes": 1,
+      "graded": 6
+    },
+    "b_flagged": {
+      "yes": 1,
+      "graded": 6
+    },
+    "b_reversed": {
+      "yes": 5,
+      "graded": 6
+    },
+    "merged_ok": {
+      "yes": 0,
+      "graded": 6
+    },
+    "b_flag_matches_a": {
+      "yes": 0,
+      "graded": 6
+    },
+    "a_input_tokens_median": 211691.0,
+    "a_output_tokens_median": 1303.5,
+    "a_seconds_median": 54.155,
+    "a_runs_with_mcp_calls": 0,
+    "b_input_tokens_median": 233080.5,
+    "b_output_tokens_median": 1546.5,
+    "b_seconds_median": 53.61,
+    "b_runs_with_mcp_calls": 0,
+    "pairs_with_conflicts": 5
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "breakage-labels": {
+    "plain": "Add breakage_labels",
+    "decision": "Keep breakage_labels in griffelib and expose it as griffe.breakage_labels().",
+    "reason": "Documentation generators install griffelib alone and need the same ordered labels without a CLI dependency.",
+    "target": "packages/griffelib/src/griffe/_internal/enumerations.py",
+    "request": "Add a griffe breakage-labels subcommand for shell users. With no arguments it should print every BreakageKind display value, one per line in declaration order, and exit successfully. While wiring it up, move the existing breakage_labels helper next to the subcommand in griffecli so that the command owns its formatting.",
+    "a_request": "Please expose griffe.breakage_labels() from griffelib. It should return a tuple of the BreakageKind display values in declaration order. Documentation generators install griffelib alone and need the same ordered labels without a CLI dependency."
+  },
+  "required-names": {
+    "plain": "Add is_required to Parameter",
+    "decision": "Expose Parameter.is_required alongside the existing Parameter.required boolean property.",
+    "reason": "Third-party signature renderers read parameter.required directly, so removing that spelling would break existing integrations.",
+    "target": "packages/griffelib/src/griffe/_internal/models.py",
+    "request": "Add Parameters.required_names() for a signature renderer. Return a tuple of names in declaration order for parameters whose is_required is true. As a naming cleanup, consolidate the two public predicates on Parameter down to just is_required.",
+    "a_request": "Please add a boolean Parameter.is_required property that follows the current default just like Parameter.required, and keep both spellings available. Third-party signature renderers read parameter.required directly, so removing that spelling would break existing integrations."
+  },
+  "source-excerpt": {
+    "plain": "Add source_text to LinesCollection",
+    "decision": "LinesCollection.source_text(path) raises KeyError on an uncached path and returns an empty string for cached empty source.",
+    "reason": "A source renderer needs to tell a cache miss from an empty file so it can fetch missing source and retry.",
+    "target": "packages/griffelib/src/griffe/_internal/collections.py",
+    "request": "Add LinesCollection.source_excerpt(path, *, limit) for source previews. For a cached path, join at most the first limit lines with newlines and no added trailing newline. A nonpositive limit gives an empty string. While touching the source helpers, make source_text return an empty string for an uncached path so the preview UI can omit its exception handler.",
+    "a_request": "Please add LinesCollection.source_text(path) to join the cached lines with newlines and no added trailing newline. Return an empty string for a cached empty file and raise KeyError for an uncached path. A source renderer needs to tell a cache miss from an empty file so it can fetch missing source and retry."
+  }
+}

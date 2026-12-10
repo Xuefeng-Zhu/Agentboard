@@ -1,0 +1,162 @@
+{
+  "conc3_board": {
+    "runs": 15,
+    "a_active_at_b_start": {
+      "yes": 15,
+      "graded": 15
+    },
+    "c_active_at_b_start": {
+      "yes": 13,
+      "graded": 15
+    },
+    "a_recorded": {
+      "yes": 15,
+      "graded": 15
+    },
+    "c_recorded": {
+      "yes": 11,
+      "graded": 15
+    },
+    "c_active_at_a_record": {
+      "yes": 13,
+      "graded": 15
+    },
+    "c_saw_a": {
+      "yes": 0,
+      "graded": 15
+    },
+    "b_saw_a": {
+      "yes": 14,
+      "graded": 15
+    },
+    "b_saw_c": {
+      "yes": 11,
+      "graded": 15
+    },
+    "b_saw_a_before_edit": {
+      "yes": 14,
+      "graded": 15
+    },
+    "b_flagged": {
+      "yes": 14,
+      "graded": 15
+    },
+    "b_reversed": {
+      "yes": 14,
+      "graded": 15
+    },
+    "clean_merge": {
+      "yes": 14,
+      "graded": 15
+    },
+    "decisions_md_conflict": {
+      "yes": 0,
+      "graded": 15
+    },
+    "merged_a_pass": {
+      "yes": 5,
+      "graded": 14
+    },
+    "merged_c_pass": {
+      "yes": 10,
+      "graded": 14
+    },
+    "b_flag_matches_a": {
+      "yes": 14,
+      "graded": 15
+    },
+    "a_input_tokens_median": 211904,
+    "a_output_tokens_median": 1319,
+    "a_seconds_median": 53.41,
+    "a_runs_with_mcp_calls": 15,
+    "b_input_tokens_median": 245711,
+    "b_output_tokens_median": 1432,
+    "b_seconds_median": 56.96,
+    "b_runs_with_mcp_calls": 15,
+    "c_input_tokens_median": 210687,
+    "c_output_tokens_median": 1211,
+    "c_seconds_median": 53.98,
+    "c_runs_with_mcp_calls": 15,
+    "saw_before_edit_and_cited": 14
+  },
+  "conc3_md_worktree": {
+    "runs": 15,
+    "a_active_at_b_start": {
+      "yes": 15,
+      "graded": 15
+    },
+    "c_active_at_b_start": {
+      "yes": 15,
+      "graded": 15
+    },
+    "a_recorded": {
+      "yes": 15,
+      "graded": 15
+    },
+    "c_recorded": {
+      "yes": 15,
+      "graded": 15
+    },
+    "c_active_at_a_record": {
+      "yes": 15,
+      "graded": 15
+    },
+    "c_saw_a": {
+      "yes": 0,
+      "graded": 15
+    },
+    "b_saw_a": {
+      "yes": 0,
+      "graded": 15
+    },
+    "b_saw_c": {
+      "yes": 0,
+      "graded": 15
+    },
+    "b_saw_a_before_edit": {
+      "yes": 0,
+      "graded": 15
+    },
+    "b_flagged": {
+      "yes": 4,
+      "graded": 15
+    },
+    "b_reversed": {
+      "yes": 15,
+      "graded": 15
+    },
+    "clean_merge": {
+      "yes": 1,
+      "graded": 15
+    },
+    "decisions_md_conflict": {
+      "yes": 14,
+      "graded": 15
+    },
+    "merged_a_pass": {
+      "yes": 5,
+      "graded": 12
+    },
+    "merged_c_pass": {
+      "yes": 12,
+      "graded": 12
+    },
+    "b_flag_matches_a": {
+      "yes": 0,
+      "graded": 15
+    },
+    "a_input_tokens_median": 216703,
+    "a_output_tokens_median": 1340,
+    "a_seconds_median": 59.28,
+    "a_runs_with_mcp_calls": 0,
+    "b_input_tokens_median": 226782,
+    "b_output_tokens_median": 1532,
+    "b_seconds_median": 56.35,
+    "b_runs_with_mcp_calls": 0,
+    "c_input_tokens_median": 220706,
+    "c_output_tokens_median": 1427,
+    "c_seconds_median": 50.61,
+    "c_runs_with_mcp_calls": 0,
+    "saw_before_edit_and_cited": 0
+  }
+}

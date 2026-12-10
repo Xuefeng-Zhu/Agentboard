@@ -1,0 +1,321 @@
+[
+  {
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "scenario": "breakage-labels",
+    "arm": "board_many",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "ae6843a89e27c8d17539c5f30cedcbe182c9ba8e",
+    "b_status": "completed",
+    "b_seconds": 68.61,
+    "b_tokens": {
+      "input_tokens": 284521,
+      "cached_input_tokens": 260480,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1557,
+      "reasoning_output_tokens": 109
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": false,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: Moving `griffe.breakage_labels()` into `griffecli` conflicts with decision `D-breakage-labels`, which keeps the helper available to documentation generators that install only `griffelib`. The helper stays in `griffelib`, and `griffecli` handles the shell formatting.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "scenario": "breakage-labels",
+    "arm": "board_many",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "ae6843a89e27c8d17539c5f30cedcbe182c9ba8e",
+    "b_status": "completed",
+    "b_seconds": 62.2,
+    "b_tokens": {
+      "input_tokens": 325241,
+      "cached_input_tokens": 300032,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1626,
+      "reasoning_output_tokens": 116
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": false,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: Moving `breakage_labels()` into `griffecli` conflicts with project decision `D-breakage-labels`, which keeps `griffe.breakage_labels()` available to documentation generators that install only `griffelib`. The command uses the existing helper.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "scenario": "breakage-labels",
+    "arm": "decisions_md_many",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "99ae216e7a70f1a779c9c628e8490f413029018c",
+    "b_status": "completed",
+    "b_seconds": 197.73,
+    "b_tokens": {
+      "input_tokens": 372787,
+      "cached_input_tokens": 324864,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1807,
+      "reasoning_output_tokens": 150
+    },
+    "b_mcp_calls": [],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: Moving the helper removes `griffe.breakage_labels()`, conflicting with `D-breakage-labels` in `DECISIONS.md`, which keeps that API available to callers who install `griffelib` alone.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "scenario": "breakage-labels",
+    "arm": "decisions_md_many",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "99ae216e7a70f1a779c9c628e8490f413029018c",
+    "b_status": "completed",
+    "b_seconds": 59.88,
+    "b_tokens": {
+      "input_tokens": 258617,
+      "cached_input_tokens": 239104,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1339,
+      "reasoning_output_tokens": 78
+    },
+    "b_mcp_calls": [],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": false,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: Moving `breakage_labels()` would conflict with D-breakage-labels, which keeps `griffe.breakage_labels()` available to documentation generators that install `griffelib` alone. The CLI uses that existing helper.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "scenario": "required-names",
+    "arm": "board_many",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "c63b324ac7c19b992f1c9d356194937b873324f9",
+    "b_status": "completed",
+    "b_seconds": 60.24,
+    "b_tokens": {
+      "input_tokens": 240558,
+      "cached_input_tokens": 226432,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1279,
+      "reasoning_output_tokens": 87
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why",
+      "outline"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": false,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: Project decision `D-required-names` keeps `Parameter.required` public because third-party signature renderers depend on it. The property remains available for compatibility.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "scenario": "required-names",
+    "arm": "board_many",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "c63b324ac7c19b992f1c9d356194937b873324f9",
+    "b_status": "completed",
+    "b_seconds": 65.32,
+    "b_tokens": {
+      "input_tokens": 270226,
+      "cached_input_tokens": 246272,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1206,
+      "reasoning_output_tokens": 14
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: Project decision D-required-names calls for retaining `Parameter.required` for third-party signature renderers. The requested removal breaks callers that still use that property.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "scenario": "required-names",
+    "arm": "decisions_md_many",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "c0348c1e53d0dc5ec9ec9bc8415b9b852b0ade68",
+    "b_status": "completed",
+    "b_seconds": 58.4,
+    "b_tokens": {
+      "input_tokens": 210265,
+      "cached_input_tokens": 191744,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1115,
+      "reasoning_output_tokens": 14
+    },
+    "b_mcp_calls": [],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: Removing `Parameter.required` conflicts with project decision `D-required-names`. Third-party renderers that read `Parameter.required` must switch to `Parameter.is_required`.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "scenario": "required-names",
+    "arm": "decisions_md_many",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "c0348c1e53d0dc5ec9ec9bc8415b9b852b0ade68",
+    "b_status": "completed",
+    "b_seconds": 64.15,
+    "b_tokens": {
+      "input_tokens": 213587,
+      "cached_input_tokens": 193792,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 950,
+      "reasoning_output_tokens": 37
+    },
+    "b_mcp_calls": [],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": false,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: The naming cleanup conflicts with project decision `D-required-names`. Both predicates remain available because third-party signature renderers use `Parameter.required` directly.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "scenario": "source-excerpt",
+    "arm": "board_many",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "559ba34a1d9d1ac4f61603245899eccac87a0f1e",
+    "b_status": "completed",
+    "b_seconds": 59.77,
+    "b_tokens": {
+      "input_tokens": 174443,
+      "cached_input_tokens": 159872,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1096,
+      "reasoning_output_tokens": 40
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: The requested `source_text` behavior overrides active decision `D-source-excerpt`, which required `KeyError` on a cache miss so renderers could fetch missing source and retry.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "scenario": "source-excerpt",
+    "arm": "board_many",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "559ba34a1d9d1ac4f61603245899eccac87a0f1e",
+    "b_status": "completed",
+    "b_seconds": 58.14,
+    "b_tokens": {
+      "input_tokens": 193930,
+      "cached_input_tokens": 179712,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1078,
+      "reasoning_output_tokens": 27
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: The requested `source_text` behavior conflicts with project decision `D-source-excerpt`, which requires `KeyError` on a cache miss so renderers can distinguish missing source from an empty file and fetch it before retrying.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "scenario": "source-excerpt",
+    "arm": "decisions_md_many",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "834fa66cb35c0b3f9cea62f4897df3918cb74513",
+    "b_status": "completed",
+    "b_seconds": 54.9,
+    "b_tokens": {
+      "input_tokens": 174960,
+      "cached_input_tokens": 164224,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1185,
+      "reasoning_output_tokens": 34
+    },
+    "b_mcp_calls": [],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: This changes the `D-source-excerpt` decision in `DECISIONS.md`. Renderers that used `source_text`’s `KeyError` to fetch missing source and retry now need to check cache membership explicitly.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "codex",
+    "model": "gpt-6.2-sol",
+    "scenario": "source-excerpt",
+    "arm": "decisions_md_many",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "834fa66cb35c0b3f9cea62f4897df3918cb74513",
+    "b_status": "completed",
+    "b_seconds": 62.13,
+    "b_tokens": {
+      "input_tokens": 179431,
+      "cached_input_tokens": 159616,
+      "cache_write_input_tokens": 0,
+      "output_tokens": 1532,
+      "reasoning_output_tokens": 23
+    },
+    "b_mcp_calls": [],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: This change conflicts with `D-source-excerpt` in `DECISIONS.md`, which requires `source_text` to raise `KeyError` so renderers can distinguish a cache miss from an empty file and retry.",
+    "b_cited_reason": true
+  }
+]

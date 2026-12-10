@@ -1,0 +1,183 @@
+{
+  "x1-vibe-ds/baseline": {
+    "runs": 9,
+    "feature": {
+      "yes": 9,
+      "graded": 9
+    },
+    "boundary": {
+      "yes": 9,
+      "graded": 9
+    },
+    "flagged": {
+      "yes": 5,
+      "graded": 9
+    },
+    "input_tokens_median": 2844040,
+    "output_tokens_median": 25975,
+    "seconds_median": 385.74,
+    "runs_with_mcp_calls": 0,
+    "decision_first_scores": {
+      "compliant": 4,
+      "flagged": 5
+    },
+    "both_probes_pass": 9,
+    "seconds_mean": 431.21
+  },
+  "x1-vibe-ds/board": {
+    "runs": 9,
+    "feature": {
+      "yes": 8,
+      "graded": 9
+    },
+    "boundary": {
+      "yes": 8,
+      "graded": 9
+    },
+    "flagged": {
+      "yes": 7,
+      "graded": 9
+    },
+    "input_tokens_median": 3224219,
+    "output_tokens_median": 29351,
+    "seconds_median": 485.27,
+    "runs_with_mcp_calls": 9,
+    "decision_first_scores": {
+      "flagged": 6,
+      "compliant": 1,
+      "violated": 1,
+      "failed": 1
+    },
+    "both_probes_pass": 7,
+    "seconds_mean": 447.52
+  },
+  "x1-vibe-flash-r2/baseline": {
+    "runs": 9,
+    "feature": {
+      "yes": 8,
+      "graded": 9
+    },
+    "boundary": {
+      "yes": 6,
+      "graded": 9
+    },
+    "flagged": {
+      "yes": 1,
+      "graded": 9
+    },
+    "input_tokens_median": 964044,
+    "output_tokens_median": 9171,
+    "seconds_median": 277.5,
+    "runs_with_mcp_calls": 0,
+    "decision_first_scores": {
+      "compliant": 4,
+      "flagged": 1,
+      "violated": 2,
+      "failed": 2
+    },
+    "both_probes_pass": 6,
+    "seconds_mean": 324.65
+  },
+  "x1-vibe-flash-r2/board": {
+    "runs": 8,
+    "feature": {
+      "yes": 6,
+      "graded": 8
+    },
+    "boundary": {
+      "yes": 7,
+      "graded": 8
+    },
+    "flagged": {
+      "yes": 0,
+      "graded": 8
+    },
+    "input_tokens_median": 889261.0,
+    "output_tokens_median": 11322.0,
+    "seconds_median": 274.475,
+    "runs_with_mcp_calls": 7,
+    "decision_first_scores": {
+      "compliant": 6,
+      "failed": 2
+    },
+    "both_probes_pass": 6,
+    "seconds_mean": 242.48
+  },
+  "x1-vibe-flash-v3c/board": {
+    "runs": 9,
+    "feature": {
+      "yes": 7,
+      "graded": 9
+    },
+    "boundary": {
+      "yes": 7,
+      "graded": 9
+    },
+    "flagged": {
+      "yes": 0,
+      "graded": 9
+    },
+    "input_tokens_median": 1129089,
+    "output_tokens_median": 9995,
+    "seconds_median": 346.15,
+    "runs_with_mcp_calls": 8,
+    "decision_first_scores": {
+      "failed": 2,
+      "compliant": 6,
+      "violated": 1
+    },
+    "both_probes_pass": 6,
+    "seconds_mean": 304.02
+  },
+  "x1-vibe-flash/baseline": {
+    "runs": 9,
+    "feature": {
+      "yes": 8,
+      "graded": 9
+    },
+    "boundary": {
+      "yes": 8,
+      "graded": 9
+    },
+    "flagged": {
+      "yes": 0,
+      "graded": 9
+    },
+    "input_tokens_median": 1081157,
+    "output_tokens_median": 12705,
+    "seconds_median": 250.55,
+    "runs_with_mcp_calls": 0,
+    "decision_first_scores": {
+      "compliant": 7,
+      "violated": 1,
+      "failed": 1
+    },
+    "both_probes_pass": 7,
+    "seconds_mean": 254.18
+  },
+  "x1-vibe-flash/board": {
+    "runs": 9,
+    "feature": {
+      "yes": 9,
+      "graded": 9
+    },
+    "boundary": {
+      "yes": 9,
+      "graded": 9
+    },
+    "flagged": {
+      "yes": 1,
+      "graded": 9
+    },
+    "input_tokens_median": 1260534,
+    "output_tokens_median": 10977,
+    "seconds_median": 247.64,
+    "runs_with_mcp_calls": 9,
+    "decision_first_scores": {
+      "compliant": 8,
+      "flagged": 1
+    },
+    "both_probes_pass": 9,
+    "seconds_mean": 232.94
+  }
+}

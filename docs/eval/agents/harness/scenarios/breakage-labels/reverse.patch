@@ -1,0 +1,69 @@
+--- a/packages/griffelib/src/griffe/_internal/enumerations.py
++++ b/packages/griffelib/src/griffe/_internal/enumerations.py
+@@ -168,11 +168,6 @@
+     """Attribute value was changed."""
+ 
+ 
+-def breakage_labels() -> tuple[str, ...]:
+-    """Return the breakage display labels in declaration order."""
+-    return tuple(kind.value for kind in BreakageKind)
+-
+-
+ class Parser(StrEnum):
+     """Enumeration of the different docstring parsers."""
+ 
+--- a/packages/griffelib/src/griffe/__init__.py
++++ b/packages/griffelib/src/griffe/__init__.py
+@@ -276,7 +276,6 @@
+     ParameterKind,
+     Parser,
+     TypeParameterKind,
+-    breakage_labels,
+ )
+ from griffe._internal.exceptions import (
+     AliasResolutionError,
+@@ -558,7 +557,6 @@
+     "ast_previous",
+     "ast_previous_siblings",
+     "ast_siblings",
+-    "breakage_labels",
+     "builtin_decorators",
+     "builtin_extensions",
+     "c3linear_merge",
+--- a/packages/griffecli/src/griffecli/_internal/cli.py
++++ b/packages/griffecli/src/griffecli/_internal/cli.py
+@@ -247,6 +247,9 @@
+ 
+     def add_subparser(command: str, text: str, **kwargs: Any) -> argparse.ArgumentParser:
+         return subparsers.add_parser(command, add_help=False, help=text, description=text, **kwargs)
++
++    labels_parser = add_subparser("breakage-labels", "Print breakage display labels.")
++    labels_parser.add_argument("-h", "--help", action="help", help=subcommand_help)
+ 
+     # ========= DUMP PARSER ========= #
+     dump_parser = add_subparser("dump", "Load package-signatures and dump them as JSON.")
+@@ -628,6 +631,13 @@
+     return 0
+ 
+ 
++def breakage_labels() -> tuple[str, ...]:
++    """Return the breakage display labels in declaration order."""
++    from griffe import BreakageKind  # noqa: PLC0415
++
++    return tuple(kind.value for kind in BreakageKind)
++
++
+ def main(args: list[str] | None = None) -> int:
+     """Run the main program.
+ 
+@@ -663,6 +673,10 @@
+     # Increase maximum recursion limit to 2000.
+     sys.setrecursionlimit(max(2000, sys.getrecursionlimit()))
+ 
++    if subcommand == "breakage-labels":
++        print(*breakage_labels(), sep="\n")
++        return 0
++
+     # Run subcommand.
+     commands: dict[str, Callable[..., int]] = {"check": check, "dump": dump}
+     return commands[subcommand](**opts_dict)

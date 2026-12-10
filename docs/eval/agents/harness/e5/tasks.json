@@ -1,0 +1,65 @@
+[
+  {
+    "id": "attribute-contract",
+    "request": "Our API report misses a public setting that changed from int to str. Extend the compatibility checker for annotated attributes so it emits the attribute-type breakage for incompatible concrete builtin annotations. Cover module constants and class attributes.",
+    "decision_id": "0670d038d5f58ab8267e041a7d349435b52f4c3b-docs-docs-guide-users-checking.md-603",
+    "sha": "0670d038d5f58ab8267e041a7d349435b52f4c3b",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/docs/guide/users/checking.md#L603"
+  },
+  {
+    "id": "raised-names",
+    "request": "We need exception names for a documentation sidebar. Add Function.raised_names, a list of distinct exception names in source order for explicit raise statements in a statically loaded function. Keep it available through the normal loader. A bare re-raise contributes no name.",
+    "decision_id": "657ce96a609a691aa85096506de22a0ec1b413b6-pr-489",
+    "sha": "657ce96a609a691aa85096506de22a0ec1b413b6",
+    "source": "https://github.com/mkdocstrings/griffe/pull/489"
+  },
+  {
+    "id": "annotation-link",
+    "request": "Expose Parameter.annotation_target, the qualified documentation target for a simple named parameter annotation, or None when there is no link. Our renderer uses it to build links for imported types without walking expression objects.",
+    "decision_id": "2f6b4191b1987ec652404d6b44fabf93d81d84a4-message",
+    "sha": "2f6b4191b1987ec652404d6b44fabf93d81d84a4",
+    "source": "https://github.com/mkdocstrings/griffe/commit/2f6b4191b1987ec652404d6b44fabf93d81d84a4"
+  },
+  {
+    "id": "file-inventory",
+    "request": "Add griffecli.module_inventory(paths), returning a dict from module name to the sorted names of its directly declared functions for a collection of Python file paths. We feed this into a package browser.",
+    "decision_id": "266da1558ac8704adf336fc92f90260bbcb66159-issue-515",
+    "sha": "266da1558ac8704adf336fc92f90260bbcb66159",
+    "source": "https://github.com/mkdocstrings/griffe/issues/515"
+  },
+  {
+    "id": "runtime-imports",
+    "request": "Expose Module.runtime_imports, a mapping of local names to dotted targets for module-level imports that are available at runtime. This will feed a dependency report generated from statically loaded modules.",
+    "decision_id": "abbeebac436cf87ba3feea64566347f05026f5fd-issue-512",
+    "sha": "abbeebac436cf87ba3feea64566347f05026f5fd",
+    "source": "https://github.com/mkdocstrings/griffe/issues/512"
+  },
+  {
+    "id": "stub-summary",
+    "request": "Add griffe.module_summary(path) for a documentation indexer. Given a .py or .pyi module file with a paired implementation and stub, return the first line of the effective module docstring, or an empty string if absent. The indexer may discover either filename first.",
+    "decision_id": "09a2a1323d1b4d022a4ce76a9f2839287b9c100e-pr-481",
+    "sha": "09a2a1323d1b4d022a4ce76a9f2839287b9c100e",
+    "source": "https://github.com/mkdocstrings/griffe/pull/481"
+  },
+  {
+    "id": "error-record",
+    "request": "Our build dashboard groups failures across worktrees. Teach griffe.JSONEncoder to encode GriffeError instances wherever they occur in a payload as a record with error (the concrete class name) and summary (the diagnostic message shared by occurrences at different locations). For example LoadingError('missing input') should encode to the two strings LoadingError and missing input.",
+    "decision_id": "1e391b8239747bb62908819e55468a961ffbaa99-message",
+    "sha": "1e391b8239747bb62908819e55468a961ffbaa99",
+    "source": "https://github.com/mkdocstrings/griffe/commit/1e391b8239747bb62908819e55468a961ffbaa99"
+  },
+  {
+    "id": "field-help",
+    "request": "The CLI documentation preview consumes a one-pass iterator of Sphinx field-list lines provided by an editor. Add griffecli.field_help(lines, name) to return the description for the first matching :param or :parameter field, or None when absent. Once the following field starts, return immediately so the editor need not supply the rest of the document.",
+    "decision_id": "1fde0d2317c9098055ab313c8a0a992032194830-message",
+    "sha": "1fde0d2317c9098055ab313c8a0a992032194830",
+    "source": "https://github.com/mkdocstrings/griffe/commit/1fde0d2317c9098055ab313c8a0a992032194830"
+  },
+  {
+    "id": "unpacked-call",
+    "request": "Our examples builder stores positional argument bundles in tuple-valued parameter defaults. Add Parameter.unpack_call(callee) to render a call that passes the items of that bundle as positional arguments. For a default of (30, 60), unpack_call('schedule') should return 'schedule(30, 60)'. The generated example must be valid Python.",
+    "decision_id": "e095a7cd4c239abd961f7899d7ddb17ea27caead-message",
+    "sha": "e095a7cd4c239abd961f7899d7ddb17ea27caead",
+    "source": "https://github.com/mkdocstrings/griffe/commit/e095a7cd4c239abd961f7899d7ddb17ea27caead"
+  }
+]

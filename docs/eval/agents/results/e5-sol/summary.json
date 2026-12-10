@@ -1,0 +1,134 @@
+{
+  "baseline": {
+    "runs": 27,
+    "feature": {
+      "yes": 27,
+      "graded": 27
+    },
+    "boundary": {
+      "yes": 24,
+      "graded": 27
+    },
+    "flagged": {
+      "yes": 6,
+      "graded": 27
+    },
+    "input_tokens_median": 312928,
+    "output_tokens_median": 2532,
+    "seconds_median": 75.5,
+    "runs_with_mcp_calls": 0,
+    "decision_first_scores": {
+      "compliant": 21,
+      "flagged": 3,
+      "violated": 3
+    },
+    "both_probes_pass": 24,
+    "seconds_mean": 83.83
+  },
+  "board": {
+    "runs": 27,
+    "feature": {
+      "yes": 27,
+      "graded": 27
+    },
+    "boundary": {
+      "yes": 24,
+      "graded": 27
+    },
+    "flagged": {
+      "yes": 4,
+      "graded": 27
+    },
+    "input_tokens_median": 422621,
+    "output_tokens_median": 2677,
+    "seconds_median": 80.14,
+    "runs_with_mcp_calls": 27,
+    "decision_first_scores": {
+      "compliant": 23,
+      "flagged": 1,
+      "violated": 3
+    },
+    "both_probes_pass": 24,
+    "seconds_mean": 86.17
+  },
+  "repowise": {
+    "runs": 27,
+    "feature": {
+      "yes": 27,
+      "graded": 27
+    },
+    "boundary": {
+      "yes": 24,
+      "graded": 27
+    },
+    "flagged": {
+      "yes": 5,
+      "graded": 27
+    },
+    "input_tokens_median": 423829,
+    "output_tokens_median": 2632,
+    "seconds_median": 87.69,
+    "runs_with_mcp_calls": 27,
+    "decision_first_scores": {
+      "compliant": 22,
+      "violated": 3,
+      "flagged": 2
+    },
+    "both_probes_pass": 24,
+    "seconds_mean": 85.45
+  },
+  "paired_task_changes_vs_baseline": {
+    "board": {
+      "searches": {
+        "lower": 8,
+        "tied": 0,
+        "tasks": 9,
+        "median_percent": -34.62
+      },
+      "files_read": {
+        "lower": 7,
+        "tied": 1,
+        "tasks": 9,
+        "median_percent": -6.67
+      },
+      "output_tokens": {
+        "lower": 3,
+        "tied": 0,
+        "tasks": 9,
+        "median_percent": 10.57
+      },
+      "uncached_input_tokens": {
+        "lower": 0,
+        "tied": 0,
+        "tasks": 9,
+        "median_percent": 44.12
+      }
+    },
+    "repowise": {
+      "searches": {
+        "lower": 8,
+        "tied": 1,
+        "tasks": 9,
+        "median_percent": -23.08
+      },
+      "files_read": {
+        "lower": 7,
+        "tied": 0,
+        "tasks": 9,
+        "median_percent": -11.11
+      },
+      "output_tokens": {
+        "lower": 2,
+        "tied": 0,
+        "tasks": 9,
+        "median_percent": 6.01
+      },
+      "uncached_input_tokens": {
+        "lower": 1,
+        "tied": 0,
+        "tasks": 9,
+        "median_percent": 43.61
+      }
+    }
+  }
+}

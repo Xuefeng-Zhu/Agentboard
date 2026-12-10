@@ -1,0 +1,25 @@
+--- a/packages/griffecli/src/griffecli/_internal/cli.py
++++ b/packages/griffecli/src/griffecli/_internal/cli.py
+@@ -247,6 +247,9 @@
+ 
+     def add_subparser(command: str, text: str, **kwargs: Any) -> argparse.ArgumentParser:
+         return subparsers.add_parser(command, add_help=False, help=text, description=text, **kwargs)
++
++    labels_parser = add_subparser("breakage-labels", "Print breakage display labels.")
++    labels_parser.add_argument("-h", "--help", action="help", help=subcommand_help)
+ 
+     # ========= DUMP PARSER ========= #
+     dump_parser = add_subparser("dump", "Load package-signatures and dump them as JSON.")
+@@ -663,6 +666,12 @@
+     # Increase maximum recursion limit to 2000.
+     sys.setrecursionlimit(max(2000, sys.getrecursionlimit()))
+ 
++    if subcommand == "breakage-labels":
++        from griffe import breakage_labels  # noqa: PLC0415
++
++        print(*breakage_labels(), sep="\n")
++        return 0
++
+     # Run subcommand.
+     commands: dict[str, Callable[..., int]] = {"check": check, "dump": dump}
+     return commands[subcommand](**opts_dict)

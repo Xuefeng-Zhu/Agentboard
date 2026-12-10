@@ -1,0 +1,13 @@
+--- a/packages/griffelib/src/griffe/_internal/models.py
++++ b/packages/griffelib/src/griffe/_internal/models.py
+@@ -427,6 +427,10 @@
+         except StopIteration:
+             return False
+         return True
++
++    def required_names(self) -> tuple[str, ...]:
++        """Return the names of required parameters in declaration order."""
++        return tuple(param.name for param in self if param.is_required)
+ 
+     def add(self, parameter: Parameter) -> None:
+         """Add a parameter to the container.

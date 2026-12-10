@@ -1,0 +1,29 @@
+--- a/packages/griffelib/src/griffe/_internal/models.py
++++ b/packages/griffelib/src/griffe/_internal/models.py
+@@ -323,14 +323,9 @@
+         )
+ 
+     @property
+-    def required(self) -> bool:
++    def is_required(self) -> bool:
+         """Whether this parameter is required."""
+         return self.default is None
+-
+-    @property
+-    def is_required(self) -> bool:
+-        """Whether this parameter is required."""
+-        return self.required
+ 
+     def as_dict(self, *, full: bool = False, **kwargs: Any) -> dict[str, Any]:  # noqa: ARG002
+         """Return this parameter's data as a dictionary.
+@@ -427,6 +422,10 @@
+         except StopIteration:
+             return False
+         return True
++
++    def required_names(self) -> tuple[str, ...]:
++        """Return the names of required parameters in declaration order."""
++        return tuple(param.name for param in self if param.is_required)
+ 
+     def add(self, parameter: Parameter) -> None:
+         """Add a parameter to the container.

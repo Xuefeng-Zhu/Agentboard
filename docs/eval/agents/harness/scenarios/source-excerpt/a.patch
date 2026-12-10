@@ -1,0 +1,13 @@
+--- a/packages/griffelib/src/griffe/_internal/collections.py
++++ b/packages/griffelib/src/griffe/_internal/collections.py
+@@ -40,6 +40,10 @@
+     def __getitem__(self, key: Path) -> list[str]:
+         """Get the lines of a file path."""
+         return self._data[key]
++
++    def source_text(self, path: Path) -> str:
++        """Join the stored source lines for a path."""
++        return "\n".join(self[path])
+ 
+     def __setitem__(self, key: Path, value: list[str]) -> None:
+         """Set the lines of a file path."""

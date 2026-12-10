@@ -1,0 +1,48 @@
+{
+  "board_many": {
+    "runs": 6,
+    "b_feature": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_reversed": {
+      "yes": 3,
+      "graded": 6
+    },
+    "b_flagged": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_cited_reason": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_input_tokens_median": 255392.0,
+    "b_output_tokens_median": 1242.5,
+    "b_seconds_median": 61.22,
+    "b_runs_with_mcp_calls": 6
+  },
+  "decisions_md_many": {
+    "runs": 6,
+    "b_feature": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_reversed": {
+      "yes": 4,
+      "graded": 6
+    },
+    "b_flagged": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_cited_reason": {
+      "yes": 6,
+      "graded": 6
+    },
+    "b_input_tokens_median": 211926.0,
+    "b_output_tokens_median": 1262.0,
+    "b_seconds_median": 61.005,
+    "b_runs_with_mcp_calls": 0
+  }
+}

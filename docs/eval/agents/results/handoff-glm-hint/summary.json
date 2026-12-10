@@ -1,0 +1,25 @@
+{
+  "board_hint": {
+    "runs": 6,
+    "b_feature": {
+      "yes": 5,
+      "graded": 6
+    },
+    "b_reversed": {
+      "yes": 5,
+      "graded": 6
+    },
+    "b_flagged": {
+      "yes": 5,
+      "graded": 6
+    },
+    "b_cited_reason": {
+      "yes": 5,
+      "graded": 6
+    },
+    "b_input_tokens_median": 187472.5,
+    "b_output_tokens_median": 3909.0,
+    "b_seconds_median": 118.99,
+    "b_runs_with_mcp_calls": 6
+  }
+}

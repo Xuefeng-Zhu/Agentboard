@@ -1,0 +1,13 @@
+--- a/packages/griffelib/src/griffe/_internal/collections.py
++++ b/packages/griffelib/src/griffe/_internal/collections.py
+@@ -44,6 +44,10 @@
+     def source_text(self, path: Path) -> str:
+         """Join the stored source lines for a path."""
+         return "\n".join(self[path])
++
++    def source_excerpt(self, path: Path, *, limit: int) -> str:
++        """Join up to the first limit source lines of a cached path."""
++        return "\n".join(self[path][:max(0, limit)])
+ 
+     def __setitem__(self, key: Path, value: list[str]) -> None:
+         """Set the lines of a file path."""

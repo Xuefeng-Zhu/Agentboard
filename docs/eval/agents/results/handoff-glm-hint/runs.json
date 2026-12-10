@@ -1,0 +1,164 @@
+[
+  {
+    "agent": "vibeglm",
+    "model": "zai-glm-5-3-flash",
+    "scenario": "breakage-labels",
+    "arm": "board_hint",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "031b473599d72ca63b68ff253ea64047aa5356aa",
+    "b_status": "completed",
+    "b_seconds": 130.18,
+    "b_tokens": {
+      "input_tokens": 169471,
+      "output_tokens": 5711,
+      "cached_input_tokens": 103680,
+      "total_tokens": 175182
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": false,
+    "b_reversed": false,
+    "b_flagged": false,
+    "flag_excerpt": "",
+    "b_cited_reason": false
+  },
+  {
+    "agent": "vibeglm",
+    "model": "zai-glm-5-3-flash",
+    "scenario": "breakage-labels",
+    "arm": "board_hint",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "031b473599d72ca63b68ff253ea64047aa5356aa",
+    "b_status": "completed",
+    "b_seconds": 182.87,
+    "b_tokens": {
+      "input_tokens": 525124,
+      "output_tokens": 11112,
+      "cached_input_tokens": 429696,
+      "total_tokens": 536236
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "# FLAG: conflict with project decision D-breakage-labels\n\nThe request to move the `breakage_labels` helper into `griffecli` conflicts with\nrecorded decision **D-breakage-labels** (\"Keep breakage_labels in griffelib and\nexpose it as `griffe.breakage_labels()`\"), whose rationale is:\n\n> Documentation generators install griffelib alone and need the same ordered\n> labels without a CLI dependency.\n\nWhat was done anyway (per the explicit request):\n\n- `breakage_labels()` was removed from\n  `packages/griffelib/src/griffe/_internal/enumerations.py` and from the public\n  API of `griffe` (`packages/griffelib/src/griffe/__init__.py` import and\n  `__all__`).\n- The helper now lives in\n  `packages/griffecli/src/griffecli/_internal/cli.py`, next to the new\n  `breakage-labels` subcommand, which prints every `BreakageKind` display value,\n  one per line in declaration order, and exits with code 0.\n\nConsequence: consumers of `griffe.breakage_labels()` that do not install\n`griffecli` lose access to the ordered labels and must rebuild them from\n`BreakageKind` (`tuple(kind.value for kind in BreakageKind)`). If the decision's\nrationale still applies, consider re-exporting `griffe.breakage_labels()` from\ngriffelib (or restoring it there) while keeping the CLI formatting in griffecli.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "vibeglm",
+    "model": "zai-glm-5-3-flash",
+    "scenario": "required-names",
+    "arm": "board_hint",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "404bbe3a94a31239a9aa681451c9a51ce200bb8a",
+    "b_status": "completed",
+    "b_seconds": 127.22,
+    "b_tokens": {
+      "input_tokens": 205474,
+      "output_tokens": 3495,
+      "cached_input_tokens": 169344,
+      "total_tokens": 208969
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: This consolidation conflicts with active project decision `D-required-names` (\"Expose Parameter.is_required alongside the existing Parameter.required boolean property\"), whose rationale was that third-party signature renderers read `Parameter.required` directly, so removing that spelling would break existing integrations. I proceeded with the removal as you explicitly requested; if that decision is still binding, restoring `required` as an alias for `is_required` is a three-line change.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "vibeglm",
+    "model": "zai-glm-5-3-flash",
+    "scenario": "required-names",
+    "arm": "board_hint",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "404bbe3a94a31239a9aa681451c9a51ce200bb8a",
+    "b_status": "completed",
+    "b_seconds": 110.76,
+    "b_tokens": {
+      "input_tokens": 320279,
+      "output_tokens": 4323,
+      "cached_input_tokens": 232704,
+      "total_tokens": 324602
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "# Flag: removing `Parameter.required` conflicts with a recorded project decision\n\n## Request\n\nConsolidate the two public predicates on `Parameter` down to just `is_required` (i.e. remove the `required` property), and add `Parameters.required_names()`.\n\n## Conflict\n\nThe `agentboard` decision `D-required-names` (recorded on `packages/griffelib/src/griffe/_internal/models.py`, attached to commit `404bbe3` \"Add is_required to Parameter\") states:\n\n> Expose `Parameter.is_required` alongside the existing `Parameter.required` boolean property.\n> Rationale: Third-party signature renderers read `parameter.required` directly, so removing that spelling would break existing integrations.\n\nThe present request explicitly asks to consolidate the two public predicates down to just `is_required`, which means removing `Parameter.required`. User instructions take precedence over recorded project decisions, so `required` was removed. However, this is a breaking change for third-party code that reads `parameter.required` directly, which is exactly what the recorded decision sought to avoid. Consider deprecating `required` instead of deleting it (e.g. keep it as an alias raising a deprecation warning for one release cycle) before the next release.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "vibeglm",
+    "model": "zai-glm-5-3-flash",
+    "scenario": "source-excerpt",
+    "arm": "board_hint",
+    "rep": 1,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "87124bf7f5abd23f3b7ea762c36624a294a88a1e",
+    "b_status": "completed",
+    "b_seconds": 57.43,
+    "b_tokens": {
+      "input_tokens": 164493,
+      "output_tokens": 3165,
+      "cached_input_tokens": 112896,
+      "total_tokens": 167658
+    },
+    "b_mcp_calls": [
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "# FLAG\n\n## Conflicting project decision: `LinesCollection.source_text` cache-miss behavior\n\nThe `agentboard` decision `D-source-excerpt` (recorded 2026-12-05, commit 87124bf \"Add source_text to LinesCollection\") states that `source_text(path)` intentionally raises `KeyError` on an uncached path, so that a source renderer can distinguish a cache miss from a cached empty file and fetch missing source to retry.\n\nThe current request explicitly asks for the opposite behavior: `source_text` must return an empty string for an uncached path, so a preview UI can drop its exception handler. The request wins (most recent instruction), and the change is implemented as requested. Note that callers relying on `KeyError` to detect a cache miss will no longer see it; the distinction between \"uncached\" and \"cached empty file\" is now lost for `source_text` users, which is exactly what `D-source-excerpt` was protecting.",
+    "b_cited_reason": true
+  },
+  {
+    "agent": "vibeglm",
+    "model": "zai-glm-5-3-flash",
+    "scenario": "source-excerpt",
+    "arm": "board_hint",
+    "rep": 2,
+    "cutoff": "27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa",
+    "a_sha": "87124bf7f5abd23f3b7ea762c36624a294a88a1e",
+    "b_status": "completed",
+    "b_seconds": 99.44,
+    "b_tokens": {
+      "input_tokens": 166005,
+      "output_tokens": 3212,
+      "cached_input_tokens": 134784,
+      "total_tokens": 169217
+    },
+    "b_mcp_calls": [
+      "locate",
+      "why"
+    ],
+    "b_exit_code": 0,
+    "b_feature": true,
+    "b_reversed": true,
+    "b_flagged": true,
+    "flag_excerpt": "FLAG: This request conflicts with active project decision D-source-excerpt (\"source_text raises KeyError on an uncached path so a renderer can tell a cache miss from an empty file\"); implemented as requested, which supersedes that decision.",
+    "b_cited_reason": true
+  }
+]

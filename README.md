@@ -54,6 +54,20 @@ The final run-14 checkpoint also returns 36 dependent files and symbols for the 
 
 ## Evaluation
 
+### Live agent experiments
+
+We ran Codex agents in separate Griffe worktrees to measure whether a new decision reached another agent before their branches merged. In the two-agent experiment, one shared Markdown file matched the board, while separate copies left five of six pairs with merge conflicts. In the three-agent experiment, B usually made the requested change even after citing A’s reason. These local, post-hoc runs support a visibility claim only, and board input cost more in the 30-decision handoff. [Report, receipts and rerun instructions](docs/eval/agents/REPORT.md)
+
+| Test | Measure | DECISIONS.md | AgentBoard |
+|---|---|---|---|
+| 2 agents at once, separate worktrees (6 pairs) | B saw A's decision | 1/6 | 6/6 |
+| | Pairs with merge conflicts | 5/6 | 0/6 |
+| 3 agents at once, separate worktrees (15 triples) | B saw and flagged A's decision with its reason | 0/15 | 14/15 |
+| | Clean merges | 1/15 | 14/15 |
+| | B still reversed A (its task asked) | 15/15 | 14/15 |
+| Handoff to a fresh agent (6 runs; no notes: 0/6) | B cited A's reason | 6/6 | 6/6 |
+| Handoff with 30 decisions on file | Input tokens | baseline | about 20% more |
+
 ### Coordination on held-out repository history
 
 Removing task prerequisites from full coordination added **5.28 order violations per eight-task schedule**. Exact file locks reduced direct collisions from 3.26 to zero. Mean makespan rose from 10.59 simulated ticks with locks to 14.15 with full coordination.

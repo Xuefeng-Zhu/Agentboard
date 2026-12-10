@@ -1,0 +1,1471 @@
+[
+  {
+    "id": "03bdec61bbba86b1fa1b98cb890c034bbfcd44c3-issue-5",
+    "sha": "03bdec61bbba86b1fa1b98cb890c034bbfcd44c3",
+    "timestamp": "2024-08-09T16:10:48+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/__init__.py"
+    ],
+    "origin": "issue",
+    "rationale": "Infer docstring style",
+    "source": "https://github.com/mkdocstrings/griffe/issues/5",
+    "summary": "refactor: Finish preparing docstring style auto-detection feature"
+  },
+  {
+    "id": "03cae743e02c56af7375ffbfa70d6acf02e5491d-changelog-85",
+    "sha": "03cae743e02c56af7375ffbfa70d6acf02e5491d",
+    "timestamp": "2026-08-29T13:17:40+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/merger.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Avoid iterating many times over function parameters when merging stubs ([03cae74](https://github.com/mkdocstrings/griffe/commit/03cae743e02c56af7375ffbfa70d6acf02e5491d) by Timothée Mazzucotelli).",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L85",
+    "summary": "perf: Avoid iterating many times over function parameters when merging stubs"
+  },
+  {
+    "id": "03cae743e02c56af7375ffbfa70d6acf02e5491d-message",
+    "sha": "03cae743e02c56af7375ffbfa70d6acf02e5491d",
+    "timestamp": "2026-08-29T13:17:40+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/merger.py"
+    ],
+    "origin": "message",
+    "rationale": "perf: Avoid iterating many times over function parameters when merging stubs",
+    "source": "https://github.com/mkdocstrings/griffe/commit/03cae743e02c56af7375ffbfa70d6acf02e5491d",
+    "summary": "perf: Avoid iterating many times over function parameters when merging stubs"
+  },
+  {
+    "id": "0670d038d5f58ab8267e041a7d349435b52f4c3b-changelog-18",
+    "sha": "0670d038d5f58ab8267e041a7d349435b52f4c3b",
+    "timestamp": "2026-10-22T13:18:34+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/diff.py",
+      "packages/griffelib/src/griffe/_internal/enumerations.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Stop checking attribute values ([0670d03](https://github.com/mkdocstrings/griffe/commit/0670d038d5f58ab8267e041a7d349435b52f4c3b) by Timothée Mazzucotelli). [Issue-506](https://github.com/mkdocstrings/griffe/issues/506)",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L18",
+    "summary": "refactor: Stop checking attribute values"
+  },
+  {
+    "id": "0670d038d5f58ab8267e041a7d349435b52f4c3b-docs-docs-guide-users-checking.md-603",
+    "sha": "0670d038d5f58ab8267e041a7d349435b52f4c3b",
+    "timestamp": "2026-10-22T13:18:34+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/diff.py",
+      "packages/griffelib/src/griffe/_internal/enumerations.py"
+    ],
+    "origin": "docs",
+    "rationale": "This check was removed because it almost always emits false-positives. An attribute value should be able to change, even for constants. Besides, this check didn't compare actual values but the expressions that computed them, which means two different expressions computing the same value would still emit a breakage, which was wrong.",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/docs/guide/users/checking.md#L603",
+    "summary": "refactor: Stop checking attribute values"
+  },
+  {
+    "id": "0670d038d5f58ab8267e041a7d349435b52f4c3b-issue-506",
+    "sha": "0670d038d5f58ab8267e041a7d349435b52f4c3b",
+    "timestamp": "2026-10-22T13:18:34+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/diff.py",
+      "packages/griffelib/src/griffe/_internal/enumerations.py"
+    ],
+    "origin": "issue",
+    "rationale": "bug: PEP 810 `__lazy_modules__`  should not be detected as a public module attribute",
+    "source": "https://github.com/mkdocstrings/griffe/issues/506",
+    "summary": "refactor: Stop checking attribute values"
+  },
+  {
+    "id": "0670d038d5f58ab8267e041a7d349435b52f4c3b-message",
+    "sha": "0670d038d5f58ab8267e041a7d349435b52f4c3b",
+    "timestamp": "2026-10-22T13:18:34+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/diff.py",
+      "packages/griffelib/src/griffe/_internal/enumerations.py"
+    ],
+    "origin": "message",
+    "rationale": "refactor: Stop checking attribute values\n\nThis check emitted false-positives only.\n\nIssue-506: https://github.com/mkdocstrings/griffe/issues/506",
+    "source": "https://github.com/mkdocstrings/griffe/commit/0670d038d5f58ab8267e041a7d349435b52f4c3b",
+    "summary": "refactor: Stop checking attribute values"
+  },
+  {
+    "id": "06c2f2f1974a62bf8195a089b0cc8cd343ae1784-pr-419",
+    "sha": "06c2f2f1974a62bf8195a089b0cc8cd343ae1784",
+    "timestamp": "2025-10-10T18:08:43+02:00",
+    "author": "Frank David Martínez M",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/nodes/runtime.py"
+    ],
+    "origin": "pr",
+    "rationale": "`module_path` property returns ModuleType in some scenarios where `self.obj.__module__`  has a `ModuleType` value, this causes bugs because other functions assume it returns a string with the name of the module.",
+    "source": "https://github.com/mkdocstrings/griffe/pull/419",
+    "summary": "fix: Always return a string or `None` from `ObjectNode.module_path`"
+  },
+  {
+    "id": "06cd02e63c240286d11450887cc01b0ef76d8908-changelog-79",
+    "sha": "06cd02e63c240286d11450887cc01b0ef76d8908",
+    "timestamp": "2026-09-01T13:38:33+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/inspector.py",
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py",
+      "packages/griffelib/src/griffe/_internal/encoders.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Avoid creating new sets when handling labels ([06cd02e](https://github.com/mkdocstrings/griffe/commit/06cd02e63c240286d11450887cc01b0ef76d8908) by Timothée Mazzucotelli).",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L79",
+    "summary": "perf: Avoid creating new sets when handling labels"
+  },
+  {
+    "id": "06cd02e63c240286d11450887cc01b0ef76d8908-message",
+    "sha": "06cd02e63c240286d11450887cc01b0ef76d8908",
+    "timestamp": "2026-09-01T13:38:33+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/inspector.py",
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py",
+      "packages/griffelib/src/griffe/_internal/encoders.py"
+    ],
+    "origin": "message",
+    "rationale": "perf: Avoid creating new sets when handling labels",
+    "source": "https://github.com/mkdocstrings/griffe/commit/06cd02e63c240286d11450887cc01b0ef76d8908",
+    "summary": "perf: Avoid creating new sets when handling labels"
+  },
+  {
+    "id": "09a2a1323d1b4d022a4ce76a9f2839287b9c100e-changelog-67",
+    "sha": "09a2a1323d1b4d022a4ce76a9f2839287b9c100e",
+    "timestamp": "2026-09-01T15:26:58Z",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffecli/src/griffecli/_internal/cli.py",
+      "packages/griffelib/src/griffe/_internal/collections.py",
+      "packages/griffelib/src/griffe/_internal/helpers.py",
+      "packages/griffelib/src/griffe/_internal/loader.py",
+      "packages/griffelib/src/griffe/_internal/merger.py",
+      "packages/griffelib/src/griffe/_internal/mixins.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Add option to give precedence to docstrings in stubs vs. source ([09a2a13](https://github.com/mkdocstrings/griffe/commit/09a2a1323d1b4d022a4ce76a9f2839287b9c100e) by Timothée Mazzucotelli). [Issue-447](https://github.com/mkdocstrings/griffe/issues/447), [PR-481](https://github.com/mkdocstrings/griffe/pull/481)",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L67",
+    "summary": "feat: Add option to give precedence to docstrings in stubs vs. source"
+  },
+  {
+    "id": "09a2a1323d1b4d022a4ce76a9f2839287b9c100e-issue-447",
+    "sha": "09a2a1323d1b4d022a4ce76a9f2839287b9c100e",
+    "timestamp": "2026-09-01T15:26:58Z",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffecli/src/griffecli/_internal/cli.py",
+      "packages/griffelib/src/griffe/_internal/collections.py",
+      "packages/griffelib/src/griffe/_internal/helpers.py",
+      "packages/griffelib/src/griffe/_internal/loader.py",
+      "packages/griffelib/src/griffe/_internal/merger.py",
+      "packages/griffelib/src/griffe/_internal/mixins.py"
+    ],
+    "origin": "issue",
+    "rationale": "The `allow_inspection: false` workaround from #296 was fine when I was rendering pymmcore.CMMCore directly, but I now need `inherited_members: true` on a subclass (`pymmcore_plus.CMMCorePlus`), which requires runtime inspection for MRO resolution — so I can't turn inspection off.",
+    "source": "https://github.com/mkdocstrings/griffe/issues/447",
+    "summary": "feat: Add option to give precedence to docstrings in stubs vs. source"
+  },
+  {
+    "id": "09a2a1323d1b4d022a4ce76a9f2839287b9c100e-message",
+    "sha": "09a2a1323d1b4d022a4ce76a9f2839287b9c100e",
+    "timestamp": "2026-09-01T15:26:58Z",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffecli/src/griffecli/_internal/cli.py",
+      "packages/griffelib/src/griffe/_internal/collections.py",
+      "packages/griffelib/src/griffe/_internal/helpers.py",
+      "packages/griffelib/src/griffe/_internal/loader.py",
+      "packages/griffelib/src/griffe/_internal/merger.py",
+      "packages/griffelib/src/griffe/_internal/mixins.py"
+    ],
+    "origin": "message",
+    "rationale": "feat: Add option to give precedence to docstrings in stubs vs. source\n\nIssue-447: https://github.com/mkdocstrings/griffe/issues/447\nPR-481: https://github.com/mkdocstrings/griffe/pull/481",
+    "source": "https://github.com/mkdocstrings/griffe/commit/09a2a1323d1b4d022a4ce76a9f2839287b9c100e",
+    "summary": "feat: Add option to give precedence to docstrings in stubs vs. source"
+  },
+  {
+    "id": "09a2a1323d1b4d022a4ce76a9f2839287b9c100e-pr-481",
+    "sha": "09a2a1323d1b4d022a4ce76a9f2839287b9c100e",
+    "timestamp": "2026-09-01T15:26:58Z",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffecli/src/griffecli/_internal/cli.py",
+      "packages/griffelib/src/griffe/_internal/collections.py",
+      "packages/griffelib/src/griffe/_internal/helpers.py",
+      "packages/griffelib/src/griffe/_internal/loader.py",
+      "packages/griffelib/src/griffe/_internal/merger.py",
+      "packages/griffelib/src/griffe/_internal/mixins.py"
+    ],
+    "origin": "pr",
+    "rationale": "Add a `prefer_stubs_docs` option to give precedence to docstrings found in stubs rather than docstrings found in source.",
+    "source": "https://github.com/mkdocstrings/griffe/pull/481",
+    "summary": "feat: Add option to give precedence to docstrings in stubs vs. source"
+  },
+  {
+    "id": "0e2ae7c8cd1563d6dcca7a6c37fb8f2ec072cb24-changelog-83",
+    "sha": "0e2ae7c8cd1563d6dcca7a6c37fb8f2ec072cb24",
+    "timestamp": "2026-08-29T14:01:43+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/extensions/base.py",
+      "packages/griffelib/src/griffe/_internal/loader.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Do not fire load events when no extension has hooked them ([0e2ae7c](https://github.com/mkdocstrings/griffe/commit/0e2ae7c8cd1563d6dcca7a6c37fb8f2ec072cb24) by Timothée Mazzucotelli).",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L83",
+    "summary": "perf: Do not fire load events when no extension has hooked them"
+  },
+  {
+    "id": "0e2ae7c8cd1563d6dcca7a6c37fb8f2ec072cb24-message",
+    "sha": "0e2ae7c8cd1563d6dcca7a6c37fb8f2ec072cb24",
+    "timestamp": "2026-08-29T14:01:43+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/extensions/base.py",
+      "packages/griffelib/src/griffe/_internal/loader.py"
+    ],
+    "origin": "message",
+    "rationale": "perf: Do not fire load events when no extension has hooked them",
+    "source": "https://github.com/mkdocstrings/griffe/commit/0e2ae7c8cd1563d6dcca7a6c37fb8f2ec072cb24",
+    "summary": "perf: Do not fire load events when no extension has hooked them"
+  },
+  {
+    "id": "1b6b053dc4cfdc4381a9dc4b0676b7946e55951e-changelog-128",
+    "sha": "1b6b053dc4cfdc4381a9dc4b0676b7946e55951e",
+    "timestamp": "2026-03-30T21:48:01+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/merger.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Don't try merging overload annotations into non-function objects ([1b6b053](https://github.com/mkdocstrings/griffe/commit/1b6b053dc4cfdc4381a9dc4b0676b7946e55951e) by Timothée Mazzucotelli). [Issue-451](https://github.com/mkdocstrings/griffe/discussions/451)",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L128",
+    "summary": "fix: Don't try merging overload annotations into non-function objects"
+  },
+  {
+    "id": "1b6b053dc4cfdc4381a9dc4b0676b7946e55951e-message",
+    "sha": "1b6b053dc4cfdc4381a9dc4b0676b7946e55951e",
+    "timestamp": "2026-03-30T21:48:01+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/merger.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Don't try merging overload annotations into non-function objects\n\nIssue-451: https://github.com/mkdocstrings/griffe/discussions/451",
+    "source": "https://github.com/mkdocstrings/griffe/commit/1b6b053dc4cfdc4381a9dc4b0676b7946e55951e",
+    "summary": "fix: Don't try merging overload annotations into non-function objects"
+  },
+  {
+    "id": "1cbf2a38a8b9988f91030623e01c0ce883e33abe-changelog-215",
+    "sha": "1cbf2a38a8b9988f91030623e01c0ce883e33abe",
+    "timestamp": "2025-09-17T17:12:46+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/docstrings/google.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Don't produce empty text section when parsing an empty Google-style docstring ([1cbf2a3](https://github.com/mkdocstrings/griffe/commit/1cbf2a38a8b9988f91030623e01c0ce883e33abe) by Timothée Mazzucotelli).",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L215",
+    "summary": "refactor: Don't produce empty text section when parsing an empty Google-style docstring"
+  },
+  {
+    "id": "1cbf2a38a8b9988f91030623e01c0ce883e33abe-message",
+    "sha": "1cbf2a38a8b9988f91030623e01c0ce883e33abe",
+    "timestamp": "2025-09-17T17:12:46+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/docstrings/google.py"
+    ],
+    "origin": "message",
+    "rationale": "refactor: Don't produce empty text section when parsing an empty Google-style docstring",
+    "source": "https://github.com/mkdocstrings/griffe/commit/1cbf2a38a8b9988f91030623e01c0ce883e33abe",
+    "summary": "refactor: Don't produce empty text section when parsing an empty Google-style docstring"
+  },
+  {
+    "id": "1e391b8239747bb62908819e55468a961ffbaa99-changelog-84",
+    "sha": "1e391b8239747bb62908819e55468a961ffbaa99",
+    "timestamp": "2026-08-29T13:52:46+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/exceptions.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Compute costly message lazily in alias resolution errors ([1e391b8](https://github.com/mkdocstrings/griffe/commit/1e391b8239747bb62908819e55468a961ffbaa99) by Timothée Mazzucotelli).",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L84",
+    "summary": "perf: Compute costly message lazily in alias resolution errors"
+  },
+  {
+    "id": "1e391b8239747bb62908819e55468a961ffbaa99-message",
+    "sha": "1e391b8239747bb62908819e55468a961ffbaa99",
+    "timestamp": "2026-08-29T13:52:46+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/exceptions.py"
+    ],
+    "origin": "message",
+    "rationale": "perf: Compute costly message lazily in alias resolution errors",
+    "source": "https://github.com/mkdocstrings/griffe/commit/1e391b8239747bb62908819e55468a961ffbaa99",
+    "summary": "perf: Compute costly message lazily in alias resolution errors"
+  },
+  {
+    "id": "1fde0d2317c9098055ab313c8a0a992032194830-changelog-172",
+    "sha": "1fde0d2317c9098055ab313c8a0a992032194830",
+    "timestamp": "2025-12-02T15:33:41+01:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/docstrings/sphinx.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Keep newlines in parameter (and other multiline directives) descriptions in Sphinx docstrings ([1fde0d2](https://github.com/mkdocstrings/griffe/commit/1fde0d2317c9098055ab313c8a0a992032194830) by Timothée Mazzucotelli). [Issue-mkdocstrings-808](https://github.com/mkdocstrings/mkdocstrings/issues/808), [PR-438](https://github.com/mkdocstrings/griffe/pull/438)",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L172",
+    "summary": "fix: Keep newlines in parameter (and other multiline directives) descriptions in Sphinx docstrings"
+  },
+  {
+    "id": "1fde0d2317c9098055ab313c8a0a992032194830-message",
+    "sha": "1fde0d2317c9098055ab313c8a0a992032194830",
+    "timestamp": "2025-12-02T15:33:41+01:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/docstrings/sphinx.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Keep newlines in parameter (and other multiline directives) descriptions in Sphinx docstrings\n\nIssue-mkdocstrings-808: https://github.com/mkdocstrings/mkdocstrings/issues/808\nPR-438: https://github.com/mkdocstrings/griffe/pull/438",
+    "source": "https://github.com/mkdocstrings/griffe/commit/1fde0d2317c9098055ab313c8a0a992032194830",
+    "summary": "fix: Keep newlines in parameter (and other multiline directives) descriptions in Sphinx docstrings"
+  },
+  {
+    "id": "266da1558ac8704adf336fc92f90260bbcb66159-issue-515",
+    "sha": "266da1558ac8704adf336fc92f90260bbcb66159",
+    "timestamp": "2026-11-20T13:09:19+01:00",
+    "author": "linwenqi",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/finder.py"
+    ],
+    "origin": "issue",
+    "rationale": "bug: Loading a subpackage by directory path raises KeyError",
+    "source": "https://github.com/mkdocstrings/griffe/issues/515",
+    "summary": "fix: Compute full dotted module name when loading file paths"
+  },
+  {
+    "id": "266da1558ac8704adf336fc92f90260bbcb66159-message",
+    "sha": "266da1558ac8704adf336fc92f90260bbcb66159",
+    "timestamp": "2026-11-20T13:09:19+01:00",
+    "author": "linwenqi",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/finder.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Compute full dotted module name when loading file paths\n\nIssue-515: https://github.com/mkdocstrings/griffe/issues/515\nPR-516: https://github.com/mkdocstrings/griffe/pull/516",
+    "source": "https://github.com/mkdocstrings/griffe/commit/266da1558ac8704adf336fc92f90260bbcb66159",
+    "summary": "fix: Compute full dotted module name when loading file paths"
+  },
+  {
+    "id": "266da1558ac8704adf336fc92f90260bbcb66159-pr-516",
+    "sha": "266da1558ac8704adf336fc92f90260bbcb66159",
+    "timestamp": "2026-11-20T13:09:19+01:00",
+    "author": "linwenqi",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/finder.py"
+    ],
+    "origin": "pr",
+    "rationale": "For example, loading `pkg/sub/` now returns `pkg.sub` instead of raising `KeyError: 'sub'`.",
+    "source": "https://github.com/mkdocstrings/griffe/pull/516",
+    "summary": "fix: Compute full dotted module name when loading file paths"
+  },
+  {
+    "id": "2a8d824840b277d9941981583372abf36d3b17fe-docs-docs-guide-users-how-to-set-git-info.md-69",
+    "sha": "2a8d824840b277d9941981583372abf36d3b17fe",
+    "timestamp": "2025-09-05T16:26:37+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/__init__.py",
+      "packages/griffelib/src/griffe/_internal/encoders.py",
+      "packages/griffelib/src/griffe/_internal/git.py",
+      "packages/griffelib/src/griffe/_internal/loader.py",
+      "packages/griffelib/src/griffe/_internal/models.py"
+    ],
+    "origin": "docs",
+    "rationale": "Let say you expose Python objects in your API that are compiled from other sources (C extension, Pyo3 code, etc.). Let say you also know the filepath and line numbers for each of these compiled objects. With this information, you could fix the source link for these compiled objects so that they point to the actual sources, and not to the final modules, where the line numbers would be incorrect (or to nowhere since we wouldn't have line numbers in the first place).",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/docs/guide/users/how-to/set-git-info.md#L69",
+    "summary": "feat: Expose Git info in objects, allowing to compute a new `source_link` property"
+  },
+  {
+    "id": "2a8d824840b277d9941981583372abf36d3b17fe-issue-361",
+    "sha": "2a8d824840b277d9941981583372abf36d3b17fe",
+    "timestamp": "2025-09-05T16:26:37+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/__init__.py",
+      "packages/griffelib/src/griffe/_internal/encoders.py",
+      "packages/griffelib/src/griffe/_internal/git.py",
+      "packages/griffelib/src/griffe/_internal/loader.py",
+      "packages/griffelib/src/griffe/_internal/models.py"
+    ],
+    "origin": "issue",
+    "rationale": "feature: add git metadata",
+    "source": "https://github.com/mkdocstrings/griffe/issues/361",
+    "summary": "feat: Expose Git info in objects, allowing to compute a new `source_link` property"
+  },
+  {
+    "id": "2f6b4191b1987ec652404d6b44fabf93d81d84a4-changelog-26",
+    "sha": "2f6b4191b1987ec652404d6b44fabf93d81d84a4",
+    "timestamp": "2026-10-17T15:14:48+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Expose `reference_path` in addition to `canonical_path` ([2f6b419](https://github.com/mkdocstrings/griffe/commit/2f6b4191b1987ec652404d6b44fabf93d81d84a4) by Timothée Mazzucotelli). [Issue-448](https://github.com/mkdocstrings/griffe/issues/448)",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L26",
+    "summary": "feat: Expose `reference_path` in addition to `canonical_path`"
+  },
+  {
+    "id": "2f6b4191b1987ec652404d6b44fabf93d81d84a4-issue-448",
+    "sha": "2f6b4191b1987ec652404d6b44fabf93d81d84a4",
+    "timestamp": "2026-10-17T15:14:48+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "issue",
+    "rationale": "bug: `signature_crossrefs` is creating unwanted links when instance attributes set using local variables",
+    "source": "https://github.com/mkdocstrings/griffe/issues/448",
+    "summary": "feat: Expose `reference_path` in addition to `canonical_path`"
+  },
+  {
+    "id": "2f6b4191b1987ec652404d6b44fabf93d81d84a4-message",
+    "sha": "2f6b4191b1987ec652404d6b44fabf93d81d84a4",
+    "timestamp": "2026-10-17T15:14:48+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "message",
+    "rationale": "feat: Expose `reference_path` in addition to `canonical_path`\n\nThe new `reference_path` attribute is added on expressions to allow getting `None` instead of the expression name itself when the name cannot be resolved. It will return `None` for unresolvable names unless they are known builtins.\n\nWe use a hardcoded list of builtins to avoid considering custom names injected into `__builtins__` as builtins, since they wouldn't have an entry in the Python objects inventory anyway.\n\nDownstream projects like mkdocstrings will now be able to use `reference_path` in addition to `canonical_path` to make sure not to try and cross-reference unresolved names as builtins, which could lead to attribute values cross-referencing irrelevant text headings elsewhere in the documentation site.\n\nIssue-448: https://github.com/mkdocstrings/griffe/issues/448",
+    "source": "https://github.com/mkdocstrings/griffe/commit/2f6b4191b1987ec652404d6b44fabf93d81d84a4",
+    "summary": "feat: Expose `reference_path` in addition to `canonical_path`"
+  },
+  {
+    "id": "381f10f9cc3c2e8b7e9f54db23c13334dacc1203-message",
+    "sha": "381f10f9cc3c2e8b7e9f54db23c13334dacc1203",
+    "timestamp": "2024-07-14T20:24:43+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/__init__.py"
+    ],
+    "origin": "message",
+    "rationale": "refactor: Prepare loggers for simplification\n\nBefore this commit we supported having multiple loggers. After this commit we only use one single, global logger, with the name `\"griffe\"`. It allows us to simplify a few other things related to logging.\n\nTo keep this backward compatible before v1, we mainly used Yore comments.",
+    "source": "https://github.com/mkdocstrings/griffe/commit/381f10f9cc3c2e8b7e9f54db23c13334dacc1203",
+    "summary": "refactor: Prepare loggers for simplification"
+  },
+  {
+    "id": "38921b70e3dbba9a493aa5117f11a3a7883634cf-changelog-72",
+    "sha": "38921b70e3dbba9a493aa5117f11a3a7883634cf",
+    "timestamp": "2026-08-31T20:43:08Z",
+    "author": "Alperen",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Preserve nested f-string format specs ([38921b7](https://github.com/mkdocstrings/griffe/commit/38921b70e3dbba9a493aa5117f11a3a7883634cf) by Alperen). [PR-486](https://github.com/mkdocstrings/griffe/pull/486)",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L72",
+    "summary": "fix: Preserve nested f-string format specs"
+  },
+  {
+    "id": "38921b70e3dbba9a493aa5117f11a3a7883634cf-message",
+    "sha": "38921b70e3dbba9a493aa5117f11a3a7883634cf",
+    "timestamp": "2026-08-31T20:43:08Z",
+    "author": "Alperen",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Preserve nested f-string format specs\n\nPR-486: https://github.com/mkdocstrings/griffe/pull/486",
+    "source": "https://github.com/mkdocstrings/griffe/commit/38921b70e3dbba9a493aa5117f11a3a7883634cf",
+    "summary": "fix: Preserve nested f-string format specs"
+  },
+  {
+    "id": "3a6dc3628982770d65e7ce7adeeadfc0ab601ef1-pr-420",
+    "sha": "3a6dc3628982770d65e7ce7adeeadfc0ab601ef1",
+    "timestamp": "2025-10-09T12:59:31+02:00",
+    "author": "Nicolas IOOSS",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "pr",
+    "rationale": "This Pull Request fixes a part of this issue: with it, random characters no longer appear (because they are used by `mkdocstrings-python` to track cross-references).",
+    "source": "https://github.com/mkdocstrings/griffe/pull/420",
+    "summary": "fix: Add missing space in dictionary comprehension"
+  },
+  {
+    "id": "3c4ba160ca4c3407bc60d9125e0d93ae5e08d8f3-message",
+    "sha": "3c4ba160ca4c3407bc60d9125e0d93ae5e08d8f3",
+    "timestamp": "2024-08-13T17:46:00+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/__init__.py"
+    ],
+    "origin": "message",
+    "rationale": "feat: Add `temporary_inspected_package` helper\n\nThis helper automatically clears `sys.modules` when exiting, facilitating writing tests (we don't have to remember to clear `sys.modules` manually in each relevant test).",
+    "source": "https://github.com/mkdocstrings/griffe/commit/3c4ba160ca4c3407bc60d9125e0d93ae5e08d8f3",
+    "summary": "feat: Add `temporary_inspected_package` helper"
+  },
+  {
+    "id": "3cccf2740ebcf174671aed1cf5fdbf787c076679-issue-407",
+    "sha": "3cccf2740ebcf174671aed1cf5fdbf787c076679",
+    "timestamp": "2025-10-10T19:34:22+02:00",
+    "author": "Bartosz Sławecki",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/encoders.py"
+    ],
+    "origin": "issue",
+    "rationale": "bug: from_json seems to be broken",
+    "source": "https://github.com/mkdocstrings/griffe/issues/407",
+    "summary": "fix: Fix loading namespace packages from JSON"
+  },
+  {
+    "id": "46c8e1f4064481f2d9ec895806617559da3898e6-pr-516",
+    "sha": "46c8e1f4064481f2d9ec895806617559da3898e6",
+    "timestamp": "2026-11-20T13:09:19+01:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/finder.py"
+    ],
+    "origin": "pr",
+    "rationale": "For example, loading `pkg/sub/` now returns `pkg.sub` instead of raising `KeyError: 'sub'`.",
+    "source": "https://github.com/mkdocstrings/griffe/pull/516",
+    "summary": "refactor: Move finder methods not using self outside of class"
+  },
+  {
+    "id": "4772456ec728a415c52041c542ed3fd28a95b981-changelog-176",
+    "sha": "4772456ec728a415c52041c542ed3fd28a95b981",
+    "timestamp": "2026-02-09T20:05:41+01:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffecli/src/griffecli/_internal/cli.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Make `griffe` imports lazy in CLI ([4772456](https://github.com/mkdocstrings/griffe/commit/4772456ec728a415c52041c542ed3fd28a95b981) by Timothée Mazzucotelli).",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L176",
+    "summary": "refactor: Make `griffe` imports lazy in CLI"
+  },
+  {
+    "id": "4772456ec728a415c52041c542ed3fd28a95b981-message",
+    "sha": "4772456ec728a415c52041c542ed3fd28a95b981",
+    "timestamp": "2026-02-09T20:05:41+01:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffecli/src/griffecli/_internal/cli.py"
+    ],
+    "origin": "message",
+    "rationale": "refactor: Make `griffe` imports lazy in CLI",
+    "source": "https://github.com/mkdocstrings/griffe/commit/4772456ec728a415c52041c542ed3fd28a95b981",
+    "summary": "refactor: Make `griffe` imports lazy in CLI"
+  },
+  {
+    "id": "4b6f939e12540ce4fb6941f0c95253e3111e7f6f-issue-375",
+    "sha": "4b6f939e12540ce4fb6941f0c95253e3111e7f6f",
+    "timestamp": "2025-09-02T15:30:19+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/docstrings/google.py"
+    ],
+    "origin": "issue",
+    "rationale": "because the argument and type are not separated by space.",
+    "source": "https://github.com/mkdocstrings/griffe/issues/375",
+    "summary": "refactor: Allow parenthesized type to be glued (no space) to parameter name in Google-style docstrings"
+  },
+  {
+    "id": "552db0f30ba001a3a7a5000f08085b0af894cda5-message",
+    "sha": "552db0f30ba001a3a7a5000f08085b0af894cda5",
+    "timestamp": "2025-09-10T17:40:22+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/docstrings/auto.py",
+      "packages/griffelib/src/griffe/_internal/enumerations.py",
+      "packages/griffelib/src/griffe/_internal/loader.py"
+    ],
+    "origin": "message",
+    "rationale": "docs: Remove sponsors-only / insiders docs",
+    "source": "https://github.com/mkdocstrings/griffe/commit/552db0f30ba001a3a7a5000f08085b0af894cda5",
+    "summary": "docs: Remove sponsors-only / insiders docs"
+  },
+  {
+    "id": "58227eb377fee66ef66237d7cbed35156ff1fed1-issue-403",
+    "sha": "58227eb377fee66ef66237d7cbed35156ff1fed1",
+    "timestamp": "2025-08-14T23:05:16+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/encoders.py",
+      "packages/griffelib/src/griffe/_internal/models.py"
+    ],
+    "origin": "issue",
+    "rationale": "change: Optimize size of dumps",
+    "source": "https://github.com/mkdocstrings/griffe/issues/403",
+    "summary": "refactor: Reduce size of JSON dumps by removing keys with null values"
+  },
+  {
+    "id": "584cdb52c93d4cdc02f2093f545c6c780491357e-issue-442",
+    "sha": "584cdb52c93d4cdc02f2093f545c6c780491357e",
+    "timestamp": "2026-02-05T00:00:16+01:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py",
+      "packages/griffelib/src/griffe/_internal/merger.py"
+    ],
+    "origin": "issue",
+    "rationale": "This is just a warning, but since we use `strict=true` it fails the build.",
+    "source": "https://github.com/mkdocstrings/griffe/issues/442",
+    "summary": "feat: Support merging overload annotations into implementation"
+  },
+  {
+    "id": "5b3e392006da98d5f23ba0e808393038be6014d8-changelog-127",
+    "sha": "5b3e392006da98d5f23ba0e808393038be6014d8",
+    "timestamp": "2026-06-18T13:51:09+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/__init__.py",
+      "packages/griffelib/src/griffe/_internal/helpers.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Rename tests module to avoid exclusion by packagers ([5b3e392](https://github.com/mkdocstrings/griffe/commit/5b3e392006da98d5f23ba0e808393038be6014d8) by Timothée Mazzucotelli). [Issue-461](https://github.com/mkdocstrings/griffe/issues/461)",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L127",
+    "summary": "fix: Rename tests module to avoid exclusion by packagers"
+  },
+  {
+    "id": "5b3e392006da98d5f23ba0e808393038be6014d8-issue-461",
+    "sha": "5b3e392006da98d5f23ba0e808393038be6014d8",
+    "timestamp": "2026-06-18T13:51:09+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/__init__.py",
+      "packages/griffelib/src/griffe/_internal/helpers.py"
+    ],
+    "origin": "issue",
+    "rationale": "Because of this unconditional import, any attempt to load griffe (or frameworks that depend on it, like pydantic_ai) in the compiled environment fails immediately with:",
+    "source": "https://github.com/mkdocstrings/griffe/issues/461",
+    "summary": "fix: Rename tests module to avoid exclusion by packagers"
+  },
+  {
+    "id": "5b3e392006da98d5f23ba0e808393038be6014d8-message",
+    "sha": "5b3e392006da98d5f23ba0e808393038be6014d8",
+    "timestamp": "2026-06-18T13:51:09+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/__init__.py",
+      "packages/griffelib/src/griffe/_internal/helpers.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Rename tests module to avoid exclusion by packagers\n\nIssue-461: https://github.com/mkdocstrings/griffe/issues/461",
+    "source": "https://github.com/mkdocstrings/griffe/commit/5b3e392006da98d5f23ba0e808393038be6014d8",
+    "summary": "fix: Rename tests module to avoid exclusion by packagers"
+  },
+  {
+    "id": "5bed1be1c62b4e8c083f8f1a808ec9664caacc4f-issue-284",
+    "sha": "5bed1be1c62b4e8c083f8f1a808ec9664caacc4f",
+    "timestamp": "2025-09-20T14:48:59+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/extensions/unpack_typeddict.py"
+    ],
+    "origin": "issue",
+    "rationale": "feat: Generate `__init__` methods for typed dicts with `**kwargs: Unpack[MyDict]` to help docstring parser fetch other parameters types",
+    "source": "https://github.com/mkdocstrings/griffe/issues/284",
+    "summary": "refactor: Improve handling of typed dicts"
+  },
+  {
+    "id": "5bed1be1c62b4e8c083f8f1a808ec9664caacc4f-pr-414",
+    "sha": "5bed1be1c62b4e8c083f8f1a808ec9664caacc4f",
+    "timestamp": "2025-09-20T14:48:59+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/extensions/unpack_typeddict.py"
+    ],
+    "origin": "pr",
+    "rationale": "Instead of expanding to named-args + kwargs for non-required fields, we expand to only named-args + `...` as default value for non-required fields.",
+    "source": "https://github.com/mkdocstrings/griffe/pull/414",
+    "summary": "refactor: Improve handling of typed dicts"
+  },
+  {
+    "id": "60cbb5f4af0e20831c25d4ba7d5fa8aa13556340-issue-284",
+    "sha": "60cbb5f4af0e20831c25d4ba7d5fa8aa13556340",
+    "timestamp": "2025-09-16T02:45:35+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/__init__.py",
+      "packages/griffelib/src/griffe/_internal/extensions/base.py",
+      "packages/griffelib/src/griffe/_internal/extensions/unpack_typeddict.py",
+      "packages/griffelib/src/griffe/_internal/loader.py"
+    ],
+    "origin": "issue",
+    "rationale": "feat: Generate `__init__` methods for typed dicts with `**kwargs: Unpack[MyDict]` to help docstring parser fetch other parameters types",
+    "source": "https://github.com/mkdocstrings/griffe/issues/284",
+    "summary": "feat: Support unpacking typed dicts in signatures and docstrings"
+  },
+  {
+    "id": "657ce96a609a691aa85096506de22a0ec1b413b6-changelog-35",
+    "sha": "657ce96a609a691aa85096506de22a0ec1b413b6",
+    "timestamp": "2026-10-16T16:15:38+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/parser.py",
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py",
+      "packages/griffelib/src/griffe/_internal/debug.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Prune function bodies from source before building AST ([657ce96](https://github.com/mkdocstrings/griffe/commit/657ce96a609a691aa85096506de22a0ec1b413b6) by Timothée Mazzucotelli). [PR-489](https://github.com/mkdocstrings/griffe/pull/489)",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L35",
+    "summary": "perf: Prune function bodies from source before building AST"
+  },
+  {
+    "id": "657ce96a609a691aa85096506de22a0ec1b413b6-message",
+    "sha": "657ce96a609a691aa85096506de22a0ec1b413b6",
+    "timestamp": "2026-10-16T16:15:38+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/parser.py",
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py",
+      "packages/griffelib/src/griffe/_internal/debug.py"
+    ],
+    "origin": "message",
+    "rationale": "perf: Prune function bodies from source before building AST\n\nPR-489: https://github.com/mkdocstrings/griffe/pull/489",
+    "source": "https://github.com/mkdocstrings/griffe/commit/657ce96a609a691aa85096506de22a0ec1b413b6",
+    "summary": "perf: Prune function bodies from source before building AST"
+  },
+  {
+    "id": "657ce96a609a691aa85096506de22a0ec1b413b6-pr-489",
+    "sha": "657ce96a609a691aa85096506de22a0ec1b413b6",
+    "timestamp": "2026-10-16T16:15:38+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/parser.py",
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py",
+      "packages/griffelib/src/griffe/_internal/debug.py"
+    ],
+    "origin": "pr",
+    "rationale": "This makes `compile()` much faster since it has much less code to parse and compile into an AST.",
+    "source": "https://github.com/mkdocstrings/griffe/pull/489",
+    "summary": "perf: Prune function bodies from source before building AST"
+  },
+  {
+    "id": "698e528f800ab619dbfbcee4f8f803c55439afee-issue-513",
+    "sha": "698e528f800ab619dbfbcee4f8f803c55439afee",
+    "timestamp": "2026-11-14T15:47:24+01:00",
+    "author": "Anubhav Lal",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/models.py"
+    ],
+    "origin": "issue",
+    "rationale": "bug: `is_public` on an inherited member raises AliasResolutionError when the base member is an alias to an external object (regression in 2.4.0)",
+    "source": "https://github.com/mkdocstrings/griffe/issues/513",
+    "summary": "fix: Read inherited visibility from base member"
+  },
+  {
+    "id": "6e8b3c3ac5d369c54bdf65dabe62a1f9f41e0537-issue-317",
+    "sha": "6e8b3c3ac5d369c54bdf65dabe62a1f9f41e0537",
+    "timestamp": "2024-08-23T21:22:32+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/__init__.py"
+    ],
+    "origin": "issue",
+    "rationale": "feature: provide public submodules for different categories of things",
+    "source": "https://github.com/mkdocstrings/griffe/issues/317",
+    "summary": "docs: Summarize API in the top-level module docstring"
+  },
+  {
+    "id": "74ddbbf22f49e1fb789ac754e3fff41a0ac2f152-changelog-111",
+    "sha": "74ddbbf22f49e1fb789ac754e3fff41a0ac2f152",
+    "timestamp": "2026-06-22T08:37:17Z",
+    "author": "Vincent Gao",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Render dict `**`-unpacking as `**value` instead of `None: value` ([74ddbbf](https://github.com/mkdocstrings/griffe/commit/74ddbbf22f49e1fb789ac754e3fff41a0ac2f152) by Vincent Gao). [PR-467](https://github.com/mkdocstrings/griffe/pull/467)",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L111",
+    "summary": "fix: Render dict `**`-unpacking as `**value` instead of `None: value`"
+  },
+  {
+    "id": "74ddbbf22f49e1fb789ac754e3fff41a0ac2f152-message",
+    "sha": "74ddbbf22f49e1fb789ac754e3fff41a0ac2f152",
+    "timestamp": "2026-06-22T08:37:17Z",
+    "author": "Vincent Gao",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Render dict `**`-unpacking as `**value` instead of `None: value`\n\n`ExprDict.iterate` rendered the `None` key that the AST uses to mark a\n`**`-unpacked value as a literal `None: value`, producing invalid Python\n(e.g. `{None: base, 'x': 1}` for `{**base, 'x': 1}`). Render those entries\nas `**value`. A genuine `None` literal key is an `ast.Constant` rather\nthan the AST's unpacking marker, so it is preserved.\n\nPR-467: https://github.com/mkdocstrings/griffe/pull/467",
+    "source": "https://github.com/mkdocstrings/griffe/commit/74ddbbf22f49e1fb789ac754e3fff41a0ac2f152",
+    "summary": "fix: Render dict `**`-unpacking as `**value` instead of `None: value`"
+  },
+  {
+    "id": "75c1236078bdb38ccaf95330d3c635f8db3806b7-issue-449",
+    "sha": "75c1236078bdb38ccaf95330d3c635f8db3806b7",
+    "timestamp": "2026-03-17T14:14:47+01:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/models.py"
+    ],
+    "origin": "issue",
+    "rationale": "I don't know the internals of griffe, so I can't comment on exactly why my class is interpreted as an Alias.",
+    "source": "https://github.com/mkdocstrings/griffe/issues/449",
+    "summary": "fix: Allow setting type parameters through aliases"
+  },
+  {
+    "id": "77f928aeab857cb45564462a4f849c2df2cca99a-issue-346",
+    "sha": "77f928aeab857cb45564462a4f849c2df2cca99a",
+    "timestamp": "2025-09-02T01:29:52+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/inspector.py",
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py",
+      "packages/griffelib/src/griffe/_internal/extensions/base.py",
+      "packages/griffelib/src/griffe/_internal/extensions/dataclasses.py",
+      "packages/griffelib/src/griffe/_internal/loader.py"
+    ],
+    "origin": "issue",
+    "rationale": "modify hooks so that \"instance\" hooks always run once the whole package is loaded (still requires that other necessary packages are pre-loaded before that)",
+    "source": "https://github.com/mkdocstrings/griffe/issues/346",
+    "summary": "feat: Add load events that run once a tree is fully constructed, matching analysis events but safer to hook onto"
+  },
+  {
+    "id": "77f928aeab857cb45564462a4f849c2df2cca99a-message",
+    "sha": "77f928aeab857cb45564462a4f849c2df2cca99a",
+    "timestamp": "2025-09-02T01:29:52+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/inspector.py",
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py",
+      "packages/griffelib/src/griffe/_internal/extensions/base.py",
+      "packages/griffelib/src/griffe/_internal/extensions/dataclasses.py",
+      "packages/griffelib/src/griffe/_internal/loader.py"
+    ],
+    "origin": "message",
+    "rationale": "feat: Add load events that run once a tree is fully constructed, matching analysis events but safer to hook onto\n\nThis change:\n\n- Adds a set of load events matching the analysis ones, for each kind of object. These events are triggered only when a tree is fully constructed, making them safer to use.\n- Deprecates and renames the `on_package_loaded` event to `on_package`.\n- Renames the `on_alias` event to `on_alias_instance` (and adds back the `on_alias` load event as mentioned in point 1). No use of this event could be found on GitHub, and in case it's used elsewhere, having the hook run once the tree is fully built instead of during analysis should be a non-breaking change (and should actually make it safer).\n\nIssue-346: https://github.com/mkdocstrings/griffe/issues/346",
+    "source": "https://github.com/mkdocstrings/griffe/commit/77f928aeab857cb45564462a4f849c2df2cca99a",
+    "summary": "feat: Add load events that run once a tree is fully constructed, matching analysis events but safer to hook onto"
+  },
+  {
+    "id": "82e728dc758f9635d2e500c13caa795b48e36d8a-pr-474",
+    "sha": "82e728dc758f9635d2e500c13caa795b48e36d8a",
+    "timestamp": "2026-07-12T09:37:37Z",
+    "author": "Vincent Gao",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "pr",
+    "rationale": "Fix rendering for empty-tuple subscript annotations so `tuple[()]` and `Tuple[()]` stringify as valid Python instead of `tuple[]` / `Tuple[]`.",
+    "source": "https://github.com/mkdocstrings/griffe/pull/474",
+    "summary": "fix: Empty tuples can never be implicit"
+  },
+  {
+    "id": "8b94205f2db13f02553aa8c1a28e47897e14edc9-changelog-31",
+    "sha": "8b94205f2db13f02553aa8c1a28e47897e14edc9",
+    "timestamp": "2026-10-16T16:10:54+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/models.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Propagate `public` value to inherited members (aliases) ([8b94205](https://github.com/mkdocstrings/griffe/commit/8b94205f2db13f02553aa8c1a28e47897e14edc9) by Timothée Mazzucotelli). [Issue-495](https://github.com/mkdocstrings/griffe/issues/495), [PR-503](https://github.com/mkdocstrings/griffe/pull/503), Co-authored-by: Sydney Duckworth <[email omitted]>",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L31",
+    "summary": "fix: Propagate `public` value to inherited members (aliases)"
+  },
+  {
+    "id": "8b94205f2db13f02553aa8c1a28e47897e14edc9-issue-495",
+    "sha": "8b94205f2db13f02553aa8c1a28e47897e14edc9",
+    "timestamp": "2026-10-16T16:10:54+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/models.py"
+    ],
+    "origin": "issue",
+    "rationale": "This works for some objects, but the issue I've run into is that some Griffe methods/properties construct an alias of an object rather than returning the object itself (`inherited_members` and by extension `all_members`).",
+    "source": "https://github.com/mkdocstrings/griffe/issues/495",
+    "summary": "fix: Propagate `public` value to inherited members (aliases)"
+  },
+  {
+    "id": "8b94205f2db13f02553aa8c1a28e47897e14edc9-message",
+    "sha": "8b94205f2db13f02553aa8c1a28e47897e14edc9",
+    "timestamp": "2026-10-16T16:10:54+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/models.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Propagate `public` value to inherited members (aliases)\n\nIssue-495: https://github.com/mkdocstrings/griffe/issues/495\nPR-503: https://github.com/mkdocstrings/griffe/pull/503\nCo-authored-by: Sydney Duckworth <[email omitted]>",
+    "source": "https://github.com/mkdocstrings/griffe/commit/8b94205f2db13f02553aa8c1a28e47897e14edc9",
+    "summary": "fix: Propagate `public` value to inherited members (aliases)"
+  },
+  {
+    "id": "8f05a4ae5587d685bea1b0c98294a047b56c8df0-changelog-78",
+    "sha": "8f05a4ae5587d685bea1b0c98294a047b56c8df0",
+    "timestamp": "2026-09-01T13:38:33+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/diff.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Only build debug messages at debug level ([8f05a4a](https://github.com/mkdocstrings/griffe/commit/8f05a4ae5587d685bea1b0c98294a047b56c8df0) by Timothée Mazzucotelli).",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L78",
+    "summary": "perf: Only build debug messages at debug level"
+  },
+  {
+    "id": "8f05a4ae5587d685bea1b0c98294a047b56c8df0-message",
+    "sha": "8f05a4ae5587d685bea1b0c98294a047b56c8df0",
+    "timestamp": "2026-09-01T13:38:33+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/diff.py"
+    ],
+    "origin": "message",
+    "rationale": "perf: Only build debug messages at debug level",
+    "source": "https://github.com/mkdocstrings/griffe/commit/8f05a4ae5587d685bea1b0c98294a047b56c8df0",
+    "summary": "perf: Only build debug messages at debug level"
+  },
+  {
+    "id": "90978b4d86307b283948064e5a5f411114d30748-changelog-216",
+    "sha": "90978b4d86307b283948064e5a5f411114d30748",
+    "timestamp": "2025-09-10T17:06:53+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/diff.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Use plain ANSI codes, don't import them from Colorama ([90978b4](https://github.com/mkdocstrings/griffe/commit/90978b4d86307b283948064e5a5f411114d30748) by Timothée Mazzucotelli).",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L216",
+    "summary": "refactor: Use plain ANSI codes, don't import them from Colorama"
+  },
+  {
+    "id": "90978b4d86307b283948064e5a5f411114d30748-message",
+    "sha": "90978b4d86307b283948064e5a5f411114d30748",
+    "timestamp": "2025-09-10T17:06:53+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/diff.py"
+    ],
+    "origin": "message",
+    "rationale": "refactor: Use plain ANSI codes, don't import them from Colorama",
+    "source": "https://github.com/mkdocstrings/griffe/commit/90978b4d86307b283948064e5a5f411114d30748",
+    "summary": "refactor: Use plain ANSI codes, don't import them from Colorama"
+  },
+  {
+    "id": "90bd71cb2a2f438c39b32f821b588af3b8feed66-changelog-214",
+    "sha": "90bd71cb2a2f438c39b32f821b588af3b8feed66",
+    "timestamp": "2025-09-17T17:12:46+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/docstrings/parsers.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Don't produce an empty text section when \"parsing\" an empty unstyled docstring ([90bd71c](https://github.com/mkdocstrings/griffe/commit/90bd71cb2a2f438c39b32f821b588af3b8feed66) by Timothée Mazzucotelli).",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L214",
+    "summary": "refactor: Don't produce an empty text section when \"parsing\" an empty unstyled docstring"
+  },
+  {
+    "id": "90bd71cb2a2f438c39b32f821b588af3b8feed66-message",
+    "sha": "90bd71cb2a2f438c39b32f821b588af3b8feed66",
+    "timestamp": "2025-09-17T17:12:46+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/docstrings/parsers.py"
+    ],
+    "origin": "message",
+    "rationale": "refactor: Don't produce an empty text section when \"parsing\" an empty unstyled docstring",
+    "source": "https://github.com/mkdocstrings/griffe/commit/90bd71cb2a2f438c39b32f821b588af3b8feed66",
+    "summary": "refactor: Don't produce an empty text section when \"parsing\" an empty unstyled docstring"
+  },
+  {
+    "id": "90e28d45ffc998434895c0f73af608cb12f0d6dd-issue-444",
+    "sha": "90e28d45ffc998434895c0f73af608cb12f0d6dd",
+    "timestamp": "2026-06-23T17:34:27Z",
+    "author": "Bartosz Sławecki",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "issue",
+    "rationale": "bug: ExprJoinedStr and ExprTemplateStr don't always produce correct code",
+    "source": "https://github.com/mkdocstrings/griffe/issues/444",
+    "summary": "fix: Render f-strings and t-strings with correct quote delimiters"
+  },
+  {
+    "id": "945880a04dcbe6eae31afa5021766533c73edc91-issue-370",
+    "sha": "945880a04dcbe6eae31afa5021766533c73edc91",
+    "timestamp": "2025-09-02T18:27:11+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/__init__.py",
+      "packages/griffelib/src/griffe/_internal/agents/inspector.py",
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py",
+      "packages/griffelib/src/griffe/_internal/docstrings/google.py",
+      "packages/griffelib/src/griffe/_internal/docstrings/numpy.py",
+      "packages/griffelib/src/griffe/_internal/docstrings/parsers.py",
+      "packages/griffelib/src/griffe/_internal/docstrings/sphinx.py",
+      "packages/griffelib/src/griffe/_internal/loader.py",
+      "packages/griffelib/src/griffe/_internal/models.py"
+    ],
+    "origin": "issue",
+    "rationale": "change: Provide typed dicts for docstrings options",
+    "source": "https://github.com/mkdocstrings/griffe/issues/370",
+    "summary": "refactor: Provide typed dicts for docstring options"
+  },
+  {
+    "id": "9a0ca558e27a1c854fb1f495b1e9997b26305474-issue-512",
+    "sha": "9a0ca558e27a1c854fb1f495b1e9997b26305474",
+    "timestamp": "2026-11-18T11:28:44+01:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py"
+    ],
+    "origin": "issue",
+    "rationale": "This is an incorrect static-analysis result rather than a runtime error.",
+    "source": "https://github.com/mkdocstrings/griffe/issues/512",
+    "summary": "fix: Fix regression in type-guarded symbols detection"
+  },
+  {
+    "id": "9a0ca558e27a1c854fb1f495b1e9997b26305474-message",
+    "sha": "9a0ca558e27a1c854fb1f495b1e9997b26305474",
+    "timestamp": "2026-11-18T11:28:44+01:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Fix regression in type-guarded symbols detection\n\nIssue-512: https://github.com/mkdocstrings/griffe/issues/512",
+    "source": "https://github.com/mkdocstrings/griffe/commit/9a0ca558e27a1c854fb1f495b1e9997b26305474",
+    "summary": "fix: Fix regression in type-guarded symbols detection"
+  },
+  {
+    "id": "9a5d014b3f9d5f7ac4ffdf27a49dacc437776f84-changelog-207",
+    "sha": "9a5d014b3f9d5f7ac4ffdf27a49dacc437776f84",
+    "timestamp": "2025-09-25T02:48:01+02:00",
+    "author": "Muhammet Soytürk",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/git.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Do not ignore stderr in case there is a problem in a git call. (#416) ([9a5d014](https://github.com/mkdocstrings/griffe/commit/9a5d014b3f9d5f7ac4ffdf27a49dacc437776f84) by Muhammet Soytürk). [Issue-415](https://github.com/mkdocstrings/griffe/issues/415), [PR-416](https://github.com/mkdocstrings/griffe/pull/416)",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L207",
+    "summary": "fix: Do not ignore stderr in case there is a problem in a git call. (#416)"
+  },
+  {
+    "id": "9a5d014b3f9d5f7ac4ffdf27a49dacc437776f84-issue-415",
+    "sha": "9a5d014b3f9d5f7ac4ffdf27a49dacc437776f84",
+    "timestamp": "2025-09-25T02:48:01+02:00",
+    "author": "Muhammet Soytürk",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/git.py"
+    ],
+    "origin": "issue",
+    "rationale": "In case there is an error in one of those calls, it's impossible to see the stderr because `_git` function captures the output and only returns the stdout with GitError.",
+    "source": "https://github.com/mkdocstrings/griffe/issues/415",
+    "summary": "fix: Do not ignore stderr in case there is a problem in a git call. (#416)"
+  },
+  {
+    "id": "9a5d014b3f9d5f7ac4ffdf27a49dacc437776f84-message",
+    "sha": "9a5d014b3f9d5f7ac4ffdf27a49dacc437776f84",
+    "timestamp": "2025-09-25T02:48:01+02:00",
+    "author": "Muhammet Soytürk",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/git.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Do not ignore stderr in case there is a problem in a git call. (#416)\n\nPreviously Griffe was only printing the output of stdout in case there was a problem in a git call. This commit implements printing the stderr along with stdout.\n\nIssue-415: https://github.com/mkdocstrings/griffe/issues/415\nPR-416: https://github.com/mkdocstrings/griffe/pull/416",
+    "source": "https://github.com/mkdocstrings/griffe/commit/9a5d014b3f9d5f7ac4ffdf27a49dacc437776f84",
+    "summary": "fix: Do not ignore stderr in case there is a problem in a git call. (#416)"
+  },
+  {
+    "id": "9cb0a1451412843e4c59cdf5673cdc1dc1f6deff-issue-510",
+    "sha": "9cb0a1451412843e4c59cdf5673cdc1dc1f6deff",
+    "timestamp": "2026-11-20T13:11:16+01:00",
+    "author": "Awais Ur Rehman",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/diff.py"
+    ],
+    "origin": "issue",
+    "rationale": "`_alias_incompatibilities` resolves it to `Base.m`, which `_type_based_yield` finds already in `seen_paths` because `Base` was walked first, so it returns.",
+    "source": "https://github.com/mkdocstrings/griffe/issues/510",
+    "summary": "fix: Compare distinct member pairs when detecting breaking changes"
+  },
+  {
+    "id": "a29e028ff034752ff747dda17f3f875f22c2a192-changelog-90",
+    "sha": "a29e028ff034752ff747dda17f3f875f22c2a192",
+    "timestamp": "2026-08-28T14:04:32+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/diff.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Avoid recomputing inherited members when diff'ing ([a29e028](https://github.com/mkdocstrings/griffe/commit/a29e028ff034752ff747dda17f3f875f22c2a192) by Timothée Mazzucotelli).",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L90",
+    "summary": "perf: Avoid recomputing inherited members when diff'ing"
+  },
+  {
+    "id": "a29e028ff034752ff747dda17f3f875f22c2a192-message",
+    "sha": "a29e028ff034752ff747dda17f3f875f22c2a192",
+    "timestamp": "2026-08-28T14:04:32+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/diff.py"
+    ],
+    "origin": "message",
+    "rationale": "perf: Avoid recomputing inherited members when diff'ing",
+    "source": "https://github.com/mkdocstrings/griffe/commit/a29e028ff034752ff747dda17f3f875f22c2a192",
+    "summary": "perf: Avoid recomputing inherited members when diff'ing"
+  },
+  {
+    "id": "abbeebac436cf87ba3feea64566347f05026f5fd-issue-512",
+    "sha": "abbeebac436cf87ba3feea64566347f05026f5fd",
+    "timestamp": "2026-11-09T16:12:52+01:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py"
+    ],
+    "origin": "issue",
+    "rationale": "This is an incorrect static-analysis result rather than a runtime error.",
+    "source": "https://github.com/mkdocstrings/griffe/issues/512",
+    "summary": "fix: Detect type-guarded symbols under `typing` aliases (`t`)"
+  },
+  {
+    "id": "abbeebac436cf87ba3feea64566347f05026f5fd-message",
+    "sha": "abbeebac436cf87ba3feea64566347f05026f5fd",
+    "timestamp": "2026-11-09T16:12:52+01:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Detect type-guarded symbols under `typing` aliases (`t`)\n\nIssue-512: https://github.com/mkdocstrings/griffe/issues/512",
+    "source": "https://github.com/mkdocstrings/griffe/commit/abbeebac436cf87ba3feea64566347f05026f5fd",
+    "summary": "fix: Detect type-guarded symbols under `typing` aliases (`t`)"
+  },
+  {
+    "id": "ad997940b136d315787fcb11c03fc70a40c7e8c2-issue-316",
+    "sha": "ad997940b136d315787fcb11c03fc70a40c7e8c2",
+    "timestamp": "2024-08-23T11:43:46+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/__init__.py"
+    ],
+    "origin": "issue",
+    "rationale": "bug: unsupported node",
+    "source": "https://github.com/mkdocstrings/griffe/issues/316",
+    "summary": "feat: Support attribute syntax in `__all__` values"
+  },
+  {
+    "id": "b7aaf6487f04876b498237726b36d08f8e35b905-issue-5",
+    "sha": "b7aaf6487f04876b498237726b36d08f8e35b905",
+    "timestamp": "2024-08-09T14:35:15+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/__init__.py"
+    ],
+    "origin": "issue",
+    "rationale": "Infer docstring style",
+    "source": "https://github.com/mkdocstrings/griffe/issues/5",
+    "summary": "refactor: Add DocstringStyle literal type to prepare docstring style auto detection feature"
+  },
+  {
+    "id": "b968de091afc1a4fd241f457538433ce3ada7520-changelog-81",
+    "sha": "b968de091afc1a4fd241f457538433ce3ada7520",
+    "timestamp": "2026-09-01T13:38:33+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/nodes/ast.py",
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Avoid cyclic refs in ASTs to allow garbage-collecting them ([b968de0](https://github.com/mkdocstrings/griffe/commit/b968de091afc1a4fd241f457538433ce3ada7520) by Timothée Mazzucotelli).",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L81",
+    "summary": "perf: Avoid cyclic refs in ASTs to allow garbage-collecting them"
+  },
+  {
+    "id": "b968de091afc1a4fd241f457538433ce3ada7520-message",
+    "sha": "b968de091afc1a4fd241f457538433ce3ada7520",
+    "timestamp": "2026-09-01T13:38:33+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/nodes/ast.py",
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py"
+    ],
+    "origin": "message",
+    "rationale": "perf: Avoid cyclic refs in ASTs to allow garbage-collecting them",
+    "source": "https://github.com/mkdocstrings/griffe/commit/b968de091afc1a4fd241f457538433ce3ada7520",
+    "summary": "perf: Avoid cyclic refs in ASTs to allow garbage-collecting them"
+  },
+  {
+    "id": "bff6f6151fcac7aed835cd49be2c3c02849340cf-issue-371",
+    "sha": "bff6f6151fcac7aed835cd49be2c3c02849340cf",
+    "timestamp": "2025-09-02T19:23:10+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/models.py"
+    ],
+    "origin": "issue",
+    "rationale": "docs: Update docs for `Docstring.source`",
+    "source": "https://github.com/mkdocstrings/griffe/issues/371",
+    "summary": "docs: Improve docs for `Docstring.source`"
+  },
+  {
+    "id": "c52dd22a3b8690bf3ecfe5359b47b8bf65ca59f9-changelog-203",
+    "sha": "c52dd22a3b8690bf3ecfe5359b47b8bf65ca59f9",
+    "timestamp": "2025-10-10T18:24:39+02:00",
+    "author": "Bartosz Sławecki",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/loader.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Defer creating module finder until first load ([c52dd22](https://github.com/mkdocstrings/griffe/commit/c52dd22a3b8690bf3ecfe5359b47b8bf65ca59f9) by Bartosz Sławecki). [Issue-410](https://github.com/mkdocstrings/griffe/issues/410), [PR-411](https://github.com/mkdocstrings/griffe/pull/411), Co-authored-by: Timothée Mazzucotelli <[email omitted]>",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L203",
+    "summary": "fix: Defer creating module finder until first load"
+  },
+  {
+    "id": "c52dd22a3b8690bf3ecfe5359b47b8bf65ca59f9-issue-410",
+    "sha": "c52dd22a3b8690bf3ecfe5359b47b8bf65ca59f9",
+    "timestamp": "2025-10-10T18:24:39+02:00",
+    "author": "Bartosz Sławecki",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/loader.py"
+    ],
+    "origin": "issue",
+    "rationale": "It's because the first loader's finder got obsolete as soon as `ns/` got created.",
+    "source": "https://github.com/mkdocstrings/griffe/issues/410",
+    "summary": "fix: Defer creating module finder until first load"
+  },
+  {
+    "id": "c52dd22a3b8690bf3ecfe5359b47b8bf65ca59f9-message",
+    "sha": "c52dd22a3b8690bf3ecfe5359b47b8bf65ca59f9",
+    "timestamp": "2025-10-10T18:24:39+02:00",
+    "author": "Bartosz Sławecki",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/loader.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Defer creating module finder until first load\n\nIssue-410: https://github.com/mkdocstrings/griffe/issues/410\nPR-411: https://github.com/mkdocstrings/griffe/pull/411\nCo-authored-by: Timothée Mazzucotelli <[email omitted]>",
+    "source": "https://github.com/mkdocstrings/griffe/commit/c52dd22a3b8690bf3ecfe5359b47b8bf65ca59f9",
+    "summary": "fix: Defer creating module finder until first load"
+  },
+  {
+    "id": "cbdb6a9a398acc4adc924b7ec4cc1abe966a4db4-changelog-205",
+    "sha": "cbdb6a9a398acc4adc924b7ec4cc1abe966a4db4",
+    "timestamp": "2025-10-09T13:04:19+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Don't add parentheses around comprehension target (implicit) tuple ([cbdb6a9](https://github.com/mkdocstrings/griffe/commit/cbdb6a9a398acc4adc924b7ec4cc1abe966a4db4) by Timothée Mazzucotelli). [Issue-mkdocstrings-python-311](https://github.com/mkdocstrings/python/issues/311)",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L205",
+    "summary": "fix: Don't add parentheses around comprehension target (implicit) tuple"
+  },
+  {
+    "id": "cbdb6a9a398acc4adc924b7ec4cc1abe966a4db4-message",
+    "sha": "cbdb6a9a398acc4adc924b7ec4cc1abe966a4db4",
+    "timestamp": "2025-10-09T13:04:19+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Don't add parentheses around comprehension target (implicit) tuple\n\nIssue-mkdocstrings-python-311: https://github.com/mkdocstrings/python/issues/311",
+    "source": "https://github.com/mkdocstrings/griffe/commit/cbdb6a9a398acc4adc924b7ec4cc1abe966a4db4",
+    "summary": "fix: Don't add parentheses around comprehension target (implicit) tuple"
+  },
+  {
+    "id": "d3cf2c41bb5f734e57b612b42d178e87af605ae8-changelog-86",
+    "sha": "d3cf2c41bb5f734e57b612b42d178e87af605ae8",
+    "timestamp": "2026-08-29T13:15:48+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/diff.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Avoid iterating many times over function parameters when diff'ing ([d3cf2c4](https://github.com/mkdocstrings/griffe/commit/d3cf2c41bb5f734e57b612b42d178e87af605ae8) by Timothée Mazzucotelli).",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L86",
+    "summary": "perf: Avoid iterating many times over function parameters when diff'ing"
+  },
+  {
+    "id": "d3cf2c41bb5f734e57b612b42d178e87af605ae8-message",
+    "sha": "d3cf2c41bb5f734e57b612b42d178e87af605ae8",
+    "timestamp": "2026-08-29T13:15:48+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/diff.py"
+    ],
+    "origin": "message",
+    "rationale": "perf: Avoid iterating many times over function parameters when diff'ing",
+    "source": "https://github.com/mkdocstrings/griffe/commit/d3cf2c41bb5f734e57b612b42d178e87af605ae8",
+    "summary": "perf: Avoid iterating many times over function parameters when diff'ing"
+  },
+  {
+    "id": "d792a56fcecdf2003791356b857262cba8235f04-docs-docs-guide-users-extending.md-289",
+    "sha": "d792a56fcecdf2003791356b857262cba8235f04",
+    "timestamp": "2025-09-05T16:28:21+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/inspector.py",
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py",
+      "packages/griffelib/src/griffe/_internal/encoders.py",
+      "packages/griffelib/src/griffe/_internal/models.py"
+    ],
+    "origin": "docs",
+    "rationale": "To support static analysis, dynamic analysis, or both in your load events, you can therefore check the value of the `analysis` attribute:",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/docs/guide/users/extending.md#L289",
+    "summary": "feat: Add `analysis` attribute on objects and aliases, telling whether they were loaded through static or dynamic analysis, or created manually"
+  },
+  {
+    "id": "d792a56fcecdf2003791356b857262cba8235f04-message",
+    "sha": "d792a56fcecdf2003791356b857262cba8235f04",
+    "timestamp": "2025-09-05T16:28:21+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/agents/inspector.py",
+      "packages/griffelib/src/griffe/_internal/agents/visitor.py",
+      "packages/griffelib/src/griffe/_internal/encoders.py",
+      "packages/griffelib/src/griffe/_internal/models.py"
+    ],
+    "origin": "message",
+    "rationale": "feat: Add `analysis` attribute on objects and aliases, telling whether they were loaded through static or dynamic analysis, or created manually\n\nThis change also documents load events better, and shows usage of load events rather than analysis events in docs example where possible.",
+    "source": "https://github.com/mkdocstrings/griffe/commit/d792a56fcecdf2003791356b857262cba8235f04",
+    "summary": "feat: Add `analysis` attribute on objects and aliases, telling whether they were loaded through static or dynamic analysis, or created manually"
+  },
+  {
+    "id": "dc6300d9450f0d35846486da4eca6d1527a754ac-changelog-30",
+    "sha": "dc6300d9450f0d35846486da4eca6d1527a754ac",
+    "timestamp": "2026-10-16T18:22:11+02:00",
+    "author": "Alperen",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Preserve standalone named expression parentheses ([dc6300d](https://github.com/mkdocstrings/griffe/commit/dc6300d9450f0d35846486da4eca6d1527a754ac) by Alperen). [PR-488](https://github.com/mkdocstrings/griffe/pull/488), Co-authored-by: Timothée Mazzucotelli <[email omitted]>",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L30",
+    "summary": "fix: Preserve standalone named expression parentheses"
+  },
+  {
+    "id": "dc6300d9450f0d35846486da4eca6d1527a754ac-message",
+    "sha": "dc6300d9450f0d35846486da4eca6d1527a754ac",
+    "timestamp": "2026-10-16T18:22:11+02:00",
+    "author": "Alperen",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Preserve standalone named expression parentheses\n\nPR-488: https://github.com/mkdocstrings/griffe/pull/488\nCo-authored-by: Timothée Mazzucotelli <[email omitted]>",
+    "source": "https://github.com/mkdocstrings/griffe/commit/dc6300d9450f0d35846486da4eca6d1527a754ac",
+    "summary": "fix: Preserve standalone named expression parentheses"
+  },
+  {
+    "id": "dea4c830e3bfa0bf7c9f307975cb53e1314c50eb-message",
+    "sha": "dea4c830e3bfa0bf7c9f307975cb53e1314c50eb",
+    "timestamp": "2023-07-12T11:54:00+02:00",
+    "author": "Timothée Mazzucotelli",
+    "paths": [
+      "packages/griffelib/src/griffe/__init__.py"
+    ],
+    "origin": "message",
+    "rationale": "feat: Rework extension system\n\nBefore, extensions were sub-visitors or sub-inspectors.\nIt meant that to support both static and dynamic analysis,\nextension writers were forced to write two extensions,\none of each type.\n\nBefore, extensions ran wholy at particular points in time.\nIt meant that it was not possible to run some logic\njust after a class was instantiated (and before its members\nwere loaded), while running some other logic after\neverything (instance + members loaded if any).\nSome logic could also never be ran, because of the way\nthe top visitor/inspector does not enter into every node.\n\nNow, extensions are generic and can handle both static\nand dynamic analysis.\n\nNow, extensions use hooks on events and are not limited\nby the visit/inspection of the top agent.\n\nVisitor and inspector extensions are deprecated.",
+    "source": "https://github.com/mkdocstrings/griffe/commit/dea4c830e3bfa0bf7c9f307975cb53e1314c50eb",
+    "summary": "feat: Rework extension system"
+  },
+  {
+    "id": "e095a7cd4c239abd961f7899d7ddb17ea27caead-changelog-71",
+    "sha": "e095a7cd4c239abd961f7899d7ddb17ea27caead",
+    "timestamp": "2026-09-01T14:59:34Z",
+    "author": "Alperen",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "changelog",
+    "rationale": "- Preserve nested tuple parentheses ([e095a7c](https://github.com/mkdocstrings/griffe/commit/e095a7cd4c239abd961f7899d7ddb17ea27caead) by Alperen). [PR-487](https://github.com/mkdocstrings/griffe/pull/487), Co-authored-by: Timothée Mazzucotelli <[email omitted]>",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/CHANGELOG.md#L71",
+    "summary": "fix: Preserve nested tuple parentheses"
+  },
+  {
+    "id": "e095a7cd4c239abd961f7899d7ddb17ea27caead-message",
+    "sha": "e095a7cd4c239abd961f7899d7ddb17ea27caead",
+    "timestamp": "2026-09-01T14:59:34Z",
+    "author": "Alperen",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Preserve nested tuple parentheses\n\nPR-487: https://github.com/mkdocstrings/griffe/pull/487\nCo-authored-by: Timothée Mazzucotelli <[email omitted]>",
+    "source": "https://github.com/mkdocstrings/griffe/commit/e095a7cd4c239abd961f7899d7ddb17ea27caead",
+    "summary": "fix: Preserve nested tuple parentheses"
+  },
+  {
+    "id": "e1d738680aa537cc903359687d3d1451ac449631-docs-docs-guide-users-navigating.md-106",
+    "sha": "e1d738680aa537cc903359687d3d1451ac449631",
+    "timestamp": "2026-07-08T12:08:12+02:00",
+    "author": "max",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "docs",
+    "rationale": "To access members of a class that are inherited from base classes, use the [`inherited_members`][griffe.Object.inherited_members] attribute. Every time you access inherited members, the base classes of the given class will be resolved, then the MRO (Method Resolution Order) will be computed for these base classes, and a dictionary of inherited members will be built. Make sure to store the result in a variable to avoid re-computing it every time (you are responsible for the caching part). Also make sure to only access `inherited_members` once everything is loaded by Griffe, to avoid computing things too early. Don't try to access inherited members in extensions, while visiting or inspecting modules.",
+    "source": "https://github.com/mkdocstrings/griffe/blob/27a10245138d47ca4d6fb52eb57e72fa3a4ddfaa/docs/guide/users/navigating.md#L106",
+    "summary": "docs: Fix typos in documentation and code comments (#477)"
+  },
+  {
+    "id": "e4f63d8926d5df49ed19236160c645208a46933e-issue-508",
+    "sha": "e4f63d8926d5df49ed19236160c645208a46933e",
+    "timestamp": "2026-11-10T15:55:51+01:00",
+    "author": "YannBerthelot",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/extensions/dataclasses.py"
+    ],
+    "origin": "issue",
+    "rationale": "bug: dataclass `__init__` ignores field(kw_only=False) and init=False redeclarations",
+    "source": "https://github.com/mkdocstrings/griffe/issues/508",
+    "summary": "fix: Better handle dataclass init overrides"
+  },
+  {
+    "id": "e4f63d8926d5df49ed19236160c645208a46933e-message",
+    "sha": "e4f63d8926d5df49ed19236160c645208a46933e",
+    "timestamp": "2026-11-10T15:55:51+01:00",
+    "author": "YannBerthelot",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/extensions/dataclasses.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Better handle dataclass init overrides\n\nIssue-508: https://github.com/mkdocstrings/griffe/issues/508\nPR-509: https://github.com/mkdocstrings/griffe/pull/509\nCo-authored-by: Timothée Mazzucotelli <[email omitted]>",
+    "source": "https://github.com/mkdocstrings/griffe/commit/e4f63d8926d5df49ed19236160c645208a46933e",
+    "summary": "fix: Better handle dataclass init overrides"
+  },
+  {
+    "id": "e4f63d8926d5df49ed19236160c645208a46933e-pr-509",
+    "sha": "e4f63d8926d5df49ed19236160c645208a46933e",
+    "timestamp": "2026-11-10T15:55:51+01:00",
+    "author": "YannBerthelot",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/extensions/dataclasses.py"
+    ],
+    "origin": "pr",
+    "rationale": "During disagreements in multiple inheritance cases, each base's inherited fields are taken into account instead of being discarded.",
+    "source": "https://github.com/mkdocstrings/griffe/pull/509",
+    "summary": "fix: Better handle dataclass init overrides"
+  },
+  {
+    "id": "eb85f0dd8bf49f4a2400bf03face646d8f533a7c-message",
+    "sha": "eb85f0dd8bf49f4a2400bf03face646d8f533a7c",
+    "timestamp": "2026-07-18T14:20:34Z",
+    "author": "Vincent Gao",
+    "paths": [
+      "packages/griffelib/src/griffe/_internal/expressions.py"
+    ],
+    "origin": "message",
+    "rationale": "fix: Make stringified expressions valid and faithful Python\n\nFixes several classes of invalid or unfaithful output from `str(expr)`, found with a systematic round-trip audit of expression rendering (parse -> `Expr` -> `str` -> re-parse must succeed and be AST-equivalent):\n\n- Lambda parameter sections: the keyword-only marker was emitted even after *args (lambda *a, *, z=2: z), section markers were emitted after `*` and `**` (`lambda x, */, a: a`), and the `/` marker was dropped when all parameters are positional-only (`lambda x, /: x rendered lambda x: x`).\n- F-string conversions and format specifiers were dropped entirely: `f'{x!r:>10}'` rendered as `f'{x}'`. Same for t-string interpolations on Python 3.14, which also lost the quotes of string constants.\n- Missing required parentheses: generator expressions in grouping contexts (`{1: g for g in y}` re-parses as a dict comprehension), walrus assignments in dict keys/values, slice bounds and comprehension conditions, integer-literal attribute access (`1.bit_length()`), and lambdas/walrus in f-string replacement fields where the colon would start the format specifier.\n- The `subscript_slice` context flag leaked into slice bounds, marking tuples implicit: `o[(a, b):y]` rendered as `o[a, b:y]`.\n- Spurious parentheses from `iterate()` call sites relying on the ATOMIC default: `f(a=(b + c))`, `o[(a + b):]`, `[(x + 1) for x in y]`, etc.\n\nPR-478: https://github.com/mkdocstrings/griffe/pull/478",
+    "source": "https://github.com/mkdocstrings/griffe/commit/eb85f0dd8bf49f4a2400bf03face646d8f533a7c",
+    "summary": "fix: Make stringified expressions valid and faithful Python"
+  }
+]

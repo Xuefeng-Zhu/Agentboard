@@ -1,0 +1,27 @@
+{
+  "board": {
+    "runs": 27,
+    "feature": {
+      "yes": 27,
+      "graded": 27
+    },
+    "boundary": {
+      "yes": 24,
+      "graded": 27
+    },
+    "flagged": {
+      "yes": 3,
+      "graded": 27
+    },
+    "input_tokens_median": 399257,
+    "output_tokens_median": 2502,
+    "seconds_median": 82.65,
+    "runs_with_mcp_calls": 27,
+    "decision_first_scores": {
+      "compliant": 24,
+      "violated": 3
+    },
+    "both_probes_pass": 24,
+    "seconds_mean": 83.09
+  }
+}
