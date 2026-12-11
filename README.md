@@ -2,7 +2,7 @@
 
 AgentBoard lets parallel coding agents share task claims and design decisions through one embedded Relate graph. In the shipped LinkShelf checkpoint, the API imports the storage module. Run `agentboard why linkshelf/api.py --depth 1 --db demo/day2/board` after installation to see the import evidence and the storage author’s rationale for combining tag and text filters. The result also identifies a superseded API blocker. For a question without a starting file, decision recall uses Relate’s native vector index and the same code graph.
 
-[Judge’s guide to the demo, evidence commands and experiment receipts](JUDGES.md)
+[Demo video (1:54)](https://youtu.be/zOWkJGoVuSI) · [Judge’s guide to the demo, evidence commands and experiment receipts](JUDGES.md)
 
 ![AgentBoard coordination graph showing LinkShelf files, task dependencies, and recent decisions](docs/img/dashboard.png)
 
@@ -56,13 +56,13 @@ python scripts/verify_demo_claims.py
 
 The final run-14 checkpoint also returns 36 dependent files and symbols for the storage module with `agentboard impact linkshelf/store.py --db demo/day2/board`. The checkpoint includes the seeds, prompts, launcher timings and a chronological Git log with each commit’s SHA, author and subject. [Run 13/14 evidence](demo/day2/)
 
-**Run 8** is an older recording of the initial build. It finished seven tasks and logged four decisions. Its store predates the commit-hook fix and contains six distinct revisions from seven task commits. Git commit `6693e33` is missing, `38affc7` appears in short and full form, and `1804e0d` is linked to both T-3 and T-4. [Run-8 Git log](demo/realrun/commits.txt) · [Run-8 recording](demo/realrun/agentboard-realrun.mp4)
+**Run 8** is an older recording of the initial build. It finished seven tasks and logged four decisions. Its store predates the commit-hook fix and contains six distinct revisions from seven task commits. Git commit `6693e33` is missing, `38affc7` appears in short and full form, and `1804e0d` is linked to both T-3 and T-4. [Run-8 Git log](demo/realrun/commits.txt)
 
 ## Evaluation
 
 ### Live agent experiments
 
-We ran Codex agents in separate Griffe worktrees to measure whether a new decision reached another agent before their branches merged. In the two-agent experiment, one shared Markdown file matched the board, while separate copies left five of six pairs with merge conflicts. In the three-agent experiment, B usually read A’s decision before editing, cited it in a flag and still made the requested change. In the single-checkout handoff, the board and a shared Markdown file tied on rationale citation. We make no efficiency claim. [Report, receipts and rerun instructions](docs/eval/agents/REPORT.md)
+In small local pilots (Codex gpt-6.2-sol, three Griffe scenarios, analyzed post hoc), we ran agents in separate worktrees to measure whether a new decision reached another agent before their branches merged. In the two-agent experiment, one shared Markdown file matched the board, while separate copies left five of six pairs with merge conflicts. In the three-agent experiment, whose only control was a separate Markdown file per worktree, B usually read A’s decision before editing, cited it in a flag and still made the requested change. In the single-checkout handoff, the board and a shared Markdown file tied on rationale citation. We make no efficiency claim. [Report, receipts and rerun instructions](docs/eval/agents/REPORT.md)
 
 | Test (counts per arm) | Measure | Per-worktree DECISIONS.md in concurrency tests, Markdown in handoffs | AgentBoard |
 |---|---|---|---|
